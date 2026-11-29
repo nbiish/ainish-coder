@@ -399,6 +399,10 @@ if [ -f "$SRC/AGENTS.md" ] && [ -n "$DEPLOYED_SHA" ]; then
     CUR_SHA=$(sha_of "$SRC/AGENTS.md")
     CUR_PACK=$(sha_dir "$SRC/skills-to-distribute/skills/pqc-secrets")
     CUR_JOBS=$(sha_jobs "$SRC/.agents/jobs")
+    # NOTE: the staleness test deliberately hashes only the SOURCE. It cannot look at the
+    # target: a target that forked a managed file (goal-first-trillion) would differ
+    # forever and re-deploy + re-sign on every hook. Managed drift is therefore repaired
+    # when a SOURCE change triggers a deploy, not on target-side change alone.
     CUR_MANDATORY=$(sha_mandatory "$SRC/skills-to-distribute/skills")
     if [ -n "$CUR_SHA" ] && [ "$CUR_SHA" = "$DEPLOYED_SHA" ] && \
        { [ -z "$DEPLOYED_PACK" ] || { [ -n "$CUR_PACK" ] && [ "$CUR_PACK" = "$DEPLOYED_PACK" ]; }; } && \
@@ -1208,11 +1212,22 @@ rules_doctor() {
             else
                 status="UNHEALTHY"; t_issues=1; issues=$((issues + 1))
             fi
-            # Advisory: content staleness (deployed AGENTS digest vs source digest)
-            local src_sha deployed_sha
+            # Advisory: content staleness. Compare the SAME digest set --rules-status does,
+            # or doctor reports green ("content: CURRENT") on a fleet status calls STALE.
+            local src_sha deployed_sha d_pack d_mand d_jobs src_jobs_d
             src_sha="$(_ainish_rules_source_agents_sha)"
+            src_jobs_d="$(_ainish_rules_jobs_digest "${REPO_DIR}" 2>/dev/null || true)"
             deployed_sha="$(sed -n 's/^[[:space:]]*"source_agents_sha256":[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" 2>/dev/null | head -n 1)"
-            if [[ -n "$deployed_sha" && "$src_sha" != "$deployed_sha" ]]; then
+            d_pack="$(sed -n 's/^[[:space:]]*"source_pack_sha256":[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" 2>/dev/null | head -n 1)"
+            d_mand="$(sed -n 's/^[[:space:]]*"source_mandatory_skills_sha256":[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" 2>/dev/null | head -n 1)"
+            d_jobs="$(sed -n 's/^[[:space:]]*"source_jobs_sha256":[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" 2>/dev/null | head -n 1)"
+            local src_pack_d src_mand_d
+            src_pack_d="$(_ainish_rules_pack_digest 2>/dev/null || true)"
+            src_mand_d="$(_ainish_rules_mandatory_skills_digest 2>/dev/null || true)"
+            if [[ ( -n "$deployed_sha" && "$src_sha" != "$deployed_sha" ) || \
+                  ( -n "$src_pack_d" && -n "$d_pack" && "$src_pack_d" != "$d_pack" ) || \
+                  ( -n "$src_mand_d" && -n "$d_mand" && "$src_mand_d" != "$d_mand" ) || \
+                  ( -n "$src_jobs_d" && -n "$d_jobs" && "$src_jobs_d" != "$d_jobs" ) ]]; then
                 content="STALE"
                 if [[ "$status" == "HEALTHY" ]]; then
                     status="RULES_STALE"; stale=$((stale + 1)); healthy=$((healthy - 1))

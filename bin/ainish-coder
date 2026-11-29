@@ -552,12 +552,19 @@ main() {
                     --json)   _auto_args=(--json "${_auto_args[@]}") ;;
                     --write)  _auto_args=(--local "${_auto_args[@]}") ;;
                     --ledger) : ;;  # already the default
-                    --repo)   [[ $# -gt 0 ]] && { _auto_args+=(--repo "$1"); shift; } ;;
+                    --repo)
+                        # A dangling --repo must be a usage error, not a silent fall-through
+                        # to the default ledger block that reports success.
+                        [[ $# -gt 0 && "$1" != -* ]] || { print_error "--automations-status --repo needs a path"; exit 2; }
+                        _auto_args+=(--repo "$1"); shift ;;
                     -*)       print_error "unknown --automations-status flag: $_a"; exit 2 ;;
                     *)        _auto_args+=(--repo "$_a") ;;
                 esac
             done
-            exec python3 "${SRC_DIR}/automation_enum.py" "${_auto_args[@]}"
+            # Not top-level exec: that would replace the shell and skip the EXIT trap that
+            # records usage, so this verb would be silently absent from usage.csv.
+            python3 "${SRC_DIR}/automation_enum.py" "${_auto_args[@]}"
+            exit $?
             ;;
 
         --machine-link)

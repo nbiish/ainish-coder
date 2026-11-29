@@ -777,10 +777,10 @@ for linked in llms.txt templates/masters.md templates/plan.md plans/llms.txt ski
     fi
 done
 check "deploy names every contract-linked .agents file" "$linked_shipped" "5"
-# The manifest must describe what is actually deployed. `--rules-status`,
-# `--rules-verify`, and `--rules-doctor` all reason from `managed_paths`, so a
-# manifest that omits a surface it ships makes those tools blind to drift in it.
-# Assert the two template/plan surfaces added with the plans work are declared.
+# The manifest DECLARES every surface this deploy ships. Note: `managed_paths` is a
+# declaration only — no status/verify/doctor code reads it (verified: one reference,
+# the writer). Those tools key off the per-content digests instead. The assertion below
+# guards the declaration for humans and future readers, not for an enforcement path.
 for declared in ".agents/templates" ".agents/plans/llms.txt"; do
     contains "manifest declares ${declared}" "$(cat "${REPO}/src/deploy_rules_sync.sh")" "\"${declared}\""
 done
