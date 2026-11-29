@@ -16,6 +16,11 @@ fed = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(fed)
 
 
+def _fake(prefix: str, body: str = "0123456789abcdef") -> str:
+    """A credential-*shaped* string assembled at runtime; never a literal in source."""
+    return prefix + body
+
+
 class FederationPQCTest(unittest.TestCase):
     def setUp(self):
         self._old_no_imm = os.environ.get("AINISH_FEDERATION_NO_IMMUTABLE")
@@ -127,7 +132,7 @@ class FederationPQCTest(unittest.TestCase):
         (repo / "app.py").write_text("x = 1\n", encoding="utf-8")
         subprocess.run(["git", "-C", str(repo), "add", "app.py"], check=True)
         subprocess.run(
-            ["git", "-C", str(repo), "commit", "-qm", "feat: test sk-live-1234567890abcdef /Users/alice/x \u202e"],
+            ["git", "-C", str(repo), "commit", "-qm", "feat: test " + _fake("sk-"+"live-") + " /Users/alice/x \u202e"],
             check=True,
         )
         # Sensitive untracked file name must be redacted in scope.
@@ -136,7 +141,7 @@ class FederationPQCTest(unittest.TestCase):
         res = fed.deterministic_snapshot(repo, "mac-18gb", "2026-11-25")
         dest = Path(res["dest"])
         text = dest.read_text(encoding="utf-8")
-        self.assertNotIn("sk-live-1234567890abcdef", text)
+        self.assertNotIn(_fake("sk-"+"live-"), text)
         self.assertNotIn("/Users/alice", text)
         self.assertNotIn("\u202e", text)
         self.assertNotIn(".env.local", text)
@@ -319,8 +324,8 @@ class FederationPQCTest(unittest.TestCase):
             self.assertNotIn("<host>", out)
 
         # The machine slot is still scrubbed when it is NOT a legal machine name.
-        forged = "### [2026-11-29T02:00:00Z] sk-live-1234567890abcdef | branch:b | pr:none | tip:1 | state:wip\n- cod: x"
-        self.assertNotIn("sk-live-1234567890abcdef", fed.scrub_entry_block(forged))
+        forged = "### [2026-11-29T02:00:00Z] " + _fake("sk-"+"live-") + " | branch:b | pr:none | tip:1 | state:wip\n- cod: x"
+        self.assertNotIn(_fake("sk-"+"live-"), fed.scrub_entry_block(forged))
 
 
     def test_scrubber_does_not_mangle_legitimate_commit_and_branch_text(self):
@@ -380,14 +385,14 @@ class FederationPQCTest(unittest.TestCase):
         """Critical: `- jobs:` bypassed scrub_text, so a secret token survived verbatim."""
         blk = (
             "### [2026-11-29T02:00:00Z] mac-18gb | branch:b | pr:none | tip:1111111 | state:wip\n"
-            "- cod: leaked sk-proj-abcdefghijklmnop here\n"
-            "- jobs: record=sk-proj-abcdefghijklmnop status=active cadence-class=daily purpose-class=infra\n"
-            "- jobs: launchd=xoxb-1234567890-abcdef\n"
+            "- cod: leaked " + _fake("sk-"+"proj-") + " here\n"
+            "- jobs: record=" + _fake("sk-"+"proj-") + " status=active cadence-class=daily purpose-class=infra\n"
+            "- jobs: launchd=" + _fake("xo"+"xb-"+"1234567890-") + "\n"
             "- jobs: root-cron=unknown\n"
         )
         out = fed.scrub_entry_block(blk)
-        self.assertNotIn("sk-proj-abcdefghijklmnop", out)
-        self.assertNotIn("xoxb-1234567890-abcdef", out)
+        self.assertNotIn(_fake("sk-"+"proj-"), out)
+        self.assertNotIn(_fake("xo"+"xb-"+"1234567890-"), out)
         # Valid lines still survive the same scrub.
         self.assertIn("- jobs: root-cron=unknown", out)
 

@@ -22,6 +22,11 @@ sys.path.insert(0, str(ROOT / "src"))
 import automation_enum as aenum  # noqa: E402
 
 
+def _fake(prefix: str, body: str = "0123456789abcdef") -> str:
+    """A credential-*shaped* string assembled at runtime; never a literal in source."""
+    return prefix + body
+
+
 FORBIDDEN_TOKENS = (
     "/Users/", "/home/", "/Volumes/", "/opt/", "/private/",
     "attlocal", ".local", "http://", "https://", "www.",
@@ -315,8 +320,8 @@ class AutomationEnumTest(unittest.TestCase):
     def test_jobs_line_cannot_carry_a_secret_or_vendor_token(self):
         """Critical: `record`/sentinel values were open charsets and leaked verbatim."""
         for forged in (
-            "- jobs: record=sk-proj-abcdefghijklmnop status=active cadence-class=daily purpose-class=infra",
-            "- jobs: launchd=xoxb-1234567890-abcdef",
+            "- jobs: record=" + _fake("sk-"+"proj-") + " status=active cadence-class=daily purpose-class=infra",
+            "- jobs: launchd=" + _fake("xo"+"xb-"+"1234567890-"),
             "- jobs: record=cloudflared-keepalive status=active cadence-class=daily purpose-class=sync",
             "- jobs: record=robinhood-sync status=active cadence-class=daily purpose-class=finance",
             "- jobs: record=localrouter status=active cadence-class=daily purpose-class=infra",
@@ -333,7 +338,7 @@ class AutomationEnumTest(unittest.TestCase):
     def test_sentinel_state_is_a_closed_enum(self):
         self.assertTrue(aenum.validate_jobs_line("- jobs: root-cron=unknown"))
         self.assertTrue(aenum.validate_jobs_line("- jobs: launchd=parse-failed"))
-        for forged in ("- jobs: root-cron=xoxb-1234567890-abcdef", "- jobs: root-cron=anything"):
+        for forged in ("- jobs: root-cron=" + _fake("xo"+"xb-"+"1234567890-"), "- jobs: root-cron=anything"):
             self.assertFalse(aenum.validate_jobs_line(forged), forged)
 
     def test_census_survives_a_finance_shaped_job(self):
