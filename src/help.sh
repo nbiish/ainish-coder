@@ -86,6 +86,14 @@ CORE COMMANDS:
                               --json emits ainish-coder/rules-sync/v1 for CI.
     --rules-status [--json]   Show registered targets with CURRENT/STALE state
                               (--json for fleet dashboards and CI enrollment checks).
+    --automations-status [--json] [--write] [--ledger]
+                              What runs on a schedule on this machine and which repo
+                              jobs exist. Default prints the ENUM-ONLY ledger block
+                              that --machine-sync --include-automations can publish:
+                              class tokens only, never labels, paths or argv. --write
+                              saves the full-detail inventory to
+                              ~/.config/ainish-coder/automations.local.json (0600 in a
+                              0700 dir, outside every repo, never transmitted).
     --rules-verify [--json] [DIR]
                               Cryptographically verify every target's ML-DSA-65
                               deployment manifest AND lockfile-manifest digest.

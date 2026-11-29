@@ -260,6 +260,58 @@ class AutomationEnumTest(unittest.TestCase):
         self.assertEqual(buckets, ["daily", "hourly", "minutes"])
         self.assertNotIn("unknown", buckets)
 
+    def test_local_inventory_drops_prompts_failure_logs_and_chat_ids(self):
+        """Least collection: a 0600 local file still needs no prompts or chat ids."""
+        hj = self.root / "hermes.json"
+        hj.write_text(json.dumps({"jobs": [{
+            "name": "brief", "id": "abc123", "enabled": True, "state": "scheduled",
+            "schedule": {"expr": "0 7 * * *", "display": "0 7 * * *"},
+            "script": "x.sh",
+            "prompt": "read /Users/someone/secret/plan.md and publish to telegram",
+            "last_failure": {"detail": "From https://github.com/someone/private-repo branch main"},
+            "origin": {"chat_id": "local-9f8e7d", "user_id": "uid:501"},
+        }]}), encoding="utf-8")
+        dest = self.root / "cfg2" / "automations.local.json"
+        aenum.write_local_inventory(path=dest, plist_dirs=[], hermes_jobs=hj)
+        blob = dest.read_text(encoding="utf-8")
+        # Operational fields present...
+        self.assertIn("0 7 * * *", blob)
+        self.assertIn("scheduled", blob)
+        # ...sensitive operational noise absent.
+        for tok in ("secret/plan.md", "publish to telegram", "github.com", "chat_id", "local-9f8e7d", "uid:501", "last_failure"):
+            self.assertNotIn(tok, blob, "over-collected %r into the local inventory" % tok)
+
+    def test_local_inventory_is_full_detail_but_never_the_ledger(self):
+        """Tier-1: the operator's file keeps detail; the ledger path keeps classes."""
+        pdir = self.root / "agents"
+        pdir.mkdir()
+        with open(pdir / "com.example.tunnel.plist", "wb") as fh:
+            plistlib.dump(
+                {"Label": "com.example.tunnel", "ProgramArguments": ["cloudflared", "--port", "11434"]},
+                fh,
+            )
+        dest = self.root / "cfg" / "automations.local.json"
+        res = aenum.write_local_inventory(path=dest, plist_dirs=[pdir], hermes_jobs=self.root / "none.json")
+        self.assertTrue(res["ok"])
+        # 0600 in a 0700 dir.
+        import stat as _stat
+        self.assertEqual(_stat.S_IMODE(os.stat(dest).st_mode), 0o600)
+        self.assertEqual(_stat.S_IMODE(os.stat(dest.parent).st_mode), 0o700)
+        blob = dest.read_text(encoding="utf-8")
+        # The local file DOES carry the detail -- that is its purpose.
+        self.assertIn("com.example.tunnel", blob)
+        self.assertIn("cloudflared", blob)
+
+        # The ledger path, same source, carries none of it.
+        ledger = "\n".join(
+            aenum.snapshot_automations(
+                plist_dirs=[pdir], hermes_jobs=self.root / "nope.json", include_repo_jobs=False
+            )
+        )
+        for tok in ("com.example.tunnel", "cloudflared", "11434"):
+            self.assertNotIn(tok, ledger)
+
+
 
 if __name__ == "__main__":
     unittest.main()

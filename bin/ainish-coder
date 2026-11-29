@@ -487,6 +487,25 @@ main() {
             machine_sync "$@"
             ;;
 
+        --automations-status)
+            # Full-detail inventory LOCAL to this machine. Never transmitted: the
+            # federation ledger carries enum-only class tokens (census); this flag is
+            # the operator's own view and writes outside every repository on purpose.
+            local _auto_args=(--ledger) _a
+            while (( $# > 0 )); do
+                _a="$1"; shift
+                case "$_a" in
+                    --json)   _auto_args=(--json "${_auto_args[@]}") ;;
+                    --write)  _auto_args=(--local "${_auto_args[@]}") ;;
+                    --ledger) : ;;  # already the default
+                    --repo)   [[ $# -gt 0 ]] && { _auto_args+=(--repo "$1"); shift; } ;;
+                    -*)       print_error "unknown --automations-status flag: $_a"; exit 2 ;;
+                    *)        _auto_args+=(--repo "$_a") ;;
+                esac
+            done
+            exec python3 "${SRC_DIR}/automation_enum.py" "${_auto_args[@]}"
+            ;;
+
         --machine-link)
             machine_link "$@"
             ;;

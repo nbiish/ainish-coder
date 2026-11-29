@@ -29,6 +29,7 @@ import plistlib
 import re
 import subprocess
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
@@ -60,6 +61,9 @@ __all__ = [
     "emit_sentinel_lines",
     "validate_jobs_line",
     "snapshot_automations",
+    "collect_local_inventory",
+    "local_inventory_path",
+    "write_local_inventory",
 ]
 
 # --------------------------------------------------------------------------- #
@@ -831,3 +835,194 @@ def snapshot_automations(
     if bad:
         raise ValueError("automation_enum emitted invalid line(s): %r" % bad[:3])
     return lines
+
+
+# --------------------------------------------------------------------------- #
+# Tier-1 LOCAL inventory — full detail, never transmitted.
+#
+# The operator's inventory (labels, argv, paths, ports) is useful, so it is kept.
+# It is kept OUTSIDE every repository on purpose: `machine_sync.sh` snapshots
+# working trees with `git add -A`, so a repo-local file would ride a bundle to a
+# peer through a path that never touches the federation scrubber. Written 0600 in
+# a 0700 dir. This function is the only writer of a file; `snapshot_automations`
+# is the only writer of the ledger, and they never share a destination.
+# --------------------------------------------------------------------------- #
+
+_LOCAL_DIR_MODE = 0o700
+_LOCAL_FILE_MODE = 0o600
+
+
+def local_inventory_path() -> Path:
+    """`~/.config/ainish-coder/automations.local.json`, honouring AINISH_CONFIG_DIR."""
+    base = os.environ.get("AINISH_CONFIG_DIR") or str(Path.home() / ".config" / "ainish-coder")
+    return Path(base) / "automations.local.json"
+
+
+def _local_launchd(plist_dirs: Sequence[Path]) -> List[Dict[str, object]]:
+    out: List[Dict[str, object]] = []
+    for raw in plist_dirs:
+        d = Path(raw)
+        if not d.is_dir():
+            continue
+        for f in sorted(d.glob("*.plist")):
+            if f.name.endswith(".bak") or ".bak-" in f.name:
+                continue
+            try:
+                with open(f, "rb") as fh:
+                    plist = plistlib.load(fh)
+            except Exception:
+                continue
+            if not isinstance(plist, dict):
+                continue
+            keepalive = plist.get("KeepAlive")
+            if isinstance(keepalive, dict):
+                keepalive = keepalive.get("KeepAlive", False)
+            out.append(
+                {
+                    "kind": "launchd",
+                    "label": str(plist.get("Label") or f.stem),
+                    "program": str(plist.get("Program") or ""),
+                    "args": [str(a) for a in (plist.get("ProgramArguments") or [])],
+                    "start_interval": plist.get("StartInterval"),
+                    "keepalive": bool(keepalive),
+                    "run_at_load": bool(plist.get("RunAtLoad")),
+                    "cadence_class": _plist_timing(plist),
+                    "source_dir": str(d),
+                }
+            )
+    return out
+
+
+def _local_repo_jobs(repo: Optional[Path]) -> List[Dict[str, object]]:
+    out: List[Dict[str, object]] = []
+    if repo is None:
+        return out
+    jobs_dir = Path(repo) / ".agents" / "jobs"
+    if not jobs_dir.is_dir():
+        return out
+    for f in sorted(jobs_dir.glob("*.md")):
+        if f.name.startswith("_") or f.name == "llms.txt":
+            continue
+        try:
+            meta = _frontmatter(f.read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            continue
+        out.append({"kind": "repo-job", "file": f.name, **{k: meta.get(k, "") for k in (
+            "name", "status", "harness", "profile", "cadence", "tooling", "purpose", "owner")}})
+    return out
+
+
+# Operational fields only. `prompt`, `last_failure`, `origin` (chat/user ids) and
+# `last_dispatch` are deliberately dropped: a failure log naming a remote and a chat id
+# is not an automation inventory, and least-collection applies even to a 0600 local file.
+_HERMES_LOCAL_FIELDS: Tuple[str, ...] = (
+    "name", "id", "enabled", "state", "schedule_display", "script", "skill", "deliver",
+    "last_status", "last_run_at", "next_run_at", "workdir", "no_agent", "provider",
+)
+
+
+def collect_local_inventory(
+    repo: Optional[Path] = None,
+    plist_dirs: Optional[Sequence[Path]] = None,
+    hermes_jobs: Optional[Path] = None,
+) -> Dict[str, object]:
+    """Full-detail inventory for the operator alone. NOT for the ledger."""
+    home = Path.home()
+    if plist_dirs is None:
+        plist_dirs = [home / "Library" / "LaunchAgents", Path("/Library/LaunchAgents"), Path("/Library/LaunchDaemons")]
+    else:
+        plist_dirs = [Path(x) for x in plist_dirs]
+    try:
+        cron = subprocess.run(["crontab", "-l"], capture_output=True, text=True, timeout=5)
+        cron_lines = [ln for ln in cron.stdout.splitlines() if ln.strip() and not ln.strip().startswith("#")] if cron.returncode == 0 else []
+    except Exception:
+        cron_lines = []
+    hj_path = Path(hermes_jobs) if hermes_jobs else (home / ".hermes" / "cron" / "jobs.json")
+    hermes_rows: List[object] = []
+    if hj_path.is_file():
+        try:
+            data = json.loads(hj_path.read_text(encoding="utf-8", errors="replace"))
+            items = data.get("jobs") if isinstance(data, dict) else data
+            for item in (items if isinstance(items, list) else []):
+                if not isinstance(item, dict):
+                    continue
+                row = {k: item[k] for k in _HERMES_LOCAL_FIELDS if k in item}
+                sched = item.get("schedule")
+                if isinstance(sched, dict):
+                    row["schedule_expr"] = sched.get("expr")
+                hermes_rows.append(row)
+        except Exception:
+            hermes_rows = []
+    return {
+        "format": "ainish-coder/automations-local/v1",
+        "machine": os.uname().nodename,
+        "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "access": "local-only; never transmitted; outside every repository",
+        "launchd": _local_launchd(plist_dirs),
+        "user_cron": cron_lines,
+        "hermes_jobs": hermes_rows,
+        "repo_jobs": _local_repo_jobs(repo),
+        "unenumerable": ["root-cron (needs sudo)"],
+    }
+
+
+def write_local_inventory(
+    repo: Optional[Path] = None,
+    path: Optional[Path] = None,
+    plist_dirs: Optional[Sequence[Path]] = None,
+    hermes_jobs: Optional[Path] = None,
+) -> Dict[str, object]:
+    """Write the full inventory 0600 into a 0700 dir. Returns a summary, never the content."""
+    dest = Path(path) if path else local_inventory_path()
+    dest.parent.mkdir(parents=True, exist_ok=True, mode=_LOCAL_DIR_MODE)
+    try:
+        os.chmod(dest.parent, _LOCAL_DIR_MODE)
+    except OSError:
+        pass
+    doc = collect_local_inventory(repo, plist_dirs=plist_dirs, hermes_jobs=hermes_jobs)
+    fd = os.open(str(dest), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, _LOCAL_FILE_MODE)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+            json.dump(doc, fh, indent=2, sort_keys=True)
+            fh.write("\n")
+    finally:
+        pass
+    os.chmod(dest, _LOCAL_FILE_MODE)
+    return {
+        "ok": True,
+        "path": str(dest),
+        "mode": oct(_LOCAL_FILE_MODE),
+        "launchd": len(doc["launchd"]),
+        "user_cron": len(doc["user_cron"]),
+        "hermes_jobs": len(doc["hermes_jobs"]),
+        "repo_jobs": len(doc["repo_jobs"]),
+    }
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    import argparse
+
+    ap = argparse.ArgumentParser(description="Deterministic automation enumeration for the federation ledger")
+    ap.add_argument("--repo", default=None)
+    ap.add_argument("--ledger", action="store_true", help="Print the enum-only ledger block")
+    ap.add_argument("--local", action="store_true", help="Write the full local inventory (never transmitted)")
+    ap.add_argument("--json", action="store_true")
+    args = ap.parse_args(argv)
+
+    if args.local:
+        res = write_local_inventory(Path(args.repo) if args.repo else None)
+        print(json.dumps(res, sort_keys=True) if args.json else "wrote %s (%d launchd, %d cron, %d hermes, %d repo jobs, mode %s)" % (
+            res["path"], res["launchd"], res["user_cron"], res["hermes_jobs"], res["repo_jobs"], res["mode"]))
+        return 0
+
+    lines = snapshot_automations(repo=Path(args.repo) if args.repo else None)
+    if args.json:
+        print(json.dumps({"count": len(lines), "lines": lines}, indent=2))
+    else:
+        for ln in lines:
+            print(ln)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
