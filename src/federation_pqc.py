@@ -294,9 +294,16 @@ def scrub_entry_block(block: str) -> Optional[str]:
         s = ln.strip()
         if s.startswith("- jobs:"):
             # Fail closed: no grammar module, no jobs lines. Never truncate to fit.
+            # Then scrub like every other line: the grammar closes the vocabulary, the
+            # scrubber catches anything secret-shaped that is still charset-valid.
             if _enum is None or not _enum.validate_jobs_line(s):
                 continue
-            out.append(s)
+            scrubbed_jobs = scrub_text(s, max_len=220)
+            # Scrubbing a grammar-valid line must leave it grammar-valid. If a redaction
+            # marker landed in the value of a closed field, the line is corrupt: drop it.
+            if not _enum.validate_jobs_line(scrubbed_jobs):
+                continue
+            out.append(scrubbed_jobs)
             continue
         if not s.startswith(allowed_prefixes):
             continue
@@ -325,11 +332,19 @@ def _entry_machine(block: str) -> str:
     return (rest.split("|")[0].strip() if rest else "")[:64]
 
 
+_ISO_TS_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+
+
+def _entry_has_valid_ts(block: str) -> bool:
+    m = ENTRY_TS_RE.match(block)
+    return bool(m and _ISO_TS_RE.match(m.group(1)))
+
+
 def _is_state_block(block: str) -> bool:
     """True when every payload line is a `- jobs:` line (automation snapshot state)."""
     lines = [ln.strip() for ln in block.splitlines() if ln.strip()]
     payload = lines[1:]
-    return bool(payload) and all(ln.startswith("- jobs:") for ln in payload)
+    return bool(payload) and _entry_has_valid_ts(block) and all(ln.startswith("- jobs:") for ln in payload)
 
 
 def _coalesce_state_blocks(blocks: List[str]) -> List[str]:
@@ -365,6 +380,7 @@ def merge_federation_entries(
     incoming_entries: List[str],
     fallback_header: str = "",
     date_str: Optional[str] = None,
+    sender: Optional[str] = None,
 ) -> bool:
     """Deterministically union-merge CoD entries into `dest_path` and lock read-only. Returns True if changed."""
     dest_path.parent.mkdir(parents=True, exist_ok=True)
@@ -379,9 +395,20 @@ def merge_federation_entries(
     if date_str and "{DATE}" in header:
         header = header.replace("{DATE}", date_str)
 
+    # State blocks replace by (machine, date). Without this, any peer could seal a
+    # grammar-valid census claiming ANOTHER machine's name and a later timestamp and
+    # replace that machine's real census in every ledger it reaches. The signature
+    # authenticates the SENDER, so an INCOMING state block claiming a different machine is
+    # a forgery: dropped. Existing blocks are never filtered -- that would delete the very
+    # census this protects.
+    incoming = incoming_entries
+    if sender:
+        authed = _validate_machine(sender)
+        incoming = [b for b in incoming_entries if not (_is_state_block(b) and _entry_machine(b) != authed)]
+
     seen = set()
     merged: List[str] = []
-    for raw in dst_entries + incoming_entries:
+    for raw in dst_entries + incoming:
         cleaned = scrub_entry_block(raw)
         if cleaned and cleaned not in seen:
             seen.add(cleaned)
@@ -696,7 +723,10 @@ def open_envelope(
     else:
         fallback_hdr = f"# FEDERATION CoD — {date_str}\n\n---"
 
-    changed = merge_federation_entries(dest_file, verified_entries, fallback_header=fallback_hdr, date_str=date_str)
+    changed = merge_federation_entries(
+        dest_file, verified_entries, fallback_header=fallback_hdr, date_str=date_str,
+        sender=expected_sender,
+    )
     return {
         "verified": True,
         "sender": expected_sender,

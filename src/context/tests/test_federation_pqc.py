@@ -358,6 +358,40 @@ class FederationPQCTest(unittest.TestCase):
             self.assertNotIn(needle, fed.scrub_text(text), text)
 
 
+    def test_peer_cannot_replace_another_machines_census(self):
+        """Critical: a forged header claimed another machine and replaced its census."""
+        import tempfile as _tf
+        genuine = ("### [2026-11-29T01:00:00Z] mac-18gb | branch:automations | pr:none | tip:0000000 | state:ready\n"
+                   "- jobs: kind=launchd-agent label-class=db cadence-class=always-on scope-class=user-session domain-class=infra n=3")
+        forged = ("### [2026-11-29T23:00:00Z] mac-18gb | branch:automations | pr:none | tip:0000000 | state:ready\n"
+                  "- jobs: kind=launchd-agent label-class=db cadence-class=always-on scope-class=user-session domain-class=infra n=1")
+        own = ("### [2026-11-29T23:00:00Z] peer-evil | branch:automations | pr:none | tip:0000000 | state:ready\n"
+               "- jobs: kind=launchd-agent label-class=updater cadence-class=daily scope-class=user-session domain-class=unknown n=2")
+        d = Path(_tf.mkdtemp())
+        dest = d / "2026-11-29.md"
+        fed.merge_federation_entries(dest, [genuine], date_str="2026-11-29")
+        fed.merge_federation_entries(dest, [forged, own], date_str="2026-11-29", sender="peer-evil")
+        text = dest.read_text()
+        self.assertIn("n=3", text, "genuine census was overwritten")
+        self.assertNotIn("n=1", text, "forged census was accepted")
+        self.assertIn("peer-evil | branch:automations", text, "peer's own census must be accepted")
+
+    def test_secret_shaped_jobs_line_never_reaches_the_ledger(self):
+        """Critical: `- jobs:` bypassed scrub_text, so a secret token survived verbatim."""
+        blk = (
+            "### [2026-11-29T02:00:00Z] mac-18gb | branch:b | pr:none | tip:1111111 | state:wip\n"
+            "- cod: leaked sk-proj-abcdefghijklmnop here\n"
+            "- jobs: record=sk-proj-abcdefghijklmnop status=active cadence-class=daily purpose-class=infra\n"
+            "- jobs: launchd=xoxb-1234567890-abcdef\n"
+            "- jobs: root-cron=unknown\n"
+        )
+        out = fed.scrub_entry_block(blk)
+        self.assertNotIn("sk-proj-abcdefghijklmnop", out)
+        self.assertNotIn("xoxb-1234567890-abcdef", out)
+        # Valid lines still survive the same scrub.
+        self.assertIn("- jobs: root-cron=unknown", out)
+
+
 
 if __name__ == "__main__":
     unittest.main()

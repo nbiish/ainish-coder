@@ -147,6 +147,13 @@ PURPOSE_CLASSES: Tuple[str, ...] = (
 
 STATUSES: Tuple[str, ...] = ("active", "paused", "retired", "unknown")
 
+# Sentinel states are a closed enum too. The previous grammar accepted ANY
+# `[a-z0-9-]{1,20}` here, so a secret-shaped token (`xoxb-...`) that was redacted
+# in a `- cod:` line sailed through verbatim in a `- jobs:` line.
+SENTINEL_STATES: Tuple[str, ...] = (
+    "absent", "unreadable", "parse-failed", "partial", "unknown",
+)
+
 ALLOWED_RECORD_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 
 # Substrings that force a job record name to be hashed instead of emitted. Job names
@@ -240,6 +247,22 @@ class EnumResult:
 # --------------------------------------------------------------------------- #
 
 
+
+def _vocab_check() -> None:
+    """Every value a classifier can return must be in the vocabulary it is validated
+    against. A mismatch here is fatal, not a silent `unknown`: an out-of-vocabulary class
+    makes snapshot_automations raise, and the caller masks that with `|| true`, so the
+    whole census and its honesty sentinels would vanish without a trace.
+    """
+    for domain in _DOMAIN_BY_LABEL_CLASS.values():
+        if domain not in DOMAIN_CLASSES:
+            raise AssertionError("classifier produces out-of-vocabulary domain: %r" % domain)
+    for label in LABEL_CLASSES:
+        if label not in _VOCAB["label-class"]:
+            raise AssertionError("label class not in vocabulary: %r" % label)
+
+
+
 def classify_label(*parts: str) -> str:
     """Map free-form text (launchd label, program, job name) to a closed class."""
     blob = " ".join(p for p in parts if p).lower()
@@ -255,7 +278,7 @@ def classify_label(*parts: str) -> str:
 def classify_domain(*parts: str) -> str:
     blob = " ".join(p for p in parts if p).lower()
     if any(t in blob for t in ("financ", "trade", "broker", "robinhood", "alpaca")):
-        return "finance-private"
+        return "finance"
     if any(t in blob for t in ("ollama", "llama", "inference", "model", "vllm", "whisper")):
         return "model"
     if any(t in blob for t in ("safari", "chrome", "firefox", "browser", "playwright")):
@@ -358,14 +381,60 @@ def bucket_cron_expr(expr: str) -> str:
     return "daily"
 
 
+# Vendor / infrastructure product tokens. These name WHAT is installed, which the
+# "redacted class only" decision withholds from peers even when no credential is
+# attached. A record name containing one is hashed, never emitted.
+_VENDOR_NAME_TOKENS: Tuple[str, ...] = (
+    "cloudflared", "localrouter", "local-router", "ollama", "hermes", "robinhood",
+    "alpaca", "acp", "ainish", "tailscale", "ngrok", "postgres", "mysql", "redis",
+    "docker", "podman", "postgres", "anthropic", "openai", "claude", "cursor",
+    "github", "gitlab", "zoom", "adobe", "google", "epic", "mullvad",
+)
+
+# A record name that is ALSO a vocabulary word is rejected so `record=` can never be
+# confused with a class token in a reader.
+_RECORD_RESERVED: Tuple[str, ...] = tuple(
+    t for t in set(KINDS + LABEL_CLASSES + CADENCE_BUCKETS + SCOPE_CLASSES + DOMAIN_CLASSES
+                   + PURPOSE_CLASSES + STATUSES + SENTINEL_STATES)
+)
+
+
+# Token SHAPES, applied to a whole name. A name that looks like a credential is never
+# emitted even when it is charset-valid and trips no denylist word (`sk-proj-...`).
+_CREDENTIAL_SHAPE_RE = re.compile(
+    r"^(?:sk|pk|ghp|gho|xox[baprs]|glpat|shpat|npm)[-_]"
+    r"|^(?:akia|asia|abcda)[a-z0-9]{12,}$"                                 # aws access key id
+    r"|^(?:aiza|ya29\.|hf_)[a-z0-9_-]{10,}"                              # google / hf
+    r"|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"   # uuid
+    r"|(?:^|-)[a-z0-9]*\d{5,}"                                          # long digit runs
+)
+
+
+def is_safe_record_name(name: str) -> bool:
+    """True only for a conservative kebab-case name with no sensitive, vendor or
+    credential-shaped token.
+
+    Used on BOTH send (emission) and receive (validation): a peer cannot forge a
+    record name this host would not itself emit.
+    """
+    cleaned = (name or "").strip().lower()
+    if not cleaned or not ALLOWED_RECORD_RE.match(cleaned):
+        return False
+    if cleaned in _RECORD_RESERVED:
+        return False
+    if any(tok in cleaned for tok in _SENSITIVE_NAME_TOKENS):
+        return False
+    if any(tok in cleaned for tok in _VENDOR_NAME_TOKENS):
+        return False
+    if _CREDENTIAL_SHAPE_RE.search(cleaned):
+        return False
+    return True
+
+
 def _safe_record_name(name: str) -> Optional[str]:
     """Return the job name only if it is conservative kebab-case and unsensitive."""
     cleaned = (name or "").strip().lower()
-    if not cleaned or not ALLOWED_RECORD_RE.match(cleaned):
-        return None
-    if any(tok in cleaned for tok in _SENSITIVE_NAME_TOKENS):
-        return None
-    return cleaned
+    return cleaned if is_safe_record_name(cleaned) else None
 
 
 def _hash_record_name(name: str) -> str:
@@ -796,17 +865,18 @@ def validate_jobs_line(line: str) -> bool:
             return False
         return all(pairs[k] in _VOCAB[k] for k in _AUTOMATION_KEYS if k != "n")
 
-    # Shape B: repo job row.
+    # Shape B: repo job row. `record` must be a SAFE name (same gate as emission) or a
+    # hash; an open charset here once let a secret-shaped token through verbatim.
     if keys == set(_JOB_KEYS):
         record = pairs["record"]
-        if not (ALLOWED_RECORD_RE.match(record) or re.match(r"^job-[0-9a-f]{6}$", record)):
+        if not (is_safe_record_name(record) or re.match(r"^job-[0-9a-f]{6}$", record)):
             return False
         return all(pairs[k] in _VOCAB[k] for k in _JOB_KEYS if k != "record")
 
-    # Shape C: source sentinel.
+    # Shape C: source sentinel. State must be from the closed enum.
     if len(keys) == 1:
         key = next(iter(keys))
-        return key in _SENTINEL_KEYS and re.match(r"^[a-z0-9-]{1,20}$", pairs[key])
+        return key in _SENTINEL_KEYS and pairs[key] in SENTINEL_STATES
 
     return False
 
@@ -1026,3 +1096,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+_vocab_check()

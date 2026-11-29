@@ -312,6 +312,48 @@ class AutomationEnumTest(unittest.TestCase):
             self.assertNotIn(tok, ledger)
 
 
+    def test_jobs_line_cannot_carry_a_secret_or_vendor_token(self):
+        """Critical: `record`/sentinel values were open charsets and leaked verbatim."""
+        for forged in (
+            "- jobs: record=sk-proj-abcdefghijklmnop status=active cadence-class=daily purpose-class=infra",
+            "- jobs: launchd=xoxb-1234567890-abcdef",
+            "- jobs: record=cloudflared-keepalive status=active cadence-class=daily purpose-class=sync",
+            "- jobs: record=robinhood-sync status=active cadence-class=daily purpose-class=finance",
+            "- jobs: record=localrouter status=active cadence-class=daily purpose-class=infra",
+            "- jobs: record=hermes-consolidation status=active cadence-class=daily purpose-class=sync",
+        ):
+            self.assertFalse(aenum.validate_jobs_line(forged), forged)
+        # A vendor-token job file name is hashed at emission, never emitted verbatim.
+        for name in ("cloudflared-keepalive", "robinhood-sync", "ollama-warmup", "acp-watch"):
+            self.assertFalse(aenum.is_safe_record_name(name), name)
+        # Legitimate job names still pass.
+        for name in ("sync-fleet", "consolidate-record", "learn-harness"):
+            self.assertTrue(aenum.is_safe_record_name(name), name)
+
+    def test_sentinel_state_is_a_closed_enum(self):
+        self.assertTrue(aenum.validate_jobs_line("- jobs: root-cron=unknown"))
+        self.assertTrue(aenum.validate_jobs_line("- jobs: launchd=parse-failed"))
+        for forged in ("- jobs: root-cron=xoxb-1234567890-abcdef", "- jobs: root-cron=anything"):
+            self.assertFalse(aenum.validate_jobs_line(forged), forged)
+
+    def test_census_survives_a_finance_shaped_job(self):
+        """`finance-private` once fell out of vocabulary and killed the WHOLE census."""
+        pdir = self.root / "agents"
+        pdir.mkdir()
+        with open(pdir / "finance-repo-backup.plist", "wb") as fh:
+            plistlib.dump({"Label": "finance-repo-backup", "StartInterval": 86400}, fh)
+        lines = aenum.snapshot_automations(
+            repo=self.root / "norepo", plist_dirs=[pdir], hermes_jobs=self.root / "none.json",
+            include_repo_jobs=False,
+        )
+        blob = "\n".join(lines)
+        self.assertIn("domain-class=finance", blob)
+        self.assertNotIn("finance-private", blob)
+        # Every emitted line validates, including sentinels.
+        for ln in lines:
+            self.assertTrue(aenum.validate_jobs_line(ln), ln)
+
+
 
 if __name__ == "__main__":
     unittest.main()
