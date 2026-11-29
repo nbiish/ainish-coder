@@ -48,3 +48,24 @@ The review pushed back only lightly, but note it: an agent classified
 what, where, or with what credentials, and it is one of four `SCOPE_CLASSES`. It is
 retained because "what runs" is the operator-approved signal. If a stricter reading
 of "never WHERE" is wanted, collapse `network-expose` into `user-session`.
+
+
+## 6. `machine_sync.sh` discards the engine's stderr, so every failure reads "PQC verification failed"
+
+`src/machine_sync.sh` invokes `federation_pqc.py seal|open` with `>/dev/null 2>&1` and
+reports any non-zero exit as `federation CoD: PQC verification failed` (pull) / `peer
+rejected PQC envelope` (push). During this task three unrelated defects — a stamp
+validator that rejected real fingerprints, a parser bug, and a state-recognition bug —
+all surfaced as that one sentence. Nothing in that message distinguishes a genuine
+key mismatch (which deserves an operator's attention) from a programming error on our
+own side (which deserves a traceback). Suggest: capture stderr to a 0600 temp file,
+print the last line on failure, and keep the distinct wording for an actual signature
+or fingerprint mismatch.
+
+## 7. Federation fingerprints are `sha3:` + 16 hex; nothing states or tests that format
+
+`_sha3_fpr` returns `"sha3:" + sha3_256(x)[:16]`. A validator written from the obvious
+reading of "a fingerprint" (`sha3:<hex>`, any length) rejected every real identity while
+passing unit tests, because freshly generated test keys happened to look fine to it. The
+format is now pinned by `_FPR_RE` and one test, inside `federation_pqc.py`. If a second
+consumer ever needs the format, export that constant rather than re-deriving it.

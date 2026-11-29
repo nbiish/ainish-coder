@@ -165,3 +165,50 @@ target-side change alone. Detecting target-side drift would re-deploy + re-sign 
 fork on every hook forever, since POSIX sh cannot persist fork state. Documented at
 the test site. A future version could record a per-target `jobs_managed: false`
 opt-out in the manifest to make this explicit.
+
+
+## Round 2 (2026-11-29): sender attribution — `7e9a4eda`
+
+Follow-on from re-reading `open_envelope` before proceeding. Its comment promised a
+"verified sender fingerprint" stamp on every received entry; **nothing wrote one**, and
+`- pqc:` was an allowed line with no producer. A peer could put any machine name in an
+entry header and the ledger recorded it under that name. The context engine surfaces the
+newest block under the header's name as evidence, so this reached the next agent as
+"machine X said…".
+
+- Every received entry carries `- pqc: sender=<signer> sig=<fpr> of=<digest>`, plus a
+  `CLAIM-MISMATCH` flag when the header names someone else. The engine renders a mismatch
+  as `UNSIGNED-ATTRIBUTION: entry names X but was signed by Y`.
+- Two positions: the impersonated machine **refuses** the entry (and a peer echoing my
+  own entry back is dropped the same way); a bystander **keeps** it, stamped and flagged.
+- The stamp is bound to its entry (`of=`), so one copied to another entry or written in
+  by hand is discarded on every path, and is never forwarded under this host's signature.
+
+**An unsafe attempt, reverted.** To let relayed entries keep an "origin" I first trusted
+canonical-looking stamps from payload text. That let a peer forge an origin outright —
+strictly worse than no stamp, because it carried a false attestation. Probed, confirmed,
+reverted; the `of=` binding is what makes it safe instead.
+
+**Three bugs visible only on the real sync path** (unit tests were green throughout):
+the stamp validator demanded 17+ hex while fingerprints are exactly 16, so it rejected
+every real identity; `split_federation_doc` parsed the protocol's own documented example
+as an entry and cut the header on prose mentioning `</PROTOCOL>`; a stamped census block
+stopped being recognised as state. The shell discards the engine's stderr, so all three
+surfaced as the same message: "PQC verification failed".
+
+### Verification (this round)
+
+- 7 context modules: **229 tests, 1 failure** — the pre-existing `test_gate_ready`
+  failure. `origin/main` baseline re-measured this round: 183 tests, the same failure.
+- `bash scripts/test-machine-sync.sh` → **108 passed, 0 failed** (was 100/0).
+  New 19c/19d prove over real envelopes: stamps cross the wire; an honest exchange flags
+  nothing; own entries are never echoed back; the impersonated machine refuses; a
+  bystander records + flags + does not misattribute; every stamp on both peers is
+  canonical, single, and bound to its entry.
+- `bash scripts/test-pqc-dist.sh` → 475 passed, the same 8 pre-existing failures.
+- CI on `7e9a4eda`: 5 pass, 1 skip.
+
+### Still true from round 1
+
+`--include-automations` remains OFF; nothing has been transmitted to any peer. The
+post-merge hook-arming step above still applies.
