@@ -47,6 +47,15 @@ ENTRY_SPLIT_RE = re.compile(r"(?m)^(?=### \[)")
 ENTRY_TS_RE = re.compile(r"^### \[([^\]]+)\]")
 MACHINE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
+# The two hostname rules, defined once. A validated machine token in an entry header is
+# exempted from these (MACHINE_RE permits dots, so `web.home` is a legal machine name);
+# referencing the named constants keeps that exemption from coupling to list position.
+_HOSTNAME_RULE = re.compile(
+    r"(?i)(?<![\w/.-])(?:[a-z0-9-]+\.)+(?:local|lan|home|internal|localdomain)(?![\w/.-])"
+)
+_ATTLOCAL_RULE = re.compile(r"(?i)\battlocal\.net\b")
+HOSTNAME_SCRUB_PATTERNS: Tuple[re.Pattern[str], ...] = (_HOSTNAME_RULE, _ATTLOCAL_RULE)
+
 # Fail-closed secret/token/PII patterns: scrubbed before signing AND after decryption.
 _SECRET_PATTERNS: Tuple[Tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"-----BEGIN [A-Z0-9 ]+PRIVATE KEY-----.*?-----END [A-Z0-9 ]+PRIVATE KEY-----", re.S), "[REDACTED-KEY]"),
@@ -55,17 +64,28 @@ _SECRET_PATTERNS: Tuple[Tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]{16,}"), r"\1[REDACTED]"),
     (re.compile(r"(?i)\b([A-Z0-9_]*(?:API_KEY|SECRET|TOKEN|PASSWORD|PASSPHRASE|PRIVATE_KEY)[A-Z0-9_]*)\s*[:=]\s*\S+"), r"\1=[REDACTED]"),
     (re.compile(r"(?i)(/Users/|/home/|C:\\Users\\|C:/Users/)[A-Za-z0-9._-]+"), r"\1<user>"),
+    (re.compile(r"\b(?:localhost|127\.0\.0\.1|0\.0\.0\.0):\d{2,5}\b"), "<host>:<port>"),
     (re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b"), "<ip>"),
     (re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"), "<email>"),
-    # Secret-bearing CLI flags with space- or equals-separated values (`--token abc`).
-    (re.compile(r"(?i)(--(?:[a-z0-9-]*(?:token|secret|key|password|passphrase|credential|api[-_]?key)[a-z0-9-]*))(\s*[:= ]\s*)(\S+)"), r"\1\2[REDACTED]"),
-    # Bare host:port and explicit port flags (avoids 2-colon timestamps by requiring 4-5 digits).
-    (re.compile(r"(?i)(--(?:port|bind|host))\s*[:= ]\s*\S+"), r"\1=<redacted>"),
-    (re.compile(r"\b(?:localhost|127\.0\.0\.1|0\.0\.0\.0):\d{2,5}\b"), "<host>:<port>"),
-    # Link-local / internal hostnames (Mac.attlocal.net, foo.local, db.lan).
-    (re.compile(r"(?i)\b(?:[a-z0-9-]+\.)+(?:local|lan|home|internal|attlocal\.net|localdomain)\b"), "<host>"),
-    # IPv6: require >=3 colons so ISO-8601 timestamps (2 colons) are never mangled.
-    (re.compile(r"(?i)\b(?:[0-9a-f]{1,4}:){3,7}[0-9a-f]{0,4}\b"), "<ip>"),
+    # Secret-bearing CLI flags. The flag name must END in a secret field (`--token`,
+    # `--api-key`, `--db-password`); --keychain/--tokenizer/--keyword/--port are flag names
+    # in commit subjects, not secrets, and must survive.
+    (re.compile(r"(?i)(--[a-z0-9-]*(?::|-)(?:token|secret|key|password|passphrase|credential|api-key))(?=\s|$|[:=])(\s*[:=]\s*)\S+"), r"\1\2[REDACTED]"),
+    # A bare secret flag followed by a value that is not itself a flag and not a plain
+    # English word ("--token and ...", "--key usage"): redact the value.
+    (re.compile(r"(?i)(--(?:token|secret|password|passphrase|api-key|private-key|access-key|secret-key|client-secret|db-password))\s+((?!--)(?![a-z]{2,8}\b\s*(?:\.|$|,|and|or|usage|flag)\s)\S+)"), r"\1 [REDACTED]"),
+    (re.compile(r"(?i)(--(?:port|bind|host|listen))\s*[:= ]\s*(?!flag\b)\S+"), r"\1=<redacted>"),
+    # Internal/link-local hostnames: require the pattern to be preceded by a host-ish
+    # delimiter and NOT be part of a branch or path (feat/my.home, src/x/lan.md survive).
+    # HOSTNAME_SCRUB_PATTERNS: the two host rules, exported so the entry-header scrubber
+    # can EXEMPT a validated machine token from them without matching on source text.
+    (_HOSTNAME_RULE, "<host>"),
+    (_ATTLOCAL_RULE, "<host>"),
+    # IPv6: a compressed or full address (>=2 colons) with a hex-ish tail, but NOT a MAC
+    # (six 2-hex groups, which has no empty group and no ::) and NOT an ISO timestamp.
+    # IPv6 only: a compressed form (one `::`) OR exactly 8 full groups. A MAC is 6 groups
+    # with no `::`, so it survives; ISO timestamps (2 colons) and time ranges never match.
+    (re.compile(r"(?i)(?<![0-9a-f:])(?:(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6})?::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6})?(?![0-9a-f:])|(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}(?![0-9a-f:]))"), "<ip>"),
     (re.compile(r"(?i)\bhttps?://\S+"), "<url>"),
 )
 
@@ -228,12 +248,44 @@ def scrub_text(text: str, max_len: int = 200) -> str:
     return cleaned
 
 
+def _scrub_entry_header(line: str) -> str:
+    """Scrub an entry header while preserving the validated machine token.
+
+    MACHINE_RE permits dots (`web.home`, `dev.box.lan`), so the hostname scrubber would
+    otherwise rewrite a legitimate machine name to `<host>` and collapse every dotted
+    machine onto one replace-by-key slot. The token after `] ` is validated by
+    `_validate_machine` at emission, so it is a known identifier, not untrusted text;
+    it is scrubbed for every other pattern and re-attached verbatim.
+    """
+    m = ENTRY_TS_RE.match(line)
+    if not m:
+        return scrub_text(line, max_len=200)
+    rest = line[m.end():]
+    if "|" not in rest:
+        return scrub_text(line, max_len=200)
+    machine_raw, _, tail = rest.partition("|")
+    machine = machine_raw.strip()
+    if not MACHINE_RE.match(machine):
+        return scrub_text(line, max_len=200)
+    scrubbed_tail = scrub_text("|" + tail, max_len=200)
+    # Apply every secret pattern to the machine token EXCEPT the hostname/IP rewrites: a
+    # machine name is never a secret, and it was already validated against MACHINE_RE.
+    safe_machine = machine
+    for pat, repl in _SECRET_PATTERNS:
+        if any(pat is hp for hp in HOSTNAME_SCRUB_PATTERNS):
+            continue
+        safe_machine = pat.sub(repl, safe_machine)
+    if not MACHINE_RE.match(safe_machine):
+        return scrub_text(line, max_len=200)
+    return ("%s %s %s" % (scrub_text(line[: m.end()], max_len=40), safe_machine, scrubbed_tail)).strip()
+
+
 def scrub_entry_block(block: str) -> Optional[str]:
     """Validate and scrub a single CoD entry block. Returns None if malformed."""
     lines = [ln.rstrip() for ln in block.replace("\r\n", "\n").splitlines() if ln.strip()]
     if not lines or not lines[0].startswith("### ["):
         return None
-    header = scrub_text(lines[0], max_len=200)
+    header = _scrub_entry_header(lines[0])
     if not ENTRY_TS_RE.match(header):
         return None
     out = [header]

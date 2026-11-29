@@ -301,6 +301,63 @@ class FederationPQCTest(unittest.TestCase):
         self.assertEqual(text.count("branch:automations"), 1)
 
 
+    def test_validated_dotted_machine_names_survive_the_hostname_scrubber(self):
+        """Regression: MACHINE_RE permits dots, so `web.home` is a LEGAL machine name.
+
+        The hostname pattern once rewrote it to `<host>` in the entry header, destroying the
+        identity and collapsing every dotted machine onto one replace-by-key slot.
+        """
+        for machine in ("web.home", "dev.box.lan", "node.internal", "mac-18gb"):
+            blk = (
+                "### [2026-11-29T02:00:00Z] %s | branch:feat/x | pr:none | tip:1111111 | state:wip\n"
+                "- cod: a -> b -> c" % machine
+            )
+            out = fed.scrub_entry_block(blk)
+            self.assertIsNotNone(out, machine)
+            self.assertIn("] %s | branch:" % machine, out.splitlines()[0], machine)
+            self.assertEqual(fed._entry_machine(out), machine)
+            self.assertNotIn("<host>", out)
+
+        # The machine slot is still scrubbed when it is NOT a legal machine name.
+        forged = "### [2026-11-29T02:00:00Z] sk-live-1234567890abcdef | branch:b | pr:none | tip:1 | state:wip"
+        self.assertNotIn("sk-live-1234567890abcdef", fed.scrub_entry_block(forged))
+
+
+    def test_scrubber_does_not_mangle_legitimate_commit_and_branch_text(self):
+        """Over-match regressions: real cod:/branch: content must survive intact."""
+        # Flag names that merely CONTAIN a secret word are not secrets.
+        for text in (
+            "feat(cli): add --keychain flag then --port flag",
+            "feat: --tokenizer --keyword --monkey-patch",
+            "feat: --no-ff-peers and --ff-peers",
+        ):
+            self.assertEqual(fed.scrub_text(text), text)
+        # Dotted branch names and paths are content, not hostnames.
+        for text in ("feat/my.home", "release/1.0.local", "fix/db.lan",
+                     "feat/agent.home.assistant", "src/local/README", "config/lan.md"):
+            self.assertEqual(fed.scrub_text(text), text)
+        # MAC addresses and hex ids are not IPv6.
+        self.assertEqual(fed.scrub_text("nic aa:bb:cc:dd:ee:ff"), "nic aa:bb:cc:dd:ee:ff")
+        self.assertIn("1f:2e:3d:4c:5b:6a:7f", fed.scrub_text("sha 1f:2e:3d:4c:5b:6a:7f"))
+
+    def test_scrubber_still_catches_secrets_and_real_infrastructure(self):
+        """The over-match fix must not open a hole."""
+        cases = {
+            "--db-password hunter2": "hunter2",
+            "--token abc123def456": "abc123def456",
+            "--api-key sk_live_xyz": "sk_live_xyz",
+            "password=hunter2": "hunter2",
+            "bound --port 11434": "11434",
+            "serve --host 10.0.0.5": "10.0.0.5",
+            "connect 127.0.0.1:11434": "11434",
+            "host Mac.attlocal.net": "attlocal.net",
+            "peer fe80::1 up": "fe80::1",
+            "full 2001:0db8:85a3:0000:0000:8a2e:0370:7334": "2001:0db8",
+        }
+        for text, needle in cases.items():
+            self.assertNotIn(needle, fed.scrub_text(text), text)
+
+
 
 if __name__ == "__main__":
     unittest.main()
