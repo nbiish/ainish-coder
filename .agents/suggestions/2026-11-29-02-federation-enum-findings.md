@@ -50,17 +50,20 @@ retained because "what runs" is the operator-approved signal. If a stricter read
 of "never WHERE" is wanted, collapse `network-expose` into `user-session`.
 
 
-## 6. `machine_sync.sh` discards the engine's stderr, so every failure reads "PQC verification failed"
+## 6. RESOLVED (2026-11-29): engine failures said "PQC verification failed" for every cause
 
-`src/machine_sync.sh` invokes `federation_pqc.py seal|open` with `>/dev/null 2>&1` and
-reports any non-zero exit as `federation CoD: PQC verification failed` (pull) / `peer
-rejected PQC envelope` (push). During this task three unrelated defects — a stamp
-validator that rejected real fingerprints, a parser bug, and a state-recognition bug —
-all surfaced as that one sentence. Nothing in that message distinguishes a genuine
-key mismatch (which deserves an operator's attention) from a programming error on our
-own side (which deserves a traceback). Suggest: capture stderr to a 0600 temp file,
-print the last line on failure, and keep the distinct wording for an actual signature
-or fingerprint mismatch.
+`src/machine_sync.sh` ran `federation_pqc.py seal|open` with `>/dev/null 2>&1` and
+reported any non-zero exit as "PQC verification failed". During this task three unrelated
+defects all surfaced as that one sentence, and a genuine key mismatch was
+indistinguishable from a bug on our own side.
+
+Fixed in the same PR: `_ms_fed_engine` captures the engine's stderr to a 0600 file in
+the caller's private tmp dir, deletes it immediately, and appends its last line (bounded
+to 400 chars, with a traceback summarised as "a defect, not a key problem") to the
+existing message on **stderr only**. Proven on the local-peer path: a malformed entry now
+reports `failed pulling 2026-11-29.md from peer-b-64gb: stamp is not canonical: ...`
+instead of the blanket message. The distinct `FAIL CLOSED — PQC fingerprint mismatch`
+wording is unchanged.
 
 ## 7. Federation fingerprints are `sha3:` + 16 hex; nothing states or tests that format
 
