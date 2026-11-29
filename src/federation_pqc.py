@@ -270,9 +270,14 @@ def _scrub_entry_header(line: str) -> str:
     scrubbed_tail = scrub_text("|" + tail, max_len=200)
     # Apply every secret pattern to the machine token EXCEPT the hostname/IP rewrites: a
     # machine name is never a secret, and it was already validated against MACHINE_RE.
+    # Identity rewrites (host/ip) must not touch a validated machine token: MACHINE_RE
+    # permits `10.0.0.5` and `web.home`, and rewriting them to `<ip>`/`<host>` destroys
+    # identity and collides every such machine onto one replace-by-key slot. Secret
+    # patterns still apply, so a token-shaped name is still redacted.
+    _IDENTITY_REPLS = ("<host>", "<ip>", "<host>:<port>")
     safe_machine = machine
     for pat, repl in _SECRET_PATTERNS:
-        if any(pat is hp for hp in HOSTNAME_SCRUB_PATTERNS):
+        if repl in _IDENTITY_REPLS:
             continue
         safe_machine = pat.sub(repl, safe_machine)
     if not MACHINE_RE.match(safe_machine):
@@ -308,6 +313,10 @@ def scrub_entry_block(block: str) -> Optional[str]:
         if not s.startswith(allowed_prefixes):
             continue
         out.append(scrub_text(s, max_len=220))
+    if len(out) == 1:
+        # Header with no payload: no information, and it would escape coalescing and
+        # grow the sealed ledger once per sync. Drop it.
+        return None
     return "\n".join(out)
 
 

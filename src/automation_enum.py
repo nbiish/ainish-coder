@@ -341,19 +341,40 @@ def bucket_seconds(seconds: Optional[float], keepalive: bool = False, run_at_loa
     return "weekly"
 
 
+_CRON_MACROS = {
+    "@reboot": "boot", "@yearly": "weekly", "@annually": "weekly", "@monthly": "weekly",
+    "@weekly": "weekly", "@daily": "daily", "@midnight": "daily", "@hourly": "hourly",
+}
+
+
 def bucket_cron_expr(expr: str) -> str:
-    """Bucket a 5-or-6 field cron expression. Unknown shapes map to `unknown`.
+    """Bucket a 5-or-6 field cron expression, or an @macro. Unknown shapes -> `unknown`.
 
     Reads the schedule the way cron actually fires: `50 * * * *` is hourly (one shot
     per hour), `15,45 * * * *` is twice-hourly, `*/5 * * * *` is every five minutes.
     """
-    fields = expr.split()
+    e = (expr or "").strip()
+    if e in _CRON_MACROS:
+        return _CRON_MACROS[e]
+    fields = e.split()
     if len(fields) not in (5, 6):
         return "unknown"
     minute_field = fields[1] if len(fields) == 6 else fields[0]
     hour_field = fields[2] if len(fields) == 6 else fields[1]
     dom_field = fields[3] if len(fields) == 6 else fields[2]
     dow_field = fields[-1]
+
+    def _step(f: str) -> Optional[int]:
+        m = re.match(r"^\*/(\d+)$", f)
+        return int(m.group(1)) if m else None
+
+    def _fixed(f: str) -> bool:
+        return f not in ("*", "?") and _step(f) is None
+
+    if len(fields) == 6:
+        sec = fields[0]
+        if sec in ("*", "?") or "," in sec or (_step(sec) or 1) <= 1:
+            return "sub-minute"
 
     def _step(f: str) -> Optional[int]:
         m = re.match(r"^\*/(\d+)$", f)
@@ -375,7 +396,14 @@ def bucket_cron_expr(expr: str) -> str:
         return "hourly"
     hs = _step(hour_field)
     if hs is not None:
-        return "hourly" if hs <= 6 else ("twice-daily" if hs < 24 else "daily")
+        if hs <= 6:
+            return "hourly"
+        return "daily" if hs >= 12 else "twice-daily"
+    if "," in hour_field or "-" in hour_field:
+        # An hour list/range fires more than once a day.
+        return "twice-daily"
+    if hour_field == "*":
+        return "hourly"
     if _fixed(dow_field) or _fixed(dom_field):
         return "weekly"
     return "daily"
@@ -455,8 +483,20 @@ def _plist_timing(plist: dict) -> str:
         keepalive = keepalive.get("KeepAlive", False)
     run_at_load = bool(plist.get("RunAtLoad"))
     interval = plist.get("StartInterval")
-    if plist.get("StartCalendarInterval") is not None:
-        return "boot" if run_at_load else "daily"
+    cal = plist.get("StartCalendarInterval")
+    if cal is not None:
+        entries = cal if isinstance(cal, list) else [cal]
+        n = len(entries)
+        if n > 24:
+            return "sub-minute" if n > 96 else "minutes"
+        if n > 1:
+            return "minutes" if n > 12 else "minutes"
+        one = entries[0] if entries and isinstance(entries[0], dict) else {}
+        if "Hour" not in one and "Minute" in one:
+            return "hourly"
+        if "Day" in one or "Weekday" in one:
+            return "weekly"
+        return "daily"
     return bucket_seconds(interval, bool(keepalive), run_at_load)
 
 
@@ -472,7 +512,7 @@ def enumerate_launchd(plist_dirs: Sequence[Path]) -> EnumResult:
         except OSError:
             res.sentinels.append("launchd=unreadable")
             continue
-        read_any = False
+        read_any = bool(entries) is False  # empty dir is a fact, not a failure
         for f in entries:
             if f.name.endswith(".bak") or ".bak-" in f.name:
                 continue
@@ -487,17 +527,18 @@ def enumerate_launchd(plist_dirs: Sequence[Path]) -> EnumResult:
                 continue
             label = str(plist.get("Label") or f.stem)
             prog = plist.get("Program") or ""
-            args = plist.get("ProgramArguments") or []
+            raw_args = plist.get("ProgramArguments")
+            args = raw_args if isinstance(raw_args, list) else []
             blob = " ".join([label, str(prog)] + [str(a) for a in args][:3])
             scope_hint = "system-wide" if "LaunchDaemon" in str(d) else ""
+            label_class = classify_label(label, str(prog))
             res.records.append(
                 AutomationRecord(
                     kind="launchd-daemon" if "LaunchDaemon" in str(d) else "launchd-agent",
-                    label_class=classify_label(label, str(prog)),
+                    label_class=label_class,
                     cadence_class=_plist_timing(plist),
-                    scope_class=classify_scope(scope_hint),
-                    domain_class=_DOMAIN_BY_LABEL_CLASS.get(classify_label(label, str(prog)))
-                    or classify_domain(label, str(prog)),
+                    scope_class=classify_scope(scope_hint, label, str(prog), " ".join(str(a) for a in args[:3])),
+                    domain_class=_DOMAIN_BY_LABEL_CLASS.get(label_class) or classify_domain(label, str(prog)),
                 )
             )
         if not read_any:
@@ -572,6 +613,18 @@ def enumerate_user_cron() -> EnumResult:
         if not s or s.startswith("#"):
             continue
         fields = s.split()
+        if fields and fields[0].startswith("@"):
+            # @reboot / @daily ...: a schedule, not a comment. Must not be dropped.
+            res.records.append(
+                AutomationRecord(
+                    kind="user-cron",
+                    label_class=classify_label(" ".join(fields[1:])),
+                    cadence_class=bucket_cron_expr(fields[0]),
+                    scope_class="user-session",
+                    domain_class=classify_domain(" ".join(fields[1:])),
+                )
+            )
+            continue
         if len(fields) < 6:
             continue
         res.records.append(
@@ -734,7 +787,23 @@ def _frontmatter(text: str) -> Dict[str, str]:
         if ":" not in line:
             continue
         key, _, val = line.partition(":")
-        out[key.strip().lower()] = val.strip()
+        val = val.strip().strip('"').strip("'")
+        if val in (">", "|", ">-", "|-", ""):
+            val = ""  # folded/block scalar: read the next indented line
+            continue
+        out[key.strip().lower()] = val
+    # Second pass: a key whose value was a folded marker takes the next indented line.
+    for idx, line in enumerate(lines[1:]):
+        if line.strip() == "---":
+            break
+        if ":" not in line:
+            continue
+        key, _, val = line.partition(":")
+        k = key.strip().lower()
+        if k and k not in out:
+            nxt = lines[1:][idx + 1] if idx + 1 < len(lines[1:]) else ""
+            if nxt.startswith((" ", "\t")) and nxt.strip():
+                out[k] = nxt.strip().strip('"').strip("'")
     return out
 
 

@@ -319,7 +319,7 @@ class FederationPQCTest(unittest.TestCase):
             self.assertNotIn("<host>", out)
 
         # The machine slot is still scrubbed when it is NOT a legal machine name.
-        forged = "### [2026-11-29T02:00:00Z] sk-live-1234567890abcdef | branch:b | pr:none | tip:1 | state:wip"
+        forged = "### [2026-11-29T02:00:00Z] sk-live-1234567890abcdef | branch:b | pr:none | tip:1 | state:wip\n- cod: x"
         self.assertNotIn("sk-live-1234567890abcdef", fed.scrub_entry_block(forged))
 
 
