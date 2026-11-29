@@ -314,14 +314,28 @@ main() {
         # receive the habit of writing down what recurs; the records are inert, so nothing in them runs.
         if [[ -d "${REPO_DIR}/.agents/jobs" ]]; then
             mkdir -p "${target_dir}/.agents/jobs" 2>/dev/null || true
-            # A target's own job records are its own; only the index, the template, and the three
-            # reference jobs are seeded, and never overwritten once present.
-            for _job in "${REPO_DIR}/.agents/jobs"/*.md "${REPO_DIR}/.agents/jobs/llms.txt"; do
-                [[ -f "$_job" ]] || continue
-                _dst="${target_dir}/.agents/jobs/$(basename "$_job")"
-                [[ -e "$_dst" ]] || cp "$_job" "$_dst" 2>/dev/null || true
+            # A target's own job records are its own. Only these five REFERENCE files are
+            # managed: they seed on first deploy and are REPAIRED afterwards, so an edit in
+            # the source reaches the whole fleet. Everything else in .agents/jobs/ (a target's
+            # own jobs, or a repo that forked the schema) is seed-once and never overwritten.
+            local _managed_jobs=("_template.md" "llms.txt" "consolidate-record.md" "learn-harness.md" "sync-fleet.md")
+            for _job in "${_managed_jobs[@]}"; do
+                _src_job="${REPO_DIR}/.agents/jobs/${_job}"
+                [[ -f "$_src_job" ]] || continue
+                _dst="${target_dir}/.agents/jobs/${_job}"
+                # Repair drift in managed reference files; seed any not yet present elsewhere.
+                if cmp -s "$_src_job" "$_dst" 2>/dev/null; then
+                    continue
+                fi
+                cp "$_src_job" "$_dst" 2>/dev/null && _TRACK_DETAIL="${_TRACK_DETAIL}+agents-jobs" || true
             done
-            _TRACK_DETAIL="${_TRACK_DETAIL}+agents-jobs"
+            for _job in "${REPO_DIR}/.agents/jobs"/*.md; do
+                [[ -f "$_job" ]] || continue
+                _base="$(basename "$_job")"
+                case " ${_managed_jobs[*]} " in *" $_base "*) continue ;; esac
+                _dst="${target_dir}/.agents/jobs/${_base}"
+                [[ -e "$_dst" ]] || { cp "$_job" "$_dst" 2>/dev/null && _TRACK_DETAIL="${_TRACK_DETAIL}+agents-jobs"; } || true
+            done
         fi
         # The skills index describes the DISTRIBUTED packs, so it comes from the
         # payload rather than this repository's own curated .agents/skills/.

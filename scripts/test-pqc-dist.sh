@@ -2042,6 +2042,43 @@ contains "upgraded manifest records source_mandatory_skills_sha256" \
 contains "upgraded refresher tracks source_mandatory_skills_sha256" \
     "$(cat "${MAND_TARGET}/.agents/bin/ainish-rules-sync")" 'source_mandatory_skills_sha256'
 
+# ---- .agents/jobs/: managed reference files are repaired, target-authored jobs survive ----
+echo "== .agents/jobs managed reference files propagate; target-authored job records are preserved =="
+JOBS_TARGET="${WORK}/jobs-drift-target"
+JOBS_REG="${WORK}/jobs-drift-targets.txt"
+mkdir -p "${JOBS_TARGET}/.agents/bin" "${JOBS_TARGET}/.agents/jobs"
+printf '%s\n' "${JOBS_TARGET}" > "${JOBS_REG}"
+# Seed: a STALE managed reference file (drifted), and a target-authored job + schema fork.
+printf '# stale sync-fleet record\n' > "${JOBS_TARGET}/.agents/jobs/sync-fleet.md"
+printf -- '---\nname: goal-specific-job\n---\ntarget business job\n' > "${JOBS_TARGET}/.agents/jobs/goal-specific-job.md"
+printf 'forked schema\n' > "${JOBS_TARGET}/.agents/jobs/_template.md.bak-fork"  # unrelated file, must survive
+# Seed a pre-upgrade manifest/refresher so --rules-sync actually does a full deploy.
+printf '{"source_repo":"%s","source_commit":"x","source_agents_sha256":"%s","managed_paths":[]}\n' \
+    "${REPO}" "$(sha256sum "${REPO}/AGENTS.md" 2>/dev/null | awk '{print $1}')" \
+    > "${JOBS_TARGET}/.agents/ainish-deploy.json"
+printf '#!/bin/sh\n# pre-upgrade refresher (no source_jobs_sha256)\n' > "${JOBS_TARGET}/.agents/bin/ainish-rules-sync"
+chmod 755 "${JOBS_TARGET}/.agents/bin/ainish-rules-sync"
+
+AINISH_RULES_REGISTRY="${JOBS_REG}" \
+AINISH_SKILLS_SELECTION="${WORK}/jobs-skills-sel.json" \
+AINISH_FEDERATION_NO_IMMUTABLE=1 \
+PQC_SKIP_MANIFEST_SIGN=1 \
+AINISH_RULES_SKIP_SIGN=1 \
+    "${REPO}/bin/ainish-coder" --rules-sync "${JOBS_TARGET}" >/dev/null 2>&1 || true
+
+contains "managed sync-fleet.md is REPAIRED (drift overwritten)" \
+    "$(head -1 "${JOBS_TARGET}/.agents/jobs/sync-fleet.md")" "---"
+check "target-authored goal-specific-job.md survives untouched" \
+    "$([[ -f "${JOBS_TARGET}/.agents/jobs/goal-specific-job.md" ]] && echo yes || echo no)" "yes"
+contains "target-authored job body preserved verbatim" \
+    "$(cat "${JOBS_TARGET}/.agents/jobs/goal-specific-job.md")" "target business job"
+check "unrelated target file _template.md.bak-fork survives" \
+    "$([[ -f "${JOBS_TARGET}/.agents/jobs/_template.md.bak-fork" ]] && echo yes || echo no)" "yes"
+contains "manifest records source_jobs_sha256" \
+    "$(cat "${JOBS_TARGET}/.agents/ainish-deploy.json")" '"source_jobs_sha256":'
+contains "upgraded refresher tracks source_jobs_sha256" \
+    "$(cat "${JOBS_TARGET}/.agents/bin/ainish-rules-sync")" 'source_jobs_sha256'
+
 # Verify POSIX sh sha_mandatory() in the generated refresher matches bash digest byte-for-byte
 mand_sh_digest="$(
     sh -c '
