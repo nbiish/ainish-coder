@@ -144,6 +144,57 @@ class FederationPQCTest(unittest.TestCase):
         self.assertIn("[redacted-path]", text)
         self.assertEqual(stat.S_IMODE(dest.stat().st_mode) & 0o222, 0)
 
+    def test_sensitive_name_scrubber_closes_token_and_tunnel_gaps(self):
+        """Names that previously sailed through must now collapse (2026-11-29 gap closure)."""
+        for name in (
+            "lr-inference.token",
+            "tunnel.cred",
+            "token.txt",
+            "tunnel.json",
+            "site.ovpn",
+            "tauri-updater.key",
+            "vault.pqc",
+            "secrets.bundle.json",
+            "id_ed25519",
+        ):
+            out = fed.scrub_text("before %s after" % name)
+            self.assertNotIn(name, out, "leaked: %s -> %s" % (name, out))
+            self.assertIn("[redacted-path]", out)
+
+    def test_scrubber_redacts_host_port_url_but_preserves_timestamps(self):
+        # Machine identifiers must survive; infrastructure identifiers must not.
+        self.assertNotIn("attlocal.net", fed.scrub_text("on Mac.attlocal.net today"))
+        self.assertNotIn("11434", fed.scrub_text("bound --port 11434"))
+        self.assertNotIn("local-router.com", fed.scrub_text("see http://inference.local-router.com/x"))
+        self.assertNotIn("/Users/nbiish", fed.scrub_text("at /Users/nbiish/code/x"))
+        self.assertNotIn("0:0:0:0:0:0:0:1", fed.scrub_text("peer 0:0:0:0:0:0:0:1 connected"))
+        # The entry header gate is keyed on the ISO-8601 stamp; it must not be mangled.
+        ts = "2026-11-29T02:00:00Z"
+        self.assertIn(ts, fed.scrub_text("### [%s] mac-18gb" % ts))
+        self.assertIn("->", fed.scrub_text("built -> verified -> sync"))
+        self.assertIn("ai.nanoboozhoo.ainish-machine-watch", fed.scrub_text("ai.nanoboozhoo.ainish-machine-watch"))
+
+    def test_received_entries_are_scrubbed_not_just_generated_ones(self):
+        """Receive-side gap: sensitive names inside a peer cod: line used to pass verbatim."""
+        self._pair_identities()
+        src_a = self.root / "a.md"
+        dst_b = self.root / "b.md"
+        env_path = self.root / "env.pqc.json"
+        src_a.write_text(
+            "### [2026-11-25T13:00:00Z] mac-18gb | branch:feat/a | pr:none | tip:1111111 | state:wip\n"
+            "- cod: rotated vault.pqc and lr-inference.token -> verified -> sync\n"
+            "- integrate: standalone\n",
+            encoding="utf-8",
+        )
+        fed.seal_envelope("mac-18gb", "windows-128gb", src_a, env_path, "2026-11-25", self.keys)
+        res = fed.open_envelope("windows-128gb", "mac-18gb", env_path, dst_b, self.keys)
+        self.assertTrue(res["verified"])
+        merged = dst_b.read_text(encoding="utf-8")
+        self.assertNotIn("vault.pqc", merged)
+        self.assertNotIn("lr-inference.token", merged)
+        self.assertIn("[redacted-path]", merged)
+
+
 
 if __name__ == "__main__":
     unittest.main()

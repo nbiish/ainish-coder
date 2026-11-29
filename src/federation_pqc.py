@@ -46,11 +46,29 @@ _SECRET_PATTERNS: Tuple[Tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(?i)(/Users/|/home/|C:\\Users\\|C:/Users/)[A-Za-z0-9._-]+"), r"\1<user>"),
     (re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b"), "<ip>"),
     (re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"), "<email>"),
+    # Secret-bearing CLI flags with space- or equals-separated values (`--token abc`).
+    (re.compile(r"(?i)(--(?:[a-z0-9-]*(?:token|secret|key|password|passphrase|credential|api[-_]?key)[a-z0-9-]*))(\s*[:= ]\s*)(\S+)"), r"\1\2[REDACTED]"),
+    # Bare host:port and explicit port flags (avoids 2-colon timestamps by requiring 4-5 digits).
+    (re.compile(r"(?i)(--(?:port|bind|host))\s*[:= ]\s*\S+"), r"\1=<redacted>"),
+    (re.compile(r"\b(?:localhost|127\.0\.0\.1|0\.0\.0\.0):\d{2,5}\b"), "<host>:<port>"),
+    # Link-local / internal hostnames (Mac.attlocal.net, foo.local, db.lan).
+    (re.compile(r"(?i)\b(?:[a-z0-9-]+\.)+(?:local|lan|home|internal|attlocal\.net|localdomain)\b"), "<host>"),
+    # IPv6: require >=3 colons so ISO-8601 timestamps (2 colons) are never mangled.
+    (re.compile(r"(?i)\b(?:[0-9a-f]{1,4}:){3,7}[0-9a-f]{0,4}\b"), "<ip>"),
+    (re.compile(r"(?i)\bhttps?://\S+"), "<url>"),
 )
 
-# Paths that must never appear in federation scope lines.
+# Sensitive filenames/paths that must never appear in federation content.
+# Matches the name ANYWHERE in text (word-boundary terminated, not end-anchored) so the
+# same pattern works on generate-side bare relative paths and on receive-side entry lines.
+# Gaps closed 2026-11-29: lr-inference.token, tunnel.cred, token.txt, tunnel.json, *.ovpn.
 _SENSITIVE_PATH_RE = re.compile(
-    r"(?i)(^|/)\.env(\.|$)|\.priv$|\.sk$|\.pem$|\.key$|\.p12$|\.pfx$|vault\.pqc|machine\.kek|secrets\.bundle\.json|credentials|id_rsa|id_ed25519"
+    r"(?i)(?:^|/)\.env\b"
+    r"|\.priv\b|\.sk\b|\.pem\b|\.key\b|\.p12\b|\.pfx\b|\.ovpn\b"
+    r"|\.token\b|\.cred\b"
+    r"|vault\.pqc|machine\.kek|secrets\.bundle\.json"
+    r"|credentials|id_rsa|id_ed25519"
+    r"|tunnel\.json|tunnel\.cred|token\.txt"
 )
 
 # ANSI escapes, control chars (except \n/\t), and Trojan Source Unicode bidi overrides.
@@ -189,6 +207,10 @@ def scrub_text(text: str, max_len: int = 200) -> str:
     cleaned = _BIDI_AND_CTRL_RE.sub("", cleaned)
     for pat, repl in _SECRET_PATTERNS:
         cleaned = pat.sub(repl, cleaned)
+    # Sensitive filenames are filtered here as well as at the generate-side call sites, so
+    # RECEIVED peer entries get the same filter. Without this, a peer could name
+    # `vault.pqc` / `*.key` / `tunnel.cred` inside a cod: line and it would pass verbatim.
+    cleaned = _SENSITIVE_PATH_RE.sub("[redacted-path]", cleaned)
     cleaned = " ".join(cleaned.splitlines()).strip()
     if len(cleaned) > max_len:
         cleaned = cleaned[: max_len - 1].rstrip() + "…"
