@@ -129,3 +129,39 @@ five files only. Source and refresher digests are proven byte-identical.
   batch on `origin/main` (verified by running the same proof on a clean worktree:
   identical failure set), none in jobs or managed code. 6 new jobs assertions pass.
 - `bash -n` clean on all six shell surfaces.
+
+
+## Merge precondition (do not skip)
+
+The fork-protection fix and the hook widening are in the same branch, which is
+correct — but the **installed** root hooks in the main checkout
+(`/Users/nbiish/code/ainish-coder/.git/hooks/post-commit` and `post-merge`) still
+carry the old regex with no `.agents/jobs` clause. A worktree cannot arm them: its
+`.git` is a FILE, so `install_root_rules_sync_hook` returns early.
+
+So after this PR merges, and **before** any `--rules-sync --all`, run once from the
+main checkout:
+
+    cd /Users/nbiish/code/ainish-coder && ./bin/ainish-coder --rules .
+
+That arms the jobs clause in the hooks and performs the first fleet deploy. The
+first fleet deploy is safe now because the copier checks provenance: verified against
+the real 14-target fleet, 13 targets repair 18 genuinely stale files and
+`goal-first-trillion` keeps all 5 of its forked files. Running `--rules-sync --all`
+*before* that step, against a checkout that does not yet contain the fork guard,
+would repair nothing (the guard is absent from the source that deploy reads only
+once merged — but if any other machine has an older pull, do not sync from it).
+
+Verify after arming:
+
+    grep -c 'agents/jobs' .git/hooks/post-commit   # want >= 1
+    ./bin/ainish-coder --rules-status              # gft should be STALE (fork) not overwritten
+
+## Residual limitation
+
+The refresher's staleness test hashes only the SOURCE. A target that locally drifts
+a managed file is repaired when a source change triggers a deploy, not on
+target-side change alone. Detecting target-side drift would re-deploy + re-sign a
+fork on every hook forever, since POSIX sh cannot persist fork state. Documented at
+the test site. A future version could record a per-target `jobs_managed: false`
+opt-out in the manifest to make this explicit.
