@@ -2048,8 +2048,18 @@ JOBS_TARGET="${WORK}/jobs-drift-target"
 JOBS_REG="${WORK}/jobs-drift-targets.txt"
 mkdir -p "${JOBS_TARGET}/.agents/bin" "${JOBS_TARGET}/.agents/jobs"
 printf '%s\n' "${JOBS_TARGET}" > "${JOBS_REG}"
-# Seed: a STALE managed reference file (drifted), and a target-authored job + schema fork.
-printf '# stale sync-fleet record\n' > "${JOBS_TARGET}/.agents/jobs/sync-fleet.md"
+# Seed: a target copy that IS a past source version (stale -> must be repaired), a target
+# FORK that matches no source version (must be preserved), and a target-authored job.
+# The stale copy is produced by checking the source file out at an older commit, so it has
+# genuine provenance; a hand-written `# stale` line would look like a fork and be kept.
+STALE_VERSION="$(cd "${REPO}" && git rev-parse HEAD~1 2>/dev/null || echo HEAD)"
+if (cd "${REPO}" && git show "${STALE_VERSION}:.agents/jobs/sync-fleet.md" 2>/dev/null) > "${JOBS_TARGET}/.agents/jobs/sync-fleet.md"; then
+    :
+else
+    printf '# could not derive a stale version\n' > "${JOBS_TARGET}/.agents/jobs/sync-fleet.md"
+fi
+# A fork: content matching no source version at any commit.
+printf -- '---\njob: forked-schema\nowner_machine: box-1\n---\nforked\n' > "${JOBS_TARGET}/.agents/jobs/_template.md"
 printf -- '---\nname: goal-specific-job\n---\ntarget business job\n' > "${JOBS_TARGET}/.agents/jobs/goal-specific-job.md"
 printf 'forked schema\n' > "${JOBS_TARGET}/.agents/jobs/_template.md.bak-fork"  # unrelated file, must survive
 # Seed a pre-upgrade manifest/refresher so --rules-sync actually does a full deploy.
@@ -2066,8 +2076,10 @@ PQC_SKIP_MANIFEST_SIGN=1 \
 AINISH_RULES_SKIP_SIGN=1 \
     "${REPO}/bin/ainish-coder" --rules-sync "${JOBS_TARGET}" >/dev/null 2>&1 || true
 
-contains "managed sync-fleet.md is REPAIRED (drift overwritten)" \
-    "$(head -1 "${JOBS_TARGET}/.agents/jobs/sync-fleet.md")" "---"
+check "stale managed sync-fleet.md is REPAIRED to the source version" \
+    "$(cmp -s "${REPO}/.agents/jobs/sync-fleet.md" "${JOBS_TARGET}/.agents/jobs/sync-fleet.md" && echo yes || echo no)" "yes"
+contains "FORKED _template.md is PRESERVED, not overwritten by the source" \
+    "$(cat "${JOBS_TARGET}/.agents/jobs/_template.md")" "forked-schema"
 check "target-authored goal-specific-job.md survives untouched" \
     "$([[ -f "${JOBS_TARGET}/.agents/jobs/goal-specific-job.md" ]] && echo yes || echo no)" "yes"
 contains "target-authored job body preserved verbatim" \
