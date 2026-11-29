@@ -1,6 +1,7 @@
 # Task: Show repo jobs + machine automations in `.agents/federation/`
 
-- status: done (code complete, all review findings addressed, both sync legs implemented; delivered by PR)
+- status: done — PR #40 open, CI green (5 pass / 1 skip), awaiting human approval to merge
+- pr: https://github.com/nbiish/ainish-coder/pull/40
 - scope: `src/automation_enum.py` (new), `src/federation_pqc.py`, `src/machine_sync.sh`,
   `src/templates/AGENTS.FEDERATION.md`, `bin/ainish-coder`, `src/help.sh`,
   `src/context/tests/test_automation_enum.py` (new), `src/context/tests/test_federation_pqc.py`,
