@@ -650,10 +650,8 @@ _HOOK_MARKERS: Tuple[Tuple[str, str], ...] = (
 
 
 def _git_hooks_dir(repo: Path) -> Optional[Path]:
-    """Resolve the real hooks dir. `.git` is a FILE in a linked worktree."""
-    direct = Path(repo) / ".git" / "hooks"
-    if direct.is_dir():
-        return direct
+    """Resolve the real hooks dir. Prefers git's answer so `core.hooksPath` is honoured
+    (hooks in a custom dir were invisible), and works when `.git` is a FILE (worktree)."""
     try:
         proc = subprocess.run(
             ["git", "-C", str(repo), "rev-parse", "--git-path", "hooks"],

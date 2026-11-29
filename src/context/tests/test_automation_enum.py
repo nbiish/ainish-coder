@@ -354,6 +354,20 @@ class AutomationEnumTest(unittest.TestCase):
             self.assertTrue(aenum.validate_jobs_line(ln), ln)
 
 
+    def test_git_hooks_dir_honours_core_hooks_path(self):
+        """A repo with `core.hooksPath` kept its hooks invisible to the census."""
+        repo = self.root / "hooksrepo"
+        repo.mkdir()
+        subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+        custom = repo / ".githooks"
+        custom.mkdir()
+        (custom / "post-commit").write_text("#!/bin/sh\n# --- AINISH-CODER IDENTITY GUARD START ---\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(repo), "config", "core.hooksPath", ".githooks"], check=True)
+        res = aenum.enumerate_git_hooks(repo)
+        self.assertEqual([r.label_class for r in res.records], ["integrity-guard"])
+        self.assertNotIn("git-hooks=absent", res.sentinels)
+
+
 
 if __name__ == "__main__":
     unittest.main()
