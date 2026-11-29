@@ -57,6 +57,8 @@ _MS_PEER_SELECTED=()
 _MS_PEER_SELECTED_SPECS=()
 _MS_OVERRIDES=()
 
+_MS_AUTOMATIONS="false"
+
 # Output helpers. `--quiet` exists for the git-hook path, where a commit must not spew sync output
 # into the terminal; errors still go to stderr because a silent failure is worse than a noisy one.
 _ms_quiet() { [[ "$_MS_QUIET" == "true" || "$_MS_JSON" == "true" ]]; }
@@ -605,6 +607,13 @@ OPTIONS:
     --auto-commit          Commit any working-tree edits on this machine before sending, so an
                            edit made here is a normal commit the peer fast-forwards onto. The
                            snapshot ref is still taken. This is the fire-and-forget path.
+    --include-automations  Publish this machine's automation census (class tokens only) into
+                           the CoD ledger so peers can see what runs and when. OFF BY DEFAULT:
+                           it is the one part of federation that describes the machine rather
+                           than the repository, and a sealed envelope cannot be recalled. The
+                           census is enum-only -- no labels, paths, argv, ports or job names.
+    --no-include-automations
+                           Re-assert the default (no automation census).
     --no-ff-peers          Leave the peer's checkout where it is. ON BY DEFAULT a peer that has the
                            same branch checked out and a clean tree is fast-forwarded, so the next
                            command run there sees the new commits. Use this to opt out per run.
@@ -1497,6 +1506,10 @@ _ms_sync_federation() { # repo host peer_path peer_name direction
     [[ -f "$fed_tpl" ]] && snap_tpl=(--template "$fed_tpl")
     if [[ "$dir" == "push" || "$dir" == "both" ]]; then
         "$py" "$fed_py" snapshot --repo "$repo" --machine "$_MS_SELF" --date "$today" ${snap_tpl[@]+"${snap_tpl[@]}"} >/dev/null 2>&1 || true
+        # Opt-in: describe the machine, not just the repo. Class tokens only.
+        if [[ "${_MS_AUTOMATIONS:-false}" == "true" ]]; then
+            "$py" "$fed_py" automations --repo "$repo" --machine "$_MS_SELF" --date "$today" ${snap_tpl[@]+"${snap_tpl[@]}"} >/dev/null 2>&1 || true
+        fi
     fi
 
     if [[ -z "$host" ]]; then
@@ -1518,6 +1531,9 @@ _ms_sync_federation() { # repo host peer_path peer_name direction
         fi
         if [[ "$dir" == "pull" || "$dir" == "both" ]]; then
             "$py" "$fed_py" snapshot --repo "$path" --machine "$peer" --date "$today" ${snap_tpl[@]+"${snap_tpl[@]}"} >/dev/null 2>&1 || true
+            if [[ "${_MS_AUTOMATIONS:-false}" == "true" ]]; then
+                "$py" "$fed_py" automations --repo "$path" --machine "$peer" --date "$today" ${snap_tpl[@]+"${snap_tpl[@]}"} >/dev/null 2>&1 || true
+            fi
             if [[ -d "$peer_fed" ]]; then
                 for f in "$peer_fed"/*.md; do
                     [[ -f "$f" && ! -L "$f" ]] || continue
@@ -1630,6 +1646,9 @@ _ms_sync_federation() { # repo host peer_path peer_name direction
     # Pull direction: peer snapshots, seals PQC envelope, we fetch ciphertext and open/verify locally.
     if [[ "$dir" == "pull" || "$dir" == "both" ]]; then
         _ms_remote "$host" "$r_py '${r_fed_py}' snapshot --repo '${path}' --machine '${peer}' --date '${today}' --template '${r_fed_tpl}'" >/dev/null 2>&1 || true
+        if [[ "${_MS_AUTOMATIONS:-false}" == "true" ]]; then
+            _ms_remote "$host" "$r_py '${r_fed_py}' automations --repo '${path}' --machine '${peer}' --date '${today}' --template '${r_fed_tpl}'" >/dev/null 2>&1 || true
+        fi
         local -a remote_files=()
         local list_cmd raw
         if [[ "$path" =~ ^[A-Za-z]: ]]; then
@@ -1732,6 +1751,8 @@ machine_sync() {
             --ff-peers)    _MS_FF_PEERS=true;     shift ;;
             --auto-commit) _MS_AUTO_COMMIT=true;   shift ;;
             --no-auto-commit) _MS_AUTO_COMMIT=false; shift ;;
+            --include-automations) _MS_AUTOMATIONS=true; shift ;;
+            --no-include-automations) _MS_AUTOMATIONS=false; shift ;;
             --no-ff-peers) _MS_FF_PEERS=false;    shift ;;
             --bootstrap)   _MS_BOOTSTRAP=true;    shift ;;
             --full-bundle) _MS_FULL_BUNDLE=true;  shift ;;
@@ -1798,6 +1819,7 @@ machine_sync() {
             [[ "$_MS_AUTO_COMMIT" == "true" ]] && sub+=(--auto-commit) || sub+=(--no-auto-commit)
             [[ "$_MS_BOOTSTRAP" == "true" ]] && sub+=(--bootstrap)
             [[ "$_MS_FULL_BUNDLE" == "true" ]] && sub+=(--full-bundle)
+            [[ "${_MS_AUTOMATIONS:-false}" == "true" ]] && sub+=(--include-automations)
             (( min_ram > 0 )) && sub+=(--min-ram "$min_ram")
             [[ -n "$kind_filter" ]] && sub+=(--kind "$kind_filter")
             [[ -n "${_MS_AS:-}" ]] && sub+=(--as "$_MS_AS")

@@ -29,6 +29,17 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+# The `- jobs:` grammar lives in automation_enum.py. If it cannot be loaded, `- jobs:`
+# lines are DROPPED entirely rather than accepted unvalidated: the allowlist is the only
+# content policy behind an ML-DSA-65 signature, and a signature proves origin, not truth.
+_SRC_DIR = Path(__file__).resolve().parent
+if str(_SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(_SRC_DIR))
+try:
+    import automation_enum as _enum
+except Exception:  # pragma: no cover - fail closed on any import problem
+    _enum = None
+
 ENVELOPE_FORMAT = "ainish-coder/federation-envelope/v1"
 PUBKEY_FORMAT = "ainish-coder/federation-pubkey/v1"
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -229,6 +240,12 @@ def scrub_entry_block(block: str) -> Optional[str]:
     allowed_prefixes = ("- scope:", "- cod:", "- integrate:", "- pqc:")
     for ln in lines[1:]:
         s = ln.strip()
+        if s.startswith("- jobs:"):
+            # Fail closed: no grammar module, no jobs lines. Never truncate to fit.
+            if _enum is None or not _enum.validate_jobs_line(s):
+                continue
+            out.append(s)
+            continue
         if not s.startswith(allowed_prefixes):
             continue
         out.append(scrub_text(s, max_len=220))
@@ -245,6 +262,50 @@ def split_federation_doc(text: str) -> Tuple[str, List[str]]:
         if cleaned:
             entries.append(cleaned)
     return header, entries
+
+
+def _entry_machine(block: str) -> str:
+    """Machine token from `### [ts] <machine> | ...`. Empty when unparsable."""
+    m = ENTRY_TS_RE.match(block)
+    if not m:
+        return ""
+    rest = block[m.end():].strip()
+    return (rest.split("|")[0].strip() if rest else "")[:64]
+
+
+def _is_state_block(block: str) -> bool:
+    """True when every payload line is a `- jobs:` line (automation snapshot state)."""
+    lines = [ln.strip() for ln in block.splitlines() if ln.strip()]
+    payload = lines[1:]
+    return bool(payload) and all(ln.startswith("- jobs:") for ln in payload)
+
+
+def _coalesce_state_blocks(blocks: List[str]) -> List[str]:
+    """Replace-by-key for automation state; union-append for CoD event blocks.
+
+    Without this the ledger grows without bound: a census re-emitted hourly would
+    union-append a near-identical block every time (the 2026-11-28 file is already
+    218 KB of near-identical lines). State blocks key on machine + UTC date and the
+    newest wins; event blocks are never rewritten.
+    """
+    events: List[str] = []
+    state: Dict[Tuple[str, str], str] = {}
+    for blk in blocks:
+        if not _is_state_block(blk):
+            events.append(blk)
+            continue
+        m = ENTRY_TS_RE.match(blk)
+        ts = m.group(1) if m else ""
+        key = (_entry_machine(blk), ts[:10])
+        prev = state.get(key)
+        if prev is None or _sort_ts(prev) <= _sort_ts(blk):
+            state[key] = blk
+    return events + list(state.values())
+
+
+def _sort_ts(block: str) -> str:
+    m = ENTRY_TS_RE.match(block)
+    return m.group(1) if m else ""
 
 
 def merge_federation_entries(
@@ -278,6 +339,7 @@ def merge_federation_entries(
         m = ENTRY_TS_RE.match(blk)
         return (m.group(1) if m else "", blk)
 
+    merged = _coalesce_state_blocks(merged)
     merged.sort(key=_sort_key)
 
     chunks = []
@@ -681,6 +743,53 @@ def deterministic_snapshot(
     return {"dest": str(dest_file), "changed": changed, "branch": branch, "tip": tip, "state": state}
 
 
+def snapshot_automations(
+    repo: Path,
+    machine: str,
+    date_str: str,
+    template_path: Optional[Path] = None,
+    plist_dirs: Optional[List[Path]] = None,
+    hermes_jobs: Optional[Path] = None,
+    include_repo_jobs: bool = True,
+) -> Dict[str, Any]:
+    """Write a deterministic, enum-only automation census into the CoD ledger.
+
+    Deliberately NOT merged into `deterministic_snapshot`: that function's provenance
+    claim is "generated from git metadata" and a machine census is not git metadata.
+    Keeping them separate keeps that claim true.
+
+    Emits class tokens only. `automation_enum.snapshot_automations` raises rather than
+    emit a line that fails `validate_jobs_line`, so nothing unvalidated reaches here.
+    """
+    if _enum is None:
+        raise RuntimeError("automation_enum unavailable; refusing to emit unvalidated state")
+    machine = _validate_machine(machine)
+    date_str = _validate_date(date_str)
+    repo = Path(repo)
+
+    lines = _enum.snapshot_automations(
+        repo=repo,
+        plist_dirs=[Path(x) for x in plist_dirs] if plist_dirs else None,
+        hermes_jobs=Path(hermes_jobs) if hermes_jobs else None,
+        include_repo_jobs=include_repo_jobs,
+    )
+    ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    entry = "\n".join(
+        ["### [%s] %s | branch:automations | pr:none | tip:0000000 | state:ready" % (ts, machine)] + lines
+    )
+
+    dest_file = repo / ".agents" / "federation" / ("%s.md" % date_str)
+    fallback_hdr = ""
+    if template_path and template_path.is_file():
+        fallback_hdr = template_path.read_text(encoding="utf-8", errors="replace").replace("{DATE}", date_str)
+    else:
+        fallback_hdr = "# FEDERATION CoD — %s\n\n---" % date_str
+
+    changed = merge_federation_entries(dest_file, [entry], fallback_header=fallback_hdr, date_str=date_str)
+    return {"dest": str(dest_file), "changed": changed, "machine": machine, "lines": len(lines)}
+
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="PQC Agent-Read-Only Cross-Machine Federation CoD Engine")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -721,6 +830,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_open.add_argument("--template", default=None)
     p_open.add_argument("--keys-dir", default=None)
 
+    p_auto = sub.add_parser("automations", help="Write enum-only machine-automation census into the CoD ledger (class tokens, never raw labels/paths)")
+    p_auto.add_argument("--repo", required=True)
+    p_auto.add_argument("--machine", required=True)
+    p_auto.add_argument("--date", default=datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+    p_auto.add_argument("--template", default=None)
+    p_auto.add_argument("--no-repo-jobs", action="store_true")
+    p_auto.add_argument("--print-only", action="store_true", help="Print the enum block; write nothing")
+
     p_lock = sub.add_parser("lock", help="Apply OS read-only lock to a federation file")
     p_lock.add_argument("path")
 
@@ -735,6 +852,23 @@ def main(argv: Optional[List[str]] = None) -> int:
                 print(json.dumps(doc, indent=2, sort_keys=True))
             else:
                 print(json.dumps({"ok": True, "machine": doc["machine"], "kem_fpr": doc["kem_fpr"], "sig_fpr": doc["sig_fpr"]}))
+            return 0
+        if args.cmd == "automations":
+            if _enum is None:
+                print(json.dumps({"ok": False, "error": "automation_enum unavailable"}))
+                return 1
+            if args.print_only:
+                for ln in _enum.snapshot_automations(
+                    repo=Path(args.repo), include_repo_jobs=not args.no_repo_jobs
+                ):
+                    print(ln)
+                return 0
+            res = snapshot_automations(
+                Path(args.repo), args.machine, args.date,
+                template_path=Path(args.template) if args.template else None,
+                include_repo_jobs=not args.no_repo_jobs,
+            )
+            print(json.dumps({"ok": True, **res}, sort_keys=True))
             return 0
         if args.cmd == "trust-peer":
             res = trust_peer(args.machine, args.peer, Path(args.pub_file), default_keys_root(args.keys_dir), rotate=args.rotate_peer)

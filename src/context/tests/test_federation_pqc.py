@@ -166,13 +166,13 @@ class FederationPQCTest(unittest.TestCase):
         self.assertNotIn("attlocal.net", fed.scrub_text("on Mac.attlocal.net today"))
         self.assertNotIn("11434", fed.scrub_text("bound --port 11434"))
         self.assertNotIn("local-router.com", fed.scrub_text("see http://inference.local-router.com/x"))
-        self.assertNotIn("/Users/nbiish", fed.scrub_text("at /Users/nbiish/code/x"))
+        self.assertNotIn("/Users/someone", fed.scrub_text("at /Users/someone/code/x"))
         self.assertNotIn("0:0:0:0:0:0:0:1", fed.scrub_text("peer 0:0:0:0:0:0:0:1 connected"))
         # The entry header gate is keyed on the ISO-8601 stamp; it must not be mangled.
         ts = "2026-11-29T02:00:00Z"
         self.assertIn(ts, fed.scrub_text("### [%s] mac-18gb" % ts))
         self.assertIn("->", fed.scrub_text("built -> verified -> sync"))
-        self.assertIn("ai.nanoboozhoo.ainish-machine-watch", fed.scrub_text("ai.nanoboozhoo.ainish-machine-watch"))
+        self.assertIn("ai.example.ainish-machine-watch", fed.scrub_text("ai.example.ainish-machine-watch"))
 
     def test_received_entries_are_scrubbed_not_just_generated_ones(self):
         """Receive-side gap: sensitive names inside a peer cod: line used to pass verbatim."""
@@ -193,6 +193,112 @@ class FederationPQCTest(unittest.TestCase):
         self.assertNotIn("vault.pqc", merged)
         self.assertNotIn("lr-inference.token", merged)
         self.assertIn("[redacted-path]", merged)
+
+
+    def _seal_and_open(self, body: str, date: str = "2026-11-29"):
+        """Helper: seal `body` from mac-18gb and open it on windows-128gb."""
+        self._pair_identities()
+        src_a = self.root / "src.md"
+        dst_b = self.root / "b" / ".agents" / "federation" / ("%s.md" % date)
+        dst_b.parent.mkdir(parents=True, exist_ok=True)
+        env_path = self.root / "env.pqc.json"
+        src_a.write_text(body, encoding="utf-8")
+        fed.seal_envelope("mac-18gb", "windows-128gb", src_a, env_path, date, self.keys)
+        res = fed.open_envelope("windows-128gb", "mac-18gb", env_path, dst_b, self.keys)
+        return res, dst_b.read_text(encoding="utf-8")
+
+    def test_jobs_lines_survive_the_signed_roundtrip(self):
+        res, merged = self._seal_and_open(
+            "# FEDERATION CoD — 2026-11-29\n\n---\n\n"
+            "### [2026-11-29T02:00:00Z] mac-18gb | branch:automations | pr:none | tip:0000000 | state:ready\n"
+            "- jobs: kind=launchd-agent label-class=agent-harness cadence-class=always-on scope-class=user-session domain-class=infra n=2\n"
+            "- jobs: record=sync-fleet status=active cadence-class=minutes purpose-class=sync\n"
+            "- jobs: root-cron=unknown\n"
+        )
+        self.assertTrue(res["verified"])
+        self.assertIn("label-class=agent-harness", merged)
+        self.assertIn("record=sync-fleet", merged)
+        self.assertIn("root-cron=unknown", merged)
+
+    def test_forged_jobs_line_is_dropped_on_receive_not_truncated(self):
+        """A peer cannot smuggle free text past the allowlist inside a - jobs: line."""
+        res, merged = self._seal_and_open(
+            "### [2026-11-29T02:00:00Z] mac-18gb | branch:automations | pr:none | tip:0000000 | state:ready\n"
+            "- jobs: kind=launchd-agent label-class=agent-harness cadence-class=always-on scope-class=user-session domain-class=infra n=1\n"
+            "- jobs: kind=launchd-agent label-class=agent-harness cadence-class=always-on scope-class=user-session domain-class=infra n=1 path=/Users/someone/.ssh/id_ed25519\n"
+            "- jobs: kind=launchd-agent label-class=com.localrouter.tunnel cadence-class=always-on scope-class=network-expose domain-class=infra n=1\n"
+            "- cod: free prose that is not a jobs line -> survives as normal cod text\n"
+        )
+        self.assertTrue(res["verified"])
+        self.assertNotIn("id_ed25519", merged)
+        self.assertNotIn("com.localrouter.tunnel", merged)
+        self.assertNotIn("/Users/", merged)
+        # The valid line survives; the prose cod: line survives; only the forgeries go.
+        self.assertIn("label-class=agent-harness", merged)
+        self.assertIn("free prose that is not a jobs line", merged)
+
+    def test_sealed_ledger_leak_probe(self):
+        """End-to-end: what a peer ends up holding must contain no infrastructure token."""
+        res, merged = self._seal_and_open(
+            "### [2026-11-29T02:00:00Z] mac-18gb | branch:automations | pr:none | tip:0000000 | state:ready\n"
+            "- jobs: kind=launchd-agent label-class=trading-supervisor cadence-class=always-on scope-class=user-session domain-class=finance n=1\n"
+            "- jobs: kind=launchd-agent label-class=egress-tunnel cadence-class=always-on scope-class=network-expose domain-class=infra n=1\n"
+            "- jobs: launchd=parse-failed\n"
+            "- jobs: root-cron=unknown\n"
+        )
+        self.assertTrue(res["verified"])
+        for tok in (
+            "/Users/", "/Volumes/", "/opt/", "attlocal", ".local", ".token", ".pem",
+            ":1143", ":5432", "http://", "https://", "cloudflared", "localrouter",
+            "ollama", "postgre", "robinhood", "alpaca", "hermes", "ainish", "someone",
+            "Mac.", ".plist", "vault", "secret", "finance\U0001f4c8",
+        ):
+            self.assertNotIn(tok, merged, "leaked %r into the peer ledger" % tok)
+        # The classes still tell the peer what runs and when.
+        self.assertIn("label-class=trading-supervisor", merged)
+        self.assertIn("label-class=egress-tunnel", merged)
+        self.assertIn("cadence-class=always-on", merged)
+        self.assertIn("root-cron=unknown", merged)
+
+    def test_automation_state_replaces_by_key_not_union_append(self):
+        """Hourly re-emission must not triple the daily ledger."""
+        repo = self.root / "repo"
+        (repo / ".agents" / "federation").mkdir(parents=True)
+        dest = repo / ".agents" / "federation" / "2026-11-29.md"
+
+        def census(ts, n):
+            return (
+                "### [%s] mac-18gb | branch:automations | pr:none | tip:0000000 | state:ready\n"
+                "- jobs: kind=launchd-agent label-class=db cadence-class=always-on scope-class=user-session domain-class=infra n=%d"
+                % (ts, n)
+            )
+
+        fed.merge_federation_entries(dest, [census("2026-11-29T01:00:00Z", 1)], date_str="2026-11-29")
+        fed.merge_federation_entries(dest, [census("2026-11-29T02:00:00Z", 2)], date_str="2026-11-29")
+        fed.merge_federation_entries(dest, [census("2026-11-29T03:00:00Z", 3)], date_str="2026-11-29")
+        text = dest.read_text(encoding="utf-8")
+
+        self.assertEqual(text.count("branch:automations"), 1, "state must replace, not accumulate")
+        self.assertIn("n=3", text)
+        self.assertNotIn("n=1", text)
+        self.assertNotIn("n=2", text)
+
+    def test_event_blocks_still_union_append_alongside_state(self):
+        repo = self.root / "repo2"
+        (repo / ".agents" / "federation").mkdir(parents=True)
+        dest = repo / ".agents" / "federation" / "2026-11-29.md"
+        state = ("### [2026-11-29T01:00:00Z] mac-18gb | branch:automations | pr:none | tip:0000000 | state:ready\n"
+                 "- jobs: root-cron=unknown")
+        ev_a = ("### [2026-11-29T02:00:00Z] mac-18gb | branch:feat/a | pr:none | tip:1111111 | state:wip\n"
+                "- cod: step1 -> step2")
+        ev_b = ("### [2026-11-29T03:00:00Z] windows-128gb | branch:feat/b | pr:none | tip:2222222 | state:wip\n"
+                "- cod: step3 -> step4")
+        fed.merge_federation_entries(dest, [state, ev_a], date_str="2026-11-29")
+        fed.merge_federation_entries(dest, [state, ev_b], date_str="2026-11-29")
+        text = dest.read_text(encoding="utf-8")
+        self.assertIn("feat/a", text)
+        self.assertIn("feat/b", text)
+        self.assertEqual(text.count("branch:automations"), 1)
 
 
 

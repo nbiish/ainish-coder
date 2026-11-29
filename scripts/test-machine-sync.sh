@@ -430,6 +430,76 @@ grep -q 'box-18gb | branch:feat/fed-alpha' "${FED_B}/.agents/federation/${FED_TO
     && ok "gitignored federation CoD files leave both git trees completely clean" \
     || bad "federation CoD files dirtied git status"
 
+echo "== 19b. automation census: opt-in, enum-only, replace-by-key =="
+# DEFAULT: no --include-automations -> the machine census must NOT be published. Merely
+# deploying this code must not begin describing the machine to peers.
+grep -q 'branch:automations' "${FED_A}/.agents/federation/${FED_TODAY}.md" \
+    && bad "automation census published without --include-automations" \
+    || ok "automation census is opt-in: absent by default"
+grep -q 'root-cron=unknown' "${FED_A}/.agents/federation/${FED_TODAY}.md" \
+    && bad "census sentinel published without --include-automations" \
+    || ok "no census sentinel leaks by default"
+
+# OPT-IN: the census must travel to the peer inside the same PQC envelope.
+FED_OUT="$("$CLI" --machine-sync --repo "$FED_A" --machines-file "${WORK}/machines-fed.txt" --machine peer-b-64gb --both --include-automations 2>&1)"
+FED_L="${FED_A}/.agents/federation/${FED_TODAY}.md"
+grep -q 'box-18gb | branch:automations' "$FED_L" \
+    && ok "local census written for self machine" \
+    || bad "no census block for self machine after --include-automations: $FED_OUT"
+grep -q 'peer-b-64gb | branch:automations' "$FED_L" \
+    && ok "peer census crossed the PQC envelope and merged locally" \
+    || bad "peer census did not arrive (pull leg missing --include-automations): $FED_OUT"
+grep -q 'peer-b-64gb | branch:automations' "${FED_B}/.agents/federation/${FED_TODAY}.md" \
+    || bad "self census did not reach the peer (push leg missing --include-automations)"
+grep -q '\- jobs: root-cron=unknown' "$FED_L" \
+    && ok "unenumerable root crontab surfaces as a sentinel, never silence" \
+    || bad "root-cron=unknown sentinel missing from census"
+grep -q '\- jobs: kind=launchd-agent' "$FED_L" \
+    && ok "launchd agents classed into the census" \
+    || bad "no launchd-agent rows in census"
+
+# LEAK PROBE: what the peer now holds. Class tokens only.
+FED_PROBE="${FED_B}/.agents/federation/${FED_TODAY}.md"
+if grep -qiE 'acp-watch|localrouter|cloudflared|ollama|hermes|/Users/|/Volumes/|\.plist|attlocal|LaunchAgents|/Library/' "$FED_PROBE"; then
+    bad "census leaked an infrastructure identifier to the peer: $(grep -iE 'acp-watch|localrouter|cloudflared|ollama|hermes|/Users/|/Volumes/|\.plist|attlocal|LaunchAgents|/Library/' "$FED_PROBE" | head -3)"
+else
+    ok "census carries class tokens only: no label/path/vendor token reached the peer"
+fi
+# Every - jobs: line on both sides must satisfy the grammar.
+if python3 - "${REPO}/src" "$FED_L" "$FED_PROBE" <<'PYCHK'
+import sys, re
+sys.path.insert(0, sys.argv[1])
+import automation_enum as a
+bad = 0
+for path in sys.argv[2:]:
+    for ln in open(path, encoding="utf-8"):
+        ln = ln.rstrip("\n")
+        if ln.startswith("- jobs:") and not a.validate_jobs_line(ln):
+            print("INVALID jobs line in %s: %s" % (path, ln)); bad += 1
+sys.exit(1 if bad else 0)
+PYCHK
+then
+    ok "every - jobs: line on both peers validates against the grammar"
+else
+    bad "a - jobs: line on a peer failed validate_jobs_line"
+fi
+
+# REPLACE-BY-KEY: a second run must refresh the census, not append a second copy.
+CENSUS_N_BEFORE="$(grep -c 'box-18gb | branch:automations' "$FED_L")"
+FED_OUT="$("$CLI" --machine-sync --repo "$FED_A" --machines-file "${WORK}/machines-fed.txt" --machine peer-b-64gb --both --include-automations 2>&1)"
+CENSUS_N_AFTER="$(grep -c 'box-18gb | branch:automations' "$FED_L" || true)"
+[[ "$CENSUS_N_AFTER" -le 1 ]] \
+    && ok "census replaced by key after a second run ($CENSUS_N_BEFORE -> $CENSUS_N_AFTER block)" \
+    || bad "census union-appended on re-run: $CENSUS_N_BEFORE -> $CENSUS_N_AFTER blocks"
+# ...and the file must still be OS-locked read-only.
+[[ ! -w "$FED_L" ]] \
+    && ok "census-bearing ledger is still OS-locked read-only" \
+    || bad "census-bearing ledger became writable"
+# CoD event entries must survive alongside the census.
+grep -q 'box-18gb | branch:feat/fed-alpha' "$FED_L" \
+    && ok "CoD event entries coexist with the census block" \
+    || bad "census displaced CoD event entries"
+
 echo "== 20. symmetric --pull --branches materialises peer branches & fast-forwards clean local branch =="
 SYM_A="${WORK}/sym-a/demo"
 SYM_B="${WORK}/sym-b/demo"

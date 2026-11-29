@@ -1,0 +1,265 @@
+"""Unit tests for the deterministic automation enumerator (`src/automation_enum.py`).
+
+The property under test is not "does it find everything" but "can it ever leak": the
+emitted `- jobs:` block is signed with ML-DSA-65 and union-merged into every peer's
+OS-locked federation ledger, so a raw label, path, argv or job name crossing this
+boundary is unrecoverable. Every test below is either a leak probe or a proof that the
+fail-closed gates actually fail closed.
+"""
+
+import json
+import os
+import plistlib
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "src"))
+
+import automation_enum as aenum  # noqa: E402
+
+
+FORBIDDEN_TOKENS = (
+    "/Users/", "/home/", "/Volumes/", "/opt/", "/private/",
+    "attlocal", ".local", "http://", "https://", "www.",
+    ".token", ".cred", ".key", ".pem", "vault", "secret",
+    ":1143", ":5432", ":8080",
+    "cloudflared", "localrouter", "ollama", "postgre", "robinhood", "alpaca",
+    "hermes", "ainish", "nbiish", "Mac.", ".plist", ".json", ".sh",
+)
+
+
+class AutomationEnumTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    # ---------------- grammar: fail closed ---------------- #
+
+    def test_grammar_rejects_any_free_text_value(self):
+        base = "- jobs: kind=launchd-agent label-class=agent-harness cadence-class=always-on scope-class=user-session domain-class=infra n=2"
+        self.assertTrue(aenum.validate_jobs_line(base))
+        # A path smuggled into an extra key.
+        self.assertFalse(aenum.validate_jobs_line(base + " path=/Users/someone/x"))
+        # A raw label smuggled into an existing key.
+        self.assertFalse(
+            aenum.validate_jobs_line(
+                base.replace("label-class=agent-harness", "label-class=ai.hermes.gateway")
+            )
+        )
+        # Out-of-vocabulary values.
+        self.assertFalse(aenum.validate_jobs_line(base.replace("n=2", "n=0")))
+        self.assertFalse(aenum.validate_jobs_line(base.replace("n=2", "n=abc")))
+        self.assertFalse(aenum.validate_jobs_line(base.replace("kind=launchd-agent", "kind=cron")))
+        # Missing and duplicate keys.
+        self.assertFalse(aenum.validate_jobs_line("- jobs: kind=launchd-agent"))
+        self.assertFalse(aenum.validate_jobs_line(base + " n=3"))
+        # Not a jobs line at all / control chars / bidi.
+        self.assertFalse(aenum.validate_jobs_line("- cod: free text here"))
+        self.assertFalse(aenum.validate_jobs_line("- jobs: kind=launchd-agent ‮"))
+        self.assertFalse(aenum.validate_jobs_line(""))
+
+    def test_grammar_accepts_every_permitted_shape(self):
+        self.assertTrue(
+            aenum.validate_jobs_line(
+                "- jobs: record=sync-fleet status=active cadence-class=minutes purpose-class=sync"
+            )
+        )
+        self.assertTrue(aenum.validate_jobs_line("- jobs: record=job-1a2b3c status=unknown cadence-class=unknown purpose-class=unknown"))
+        self.assertTrue(aenum.validate_jobs_line("- jobs: root-cron=unknown"))
+        self.assertTrue(aenum.validate_jobs_line("- jobs: launchd=parse-failed"))
+        # A hashed record name is the only non-kebab form allowed.
+        self.assertFalse(aenum.validate_jobs_line("- jobs: record=Sync_Fleet status=active cadence-class=minutes purpose-class=sync"))
+
+    def test_emit_is_its_own_gate(self):
+        """snapshot_automations must raise rather than emit an invalid line."""
+        good = aenum.snapshot_automations(
+            plist_dirs=[], hermes_jobs=self.root / "nope.json", include_repo_jobs=False
+        )
+        for line in good:
+            self.assertTrue(aenum.validate_jobs_line(line), line)
+
+    # ---------------- leak probes ---------------- #
+
+    def test_launchd_labels_never_appear_in_output(self):
+        pdir = self.root / "LaunchAgents"
+        pdir.mkdir()
+        for label, extra in (
+            ("com.example.dt-acp-watch", ["--token", "abc123secretvalue"]),
+            ("com.localrouter.tunnel", ["tunnel", "--origincert", "/Users/someone/.cloudflared/cert.pem"]),
+            ("com.localrouter.ollama-host", ["OLLAMA_HOST=http://127.0.0.1:11434"]),
+            ("ai.example-harness.gateway", ["/Users/someone/.harness/node/bin/node"]),
+            ("homebrew.mxcl.postgresql@15", ["/opt/homebrew/opt/postgresql@15/bin/postgres"]),
+        ):
+            with open(pdir / (label + ".plist"), "wb") as fh:
+                plistlib.dump(
+                    {
+                        "Label": label,
+                        "ProgramArguments": extra,
+                        "StartInterval": 600,
+                        "KeepAlive": True,
+                    },
+                    fh,
+                )
+        lines = aenum.snapshot_automations(
+            plist_dirs=[pdir], hermes_jobs=self.root / "nope.json", include_repo_jobs=False
+        )
+        blob = "\n".join(lines)
+        for tok in FORBIDDEN_TOKENS:
+            self.assertNotIn(tok, blob, "leaked %r in:\n%s" % (tok, blob))
+        # The classes still tell a peer WHAT runs and WHEN.
+        self.assertIn("label-class=trading-supervisor", blob)
+        self.assertIn("label-class=egress-tunnel", blob)
+        self.assertIn("label-class=local-model-proxy", blob)
+        self.assertIn("label-class=db", blob)
+        self.assertIn("cadence-class=always-on", blob)
+
+    def test_job_names_are_allowlisted_or_hashed_never_verbatim(self):
+        jdir = self.root / "jobs"
+        jdir.mkdir()
+        repo = self.root / "repo"
+        (repo / ".agents").mkdir(parents=True)
+        (repo / ".agents" / "jobs").mkdir()
+        cases = {
+            "sync-fleet.md": ("sync-fleet", "sync"),
+            "finance-revenue-report.md": None,     # sensitive -> must be hashed
+            "Customer List Export.md": None,        # not kebab -> must be hashed
+        }
+        for fname, _ in cases.items():
+            (repo / ".agents" / "jobs" / fname).write_text(
+                "---\nname: %s\nstatus: active\ncadence: daily\npurpose: does things\n---\nbody\n"
+                % fname[:-3],
+                encoding="utf-8",
+            )
+        lines = aenum.snapshot_automations(
+            repo=repo, plist_dirs=[], hermes_jobs=self.root / "nope.json", include_repo_jobs=True
+        )
+        blob = "\n".join(lines)
+        self.assertIn("record=sync-fleet", blob)
+        self.assertNotIn("finance-revenue-report", blob)
+        self.assertNotIn("Customer", blob)
+        self.assertNotIn("revenue", blob)
+        for line in lines:
+            if line.startswith("- jobs: record="):
+                self.assertTrue(aenum.validate_jobs_line(line), line)
+
+    def test_repo_jobs_never_emit_tooling_prompt_or_owner(self):
+        repo = self.root / "repo2"
+        (repo / ".agents" / "jobs").mkdir(parents=True)
+        (repo / ".agents" / "jobs" / "x.md").write_text(
+            "---\nname: sync-fleet\nstatus: active\ncadence: every 5 minutes\n"
+            "tooling: ainish-coder --machine-sync --all --branches --auto-commit\n"
+            "prompt: run the fleet sync from ~/.config/ainish-coder/links.txt\n"
+            "owner_machine: mac-18gb\npurpose: keeps repos in sync\n---\nbody\n",
+            encoding="utf-8",
+        )
+        blob = "\n".join(
+            aenum.snapshot_automations(
+                repo=repo, plist_dirs=[], hermes_jobs=self.root / "nope.json", include_repo_jobs=True
+            )
+        )
+        for tok in ("tooling", "prompt", "owner", "machine-sync", "links.txt", "mac-18gb", "--"):
+            self.assertNotIn(tok, blob, "leaked %r in:\n%s" % (tok, blob))
+
+    # ---------------- honesty: never silently omit ---------------- #
+
+    def test_unreadable_sources_emit_sentinels_not_silence(self):
+        res = aenum.collect_all(
+            repo=self.root / "not-a-repo",
+            plist_dirs=[self.root / "missing-dir"],
+            hermes_jobs=self.root / "nope.json",
+            include_repo_jobs=True,
+        )
+        lines = aenum.emit_sentinel_lines(res.sentinels)
+        blob = "\n".join(lines)
+        self.assertIn("root-cron=unknown", blob)      # root tabs need sudo; never omit
+        self.assertIn("launchd=absent", blob)
+        self.assertTrue(lines, "a failed source must still produce output")
+        for line in lines:
+            self.assertTrue(aenum.validate_jobs_line(line), line)
+        # No sentinel collapses to a bare `source=unknown` when its key is well formed.
+        self.assertNotIn("source=unknown", blob)
+
+    def test_root_cron_is_never_silently_dropped(self):
+        res = aenum.enumerate_user_cron()
+        self.assertIn("root-cron=unknown", res.sentinels)
+
+    # ---------------- correctness of the classes ---------------- #
+
+    def test_counts_survive_aggregation(self):
+        """Regression: set()-dedup before tallying once flattened every n= to 1."""
+        recs = [
+            aenum.AutomationRecord("app-cron", "backup", "minutes", "user-session", "unknown")
+        ] * 7
+        lines = aenum.emit_automation_lines(recs)
+        self.assertEqual(len(lines), 1)
+        self.assertIn("n=7", lines[0])
+
+    def test_cadence_buckets(self):
+        self.assertEqual(aenum.bucket_seconds(None, keepalive=True), "always-on")
+        self.assertEqual(aenum.bucket_seconds(30), "sub-minute")
+        self.assertEqual(aenum.bucket_seconds(600), "minutes")
+        self.assertEqual(aenum.bucket_seconds(3600), "hourly")
+        self.assertEqual(aenum.bucket_seconds(43200), "twice-daily")
+        self.assertEqual(aenum.bucket_seconds(86400), "daily")
+        self.assertEqual(aenum.bucket_seconds(604800), "weekly")
+        self.assertEqual(aenum.bucket_cron_expr("50 * * * *"), "hourly")
+        self.assertEqual(aenum.bucket_cron_expr("15,45 * * * *"), "minutes")
+        self.assertEqual(aenum.bucket_cron_expr("* * * * *"), "sub-minute")
+        self.assertEqual(aenum.bucket_cron_expr("*/5 * * * *"), "minutes")
+        self.assertEqual(aenum.bucket_cron_expr("0 10 * * 1"), "weekly")
+        self.assertEqual(aenum.bucket_cron_expr("0 0 * * *"), "daily")
+        self.assertEqual(aenum.bucket_cron_expr("0 10 * * 1"), "weekly")
+        self.assertEqual(aenum.bucket_cron_expr("garbage"), "unknown")
+
+    def test_label_classifier_prefers_function_over_vendor(self):
+        self.assertEqual(aenum.classify_label("Hermes Config Backup Zip (mac)"), "backup")
+        self.assertEqual(aenum.classify_label("Hermes Federated Backup"), "backup")
+        self.assertEqual(aenum.classify_label("com.example.dt-acp-watch"), "trading-supervisor")
+        self.assertEqual(aenum.classify_label("com.localrouter.tunnel"), "egress-tunnel")
+        self.assertEqual(aenum.classify_label("ai.example.ainish-machine-watch"), "agent-harness")
+        self.assertEqual(aenum.classify_label("homebrew.mxcl.postgresql@15"), "db")
+        self.assertEqual(aenum.classify_label("completely-unrelated-thing"), "unknown")
+
+    def test_scope_class_reveals_authority_not_location(self):
+        """`scope-class` must not encode WHERE, which is a topology map for compromise."""
+        # Any filesystem location -- a home dir, a private project, an external disk
+        # mount root -- must classify identically. Location is deliberately invisible.
+        for location in ("/Users/someone/private-repo", "/srv/projects/x", "/mnt/disk-2/repos/y", "/media/disk-3/z"):
+            self.assertEqual(aenum.classify_scope("", location), "user-session", location)
+        self.assertEqual(aenum.classify_scope("", "cloudflared tunnel ingress"), "network-expose")
+        self.assertEqual(aenum.classify_scope("system-wide"), "system-wide")
+        for rec_line in (
+            "- jobs: kind=launchd-agent label-class=db cadence-class=always-on scope-class=user-session domain-class=infra n=1",
+        ):
+            self.assertTrue(aenum.validate_jobs_line(rec_line))
+
+    def test_hermes_cron_dicts_are_parsed_not_str_repped(self):
+        jobs = self.root / "jobs.json"
+        jobs.write_text(
+            json.dumps(
+                {
+                    "jobs": [
+                        {"name": "Hermes Config Backup Lean", "cadence": {"kind": "cron", "expr": "10 * * * *"}},
+                        {"name": "Hermes Config Backup Zip", "cadence": {"kind": "cron", "expr": "35 4 * * *"}},
+                        {"name": "Federation Health Check", "cadence": {"kind": "cron", "expr": "15,45 * * * *"}},
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+        res = aenum.enumerate_hermes_jobs(jobs)
+        self.assertEqual(len(res.records), 3, "each job must survive aggregation prep")
+        buckets = sorted(r.cadence_class for r in res.records)
+        self.assertEqual(buckets, ["daily", "hourly", "minutes"])
+        self.assertNotIn("unknown", buckets)
+
+
+if __name__ == "__main__":
+    unittest.main()
