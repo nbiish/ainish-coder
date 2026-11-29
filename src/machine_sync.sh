@@ -57,6 +57,8 @@ _MS_PEER_SELECTED=()
 _MS_PEER_SELECTED_SPECS=()
 _MS_OVERRIDES=()
 
+_MS_AUTOMATIONS="false"
+
 # Output helpers. `--quiet` exists for the git-hook path, where a commit must not spew sync output
 # into the terminal; errors still go to stderr because a silent failure is worse than a noisy one.
 _ms_quiet() { [[ "$_MS_QUIET" == "true" || "$_MS_JSON" == "true" ]]; }
@@ -605,6 +607,13 @@ OPTIONS:
     --auto-commit          Commit any working-tree edits on this machine before sending, so an
                            edit made here is a normal commit the peer fast-forwards onto. The
                            snapshot ref is still taken. This is the fire-and-forget path.
+    --include-automations  Publish this machine's automation census (class tokens only) into
+                           the CoD ledger so peers can see what runs and when. OFF BY DEFAULT:
+                           it is the one part of federation that describes the machine rather
+                           than the repository, and a sealed envelope cannot be recalled. The
+                           census is enum-only -- no labels, paths, argv, ports or job names.
+    --no-include-automations
+                           Re-assert the default (no automation census).
     --no-ff-peers          Leave the peer's checkout where it is. ON BY DEFAULT a peer that has the
                            same branch checked out and a clean tree is fast-forwarded, so the next
                            command run there sees the new commits. Use this to opt out per run.
@@ -1436,6 +1445,36 @@ _ms_local_python() {
     return 1
 }
 
+# Run the federation engine with its stderr captured instead of discarded.
+#
+# Every engine failure used to be reported as "PQC verification failed", so a genuine key
+# mismatch (an operator's concern) and a defect on our own side (a traceback's concern)
+# read identically. The engine's last stderr line names the real reason -- "sender
+# ML-DSA-65 fingerprint mismatch", "stamp is not canonical", a Python traceback -- so
+# surface it. The capture lives in the caller's private tmp_dir and is never written to
+# stdout, in --quiet/--json runs, or anywhere a peer can read it.
+_ms_fed_engine() { # py fed_py args...
+    local py="$1" fed_py="$2"
+    shift 2
+    _MS_FED_ERR=""
+    [[ -n "${tmp_dir:-}" && -d "${tmp_dir:-}" ]] || { "$py" "$fed_py" "$@" >/dev/null 2>&1; return $?; }
+    local cap="${tmp_dir}/fed-engine.err"
+    : > "$cap" 2>/dev/null && chmod 600 "$cap" 2>/dev/null
+    "$py" "$fed_py" "$@" >/dev/null 2>"$cap"
+    local rc=$?
+    if (( rc != 0 )); then
+        # Last non-empty line; strip the engine's own "federation-pqc: " prefix.
+        _MS_FED_ERR="$(grep -v '^[[:space:]]*$' "$cap" 2>/dev/null | tail -n 1 | sed 's/^federation-pqc: //' | tr -d '\r')"
+        # The last line is normally the engine's own single message. A traceback means a
+        # defect on our side, not a key problem; say so instead of echoing frames.
+        [[ "$_MS_FED_ERR" == Traceback* ]] && _MS_FED_ERR="engine raised a traceback (a defect, not a key problem)"
+        # Bound it: an unexpected long line must not become a wall of text in a terminal.
+        _MS_FED_ERR="$(printf '%s' "${_MS_FED_ERR:-exit ${rc}, no diagnostic}" | cut -c1-400)"
+    fi
+    rm -f "$cap" 2>/dev/null
+    return $rc
+}
+
 _ms_sync_federation() { # repo host peer_path peer_name direction
     local repo="$1" host="$2" path="$3" peer="$4" dir="$5"
     local fed_py="${REPO_DIR:-$repo}/src/federation_pqc.py"
@@ -1497,6 +1536,10 @@ _ms_sync_federation() { # repo host peer_path peer_name direction
     [[ -f "$fed_tpl" ]] && snap_tpl=(--template "$fed_tpl")
     if [[ "$dir" == "push" || "$dir" == "both" ]]; then
         "$py" "$fed_py" snapshot --repo "$repo" --machine "$_MS_SELF" --date "$today" ${snap_tpl[@]+"${snap_tpl[@]}"} >/dev/null 2>&1 || true
+        # Opt-in: describe the machine, not just the repo. Class tokens only.
+        if [[ "${_MS_AUTOMATIONS:-false}" == "true" ]]; then
+            "$py" "$fed_py" automations --repo "$repo" --machine "$_MS_SELF" --date "$today" ${snap_tpl[@]+"${snap_tpl[@]}"} >/dev/null 2>&1 || true
+        fi
     fi
 
     if [[ -z "$host" ]]; then
@@ -1518,6 +1561,9 @@ _ms_sync_federation() { # repo host peer_path peer_name direction
         fi
         if [[ "$dir" == "pull" || "$dir" == "both" ]]; then
             "$py" "$fed_py" snapshot --repo "$path" --machine "$peer" --date "$today" ${snap_tpl[@]+"${snap_tpl[@]}"} >/dev/null 2>&1 || true
+            if [[ "${_MS_AUTOMATIONS:-false}" == "true" ]]; then
+                "$py" "$fed_py" automations --repo "$path" --machine "$peer" --date "$today" ${snap_tpl[@]+"${snap_tpl[@]}"} >/dev/null 2>&1 || true
+            fi
             if [[ -d "$peer_fed" ]]; then
                 for f in "$peer_fed"/*.md; do
                     [[ -f "$f" && ! -L "$f" ]] || continue
@@ -1525,11 +1571,11 @@ _ms_sync_federation() { # repo host peer_path peer_name direction
                     [[ "$fname" =~ $date_re ]] || continue
                     dstr="${fname%.md}"
                     local env_in="${tmp_dir}/in-${dstr}.pqc.json"
-                    if "$py" "$fed_py" seal --machine "$peer" --peer "$_MS_SELF" --in "$f" --out "$env_in" --date "$dstr" --repo-name "$repo_name" >/dev/null 2>&1 && \
-                       "$py" "$fed_py" open --machine "$_MS_SELF" --peer "$peer" --in "$env_in" --dest "${local_fed}/${fname}" ${snap_tpl[@]+"${snap_tpl[@]}"} >/dev/null 2>&1; then
+                    if _ms_fed_engine "$py" "$fed_py" seal --machine "$peer" --peer "$_MS_SELF" --in "$f" --out "$env_in" --date "$dstr" --repo-name "$repo_name" && \
+                       _ms_fed_engine "$py" "$fed_py" open --machine "$_MS_SELF" --peer "$peer" --in "$env_in" --dest "${local_fed}/${fname}" ${snap_tpl[@]+"${snap_tpl[@]}"}; then
                         synced=$((synced + 1))
                     else
-                        _ms_err "federation CoD: PQC verification failed pulling ${fname} from ${peer}"
+                        _ms_err "federation CoD: failed pulling ${fname} from ${peer}: ${_MS_FED_ERR}"
                         rm -rf "$tmp_dir"
                         return 1
                     fi
@@ -1543,11 +1589,11 @@ _ms_sync_federation() { # repo host peer_path peer_name direction
                 [[ "$fname" =~ $date_re ]] || continue
                 dstr="${fname%.md}"
                 local env_out="${tmp_dir}/out-${dstr}.pqc.json"
-                if "$py" "$fed_py" seal --machine "$_MS_SELF" --peer "$peer" --in "$f" --out "$env_out" --date "$dstr" --repo-name "$repo_name" >/dev/null 2>&1 && \
-                   "$py" "$fed_py" open --machine "$peer" --peer "$_MS_SELF" --in "$env_out" --dest "${peer_fed}/${fname}" ${snap_tpl[@]+"${snap_tpl[@]}"} >/dev/null 2>&1; then
+                if _ms_fed_engine "$py" "$fed_py" seal --machine "$_MS_SELF" --peer "$peer" --in "$f" --out "$env_out" --date "$dstr" --repo-name "$repo_name" && \
+                   _ms_fed_engine "$py" "$fed_py" open --machine "$peer" --peer "$_MS_SELF" --in "$env_out" --dest "${peer_fed}/${fname}" ${snap_tpl[@]+"${snap_tpl[@]}"}; then
                     synced=$((synced + 1))
                 else
-                    _ms_err "federation CoD: PQC verification failed pushing ${fname} to ${peer}"
+                    _ms_err "federation CoD: failed pushing ${fname} to ${peer}: ${_MS_FED_ERR}"
                     rm -rf "$tmp_dir"
                     return 1
                 fi
@@ -1630,6 +1676,9 @@ _ms_sync_federation() { # repo host peer_path peer_name direction
     # Pull direction: peer snapshots, seals PQC envelope, we fetch ciphertext and open/verify locally.
     if [[ "$dir" == "pull" || "$dir" == "both" ]]; then
         _ms_remote "$host" "$r_py '${r_fed_py}' snapshot --repo '${path}' --machine '${peer}' --date '${today}' --template '${r_fed_tpl}'" >/dev/null 2>&1 || true
+        if [[ "${_MS_AUTOMATIONS:-false}" == "true" ]]; then
+            _ms_remote "$host" "$r_py '${r_fed_py}' automations --repo '${path}' --machine '${peer}' --date '${today}' --template '${r_fed_tpl}'" >/dev/null 2>&1 || true
+        fi
         local -a remote_files=()
         local list_cmd raw
         if [[ "$path" =~ ^[A-Za-z]: ]]; then
@@ -1650,10 +1699,10 @@ _ms_sync_federation() { # repo host peer_path peer_name direction
             if _ms_remote "$host" "$r_py '${r_fed_py}' seal --machine '${peer}' --peer '${_MS_SELF}' --in '${peer_fed}/${fname}' --out '${r_env}' --date '${dstr}' --repo-name '${repo_name}'" >/dev/null 2>&1 && \
                scp -q -o BatchMode=yes -o ConnectTimeout=10 "${host}:${r_env}" "$l_env" 2>/dev/null; then
                 _ms_remote "$host" "$(_ms_rm_cmd "$r_env")" >/dev/null 2>&1 || true
-                if "$py" "$fed_py" open --machine "$_MS_SELF" --peer "$peer" --in "$l_env" --dest "${local_fed}/${fname}" ${snap_tpl[@]+"${snap_tpl[@]}"} >/dev/null 2>&1; then
+                if _ms_fed_engine "$py" "$fed_py" open --machine "$_MS_SELF" --peer "$peer" --in "$l_env" --dest "${local_fed}/${fname}" ${snap_tpl[@]+"${snap_tpl[@]}"}; then
                     synced=$((synced + 1))
                 else
-                    _ms_err "federation CoD: PQC verification failed for ${fname} from ${peer}"
+                    _ms_err "federation CoD: failed opening ${fname} from ${peer}: ${_MS_FED_ERR}"
                     rm -rf "$tmp_dir"
                     return 1
                 fi
@@ -1672,7 +1721,7 @@ _ms_sync_federation() { # repo host peer_path peer_name direction
             dstr="${fname%.md}"
             local l_env="${tmp_dir}/out-${dstr}.pqc.json"
             local r_env="${r_tmp_dir}/ainish-fed-in-${dstr}-$$-${RANDOM}.pqc.json"
-            if "$py" "$fed_py" seal --machine "$_MS_SELF" --peer "$peer" --in "$f" --out "$l_env" --date "$dstr" --repo-name "$repo_name" >/dev/null 2>&1 && \
+            if _ms_fed_engine "$py" "$fed_py" seal --machine "$_MS_SELF" --peer "$peer" --in "$f" --out "$l_env" --date "$dstr" --repo-name "$repo_name" && \
                scp -q -o BatchMode=yes -o ConnectTimeout=10 "$l_env" "${host}:${r_env}" 2>/dev/null; then
                 if _ms_remote "$host" "$r_py '${r_fed_py}' open --machine '${peer}' --peer '${_MS_SELF}' --in '${r_env}' --dest '${peer_fed}/${fname}' --template '${r_fed_tpl}'" >/dev/null 2>&1; then
                     synced=$((synced + 1))
@@ -1732,6 +1781,8 @@ machine_sync() {
             --ff-peers)    _MS_FF_PEERS=true;     shift ;;
             --auto-commit) _MS_AUTO_COMMIT=true;   shift ;;
             --no-auto-commit) _MS_AUTO_COMMIT=false; shift ;;
+            --include-automations) _MS_AUTOMATIONS=true; shift ;;
+            --no-include-automations) _MS_AUTOMATIONS=false; shift ;;
             --no-ff-peers) _MS_FF_PEERS=false;    shift ;;
             --bootstrap)   _MS_BOOTSTRAP=true;    shift ;;
             --full-bundle) _MS_FULL_BUNDLE=true;  shift ;;
@@ -1798,6 +1849,7 @@ machine_sync() {
             [[ "$_MS_AUTO_COMMIT" == "true" ]] && sub+=(--auto-commit) || sub+=(--no-auto-commit)
             [[ "$_MS_BOOTSTRAP" == "true" ]] && sub+=(--bootstrap)
             [[ "$_MS_FULL_BUNDLE" == "true" ]] && sub+=(--full-bundle)
+            [[ "${_MS_AUTOMATIONS:-false}" == "true" ]] && sub+=(--include-automations)
             (( min_ram > 0 )) && sub+=(--min-ram "$min_ram")
             [[ -n "$kind_filter" ]] && sub+=(--kind "$kind_filter")
             [[ -n "${_MS_AS:-}" ]] && sub+=(--as "$_MS_AS")

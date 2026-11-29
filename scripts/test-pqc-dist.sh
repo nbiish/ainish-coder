@@ -777,10 +777,10 @@ for linked in llms.txt templates/masters.md templates/plan.md plans/llms.txt ski
     fi
 done
 check "deploy names every contract-linked .agents file" "$linked_shipped" "5"
-# The manifest must describe what is actually deployed. `--rules-status`,
-# `--rules-verify`, and `--rules-doctor` all reason from `managed_paths`, so a
-# manifest that omits a surface it ships makes those tools blind to drift in it.
-# Assert the two template/plan surfaces added with the plans work are declared.
+# The manifest DECLARES every surface this deploy ships. Note: `managed_paths` is a
+# declaration only — no status/verify/doctor code reads it (verified: one reference,
+# the writer). Those tools key off the per-content digests instead. The assertion below
+# guards the declaration for humans and future readers, not for an enforcement path.
 for declared in ".agents/templates" ".agents/plans/llms.txt"; do
     contains "manifest declares ${declared}" "$(cat "${REPO}/src/deploy_rules_sync.sh")" "\"${declared}\""
 done
@@ -2041,6 +2041,55 @@ contains "upgraded manifest records source_mandatory_skills_sha256" \
     "$(cat "${MAND_TARGET}/.agents/ainish-deploy.json")" "\"source_mandatory_skills_sha256\": \"${mand_bash_digest}\""
 contains "upgraded refresher tracks source_mandatory_skills_sha256" \
     "$(cat "${MAND_TARGET}/.agents/bin/ainish-rules-sync")" 'source_mandatory_skills_sha256'
+
+# ---- .agents/jobs/: managed reference files are repaired, target-authored jobs survive ----
+echo "== .agents/jobs managed reference files propagate; target-authored job records are preserved =="
+JOBS_TARGET="${WORK}/jobs-drift-target"
+JOBS_REG="${WORK}/jobs-drift-targets.txt"
+mkdir -p "${JOBS_TARGET}/.agents/bin" "${JOBS_TARGET}/.agents/jobs"
+printf '%s\n' "${JOBS_TARGET}" > "${JOBS_REG}"
+# Seed: a target copy that IS a past source version (stale -> must be repaired), a target
+# FORK that matches no source version (must be preserved), and a target-authored job.
+# The stale copy is produced by checking the source file out at an older commit, so it has
+# genuine provenance; a hand-written `# stale` line would look like a fork and be kept.
+STALE_VERSION="$(cd "${REPO}" && git rev-parse HEAD~1 2>/dev/null || echo HEAD)"
+if (cd "${REPO}" && git show "${STALE_VERSION}:.agents/jobs/sync-fleet.md" 2>/dev/null) > "${JOBS_TARGET}/.agents/jobs/sync-fleet.md"; then
+    :
+else
+    printf '# could not derive a stale version\n' > "${JOBS_TARGET}/.agents/jobs/sync-fleet.md"
+fi
+# A fork: content matching no source version at any commit.
+printf -- '---\njob: forked-schema\nowner_machine: box-1\n---\nforked\n' > "${JOBS_TARGET}/.agents/jobs/_template.md"
+printf -- '---\nname: goal-specific-job\n---\ntarget business job\n' > "${JOBS_TARGET}/.agents/jobs/goal-specific-job.md"
+printf 'forked schema\n' > "${JOBS_TARGET}/.agents/jobs/_template.md.bak-fork"  # unrelated file, must survive
+# Seed a pre-upgrade manifest/refresher so --rules-sync actually does a full deploy.
+printf '{"source_repo":"%s","source_commit":"x","source_agents_sha256":"%s","managed_paths":[]}\n' \
+    "${REPO}" "$(sha256sum "${REPO}/AGENTS.md" 2>/dev/null | awk '{print $1}')" \
+    > "${JOBS_TARGET}/.agents/ainish-deploy.json"
+printf '#!/bin/sh\n# pre-upgrade refresher (no source_jobs_sha256)\n' > "${JOBS_TARGET}/.agents/bin/ainish-rules-sync"
+chmod 755 "${JOBS_TARGET}/.agents/bin/ainish-rules-sync"
+
+AINISH_RULES_REGISTRY="${JOBS_REG}" \
+AINISH_SKILLS_SELECTION="${WORK}/jobs-skills-sel.json" \
+AINISH_FEDERATION_NO_IMMUTABLE=1 \
+PQC_SKIP_MANIFEST_SIGN=1 \
+AINISH_RULES_SKIP_SIGN=1 \
+    "${REPO}/bin/ainish-coder" --rules-sync "${JOBS_TARGET}" >/dev/null 2>&1 || true
+
+check "stale managed sync-fleet.md is REPAIRED to the source version" \
+    "$(cmp -s "${REPO}/.agents/jobs/sync-fleet.md" "${JOBS_TARGET}/.agents/jobs/sync-fleet.md" && echo yes || echo no)" "yes"
+contains "FORKED _template.md is PRESERVED, not overwritten by the source" \
+    "$(cat "${JOBS_TARGET}/.agents/jobs/_template.md")" "forked-schema"
+check "target-authored goal-specific-job.md survives untouched" \
+    "$([[ -f "${JOBS_TARGET}/.agents/jobs/goal-specific-job.md" ]] && echo yes || echo no)" "yes"
+contains "target-authored job body preserved verbatim" \
+    "$(cat "${JOBS_TARGET}/.agents/jobs/goal-specific-job.md")" "target business job"
+check "unrelated target file _template.md.bak-fork survives" \
+    "$([[ -f "${JOBS_TARGET}/.agents/jobs/_template.md.bak-fork" ]] && echo yes || echo no)" "yes"
+contains "manifest records source_jobs_sha256" \
+    "$(cat "${JOBS_TARGET}/.agents/ainish-deploy.json")" '"source_jobs_sha256":'
+contains "upgraded refresher tracks source_jobs_sha256" \
+    "$(cat "${JOBS_TARGET}/.agents/bin/ainish-rules-sync")" 'source_jobs_sha256'
 
 # Verify POSIX sh sha_mandatory() in the generated refresher matches bash digest byte-for-byte
 mand_sh_digest="$(

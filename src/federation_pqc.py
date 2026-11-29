@@ -29,12 +29,32 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+# The `- jobs:` grammar lives in automation_enum.py. If it cannot be loaded, `- jobs:`
+# lines are DROPPED entirely rather than accepted unvalidated: the allowlist is the only
+# content policy behind an ML-DSA-65 signature, and a signature proves origin, not truth.
+_SRC_DIR = Path(__file__).resolve().parent
+if str(_SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(_SRC_DIR))
+try:
+    import automation_enum as _enum
+except Exception:  # pragma: no cover - fail closed on any import problem
+    _enum = None
+
 ENVELOPE_FORMAT = "ainish-coder/federation-envelope/v1"
 PUBKEY_FORMAT = "ainish-coder/federation-pubkey/v1"
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 ENTRY_SPLIT_RE = re.compile(r"(?m)^(?=### \[)")
 ENTRY_TS_RE = re.compile(r"^### \[([^\]]+)\]")
 MACHINE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+
+# The two hostname rules, defined once. A validated machine token in an entry header is
+# exempted from these (MACHINE_RE permits dots, so `web.home` is a legal machine name);
+# referencing the named constants keeps that exemption from coupling to list position.
+_HOSTNAME_RULE = re.compile(
+    r"(?i)(?<![\w/.-])(?:[a-z0-9-]+\.)+(?:local|lan|home|internal|localdomain)(?![\w/.-])"
+)
+_ATTLOCAL_RULE = re.compile(r"(?i)\battlocal\.net\b")
+HOSTNAME_SCRUB_PATTERNS: Tuple[re.Pattern[str], ...] = (_HOSTNAME_RULE, _ATTLOCAL_RULE)
 
 # Fail-closed secret/token/PII patterns: scrubbed before signing AND after decryption.
 _SECRET_PATTERNS: Tuple[Tuple[re.Pattern[str], str], ...] = (
@@ -44,13 +64,42 @@ _SECRET_PATTERNS: Tuple[Tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]{16,}"), r"\1[REDACTED]"),
     (re.compile(r"(?i)\b([A-Z0-9_]*(?:API_KEY|SECRET|TOKEN|PASSWORD|PASSPHRASE|PRIVATE_KEY)[A-Z0-9_]*)\s*[:=]\s*\S+"), r"\1=[REDACTED]"),
     (re.compile(r"(?i)(/Users/|/home/|C:\\Users\\|C:/Users/)[A-Za-z0-9._-]+"), r"\1<user>"),
+    (re.compile(r"\b(?:localhost|127\.0\.0\.1|0\.0\.0\.0):\d{2,5}\b"), "<host>:<port>"),
     (re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b"), "<ip>"),
     (re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"), "<email>"),
+    # Secret-bearing CLI flags. The flag name must END in a secret field (`--token`,
+    # `--api-key`, `--db-password`); --keychain/--tokenizer/--keyword/--port are flag names
+    # in commit subjects, not secrets, and must survive.
+    (re.compile(r"(?i)(--[a-z0-9-]*(?::|-)(?:token|secret|key|password|passphrase|credential|api-key))(?=\s|$|[:=])(\s*[:=]\s*)\S+"), r"\1\2[REDACTED]"),
+    # A bare secret flag followed by a value that is not itself a flag and not a plain
+    # English word ("--token and ...", "--key usage"): redact the value.
+    (re.compile(r"(?i)(--(?:token|secret|password|passphrase|api-key|private-key|access-key|secret-key|client-secret|db-password))\s+((?!--)(?![a-z]{2,8}\b\s*(?:\.|$|,|and|or|usage|flag)\s)\S+)"), r"\1 [REDACTED]"),
+    (re.compile(r"(?i)(--(?:port|bind|host|listen))\s*[:= ]\s*(?!flag\b)\S+"), r"\1=<redacted>"),
+    # Internal/link-local hostnames: require the pattern to be preceded by a host-ish
+    # delimiter and NOT be part of a branch or path (feat/my.home, src/x/lan.md survive).
+    # HOSTNAME_SCRUB_PATTERNS: the two host rules, exported so the entry-header scrubber
+    # can EXEMPT a validated machine token from them without matching on source text.
+    (_HOSTNAME_RULE, "<host>"),
+    (_ATTLOCAL_RULE, "<host>"),
+    # IPv6: a compressed or full address (>=2 colons) with a hex-ish tail, but NOT a MAC
+    # (six 2-hex groups, which has no empty group and no ::) and NOT an ISO timestamp.
+    # IPv6 only: a compressed form (one `::`) OR exactly 8 full groups. A MAC is 6 groups
+    # with no `::`, so it survives; ISO timestamps (2 colons) and time ranges never match.
+    (re.compile(r"(?i)(?<![0-9a-f:])(?:(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6})?::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6})?(?![0-9a-f:])|(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}(?![0-9a-f:]))"), "<ip>"),
+    (re.compile(r"(?i)\bhttps?://\S+"), "<url>"),
 )
 
-# Paths that must never appear in federation scope lines.
+# Sensitive filenames/paths that must never appear in federation content.
+# Matches the name ANYWHERE in text (word-boundary terminated, not end-anchored) so the
+# same pattern works on generate-side bare relative paths and on receive-side entry lines.
+# Gaps closed 2026-11-29: lr-inference.token, tunnel.cred, token.txt, tunnel.json, *.ovpn.
 _SENSITIVE_PATH_RE = re.compile(
-    r"(?i)(^|/)\.env(\.|$)|\.priv$|\.sk$|\.pem$|\.key$|\.p12$|\.pfx$|vault\.pqc|machine\.kek|secrets\.bundle\.json|credentials|id_rsa|id_ed25519"
+    r"(?i)(?:^|/)\.env\b"
+    r"|\.priv\b|\.sk\b|\.pem\b|\.key\b|\.p12\b|\.pfx\b|\.ovpn\b"
+    r"|\.token\b|\.cred\b"
+    r"|vault\.pqc|machine\.kek|secrets\.bundle\.json"
+    r"|credentials|id_rsa|id_ed25519"
+    r"|tunnel\.json|tunnel\.cred|token\.txt"
 )
 
 # ANSI escapes, control chars (except \n/\t), and Trojan Source Unicode bidi overrides.
@@ -189,40 +238,244 @@ def scrub_text(text: str, max_len: int = 200) -> str:
     cleaned = _BIDI_AND_CTRL_RE.sub("", cleaned)
     for pat, repl in _SECRET_PATTERNS:
         cleaned = pat.sub(repl, cleaned)
+    # Sensitive filenames are filtered here as well as at the generate-side call sites, so
+    # RECEIVED peer entries get the same filter. Without this, a peer could name
+    # `vault.pqc` / `*.key` / `tunnel.cred` inside a cod: line and it would pass verbatim.
+    cleaned = _SENSITIVE_PATH_RE.sub("[redacted-path]", cleaned)
     cleaned = " ".join(cleaned.splitlines()).strip()
     if len(cleaned) > max_len:
         cleaned = cleaned[: max_len - 1].rstrip() + "…"
     return cleaned
 
 
-def scrub_entry_block(block: str) -> Optional[str]:
-    """Validate and scrub a single CoD entry block. Returns None if malformed."""
+def _scrub_entry_header(line: str) -> str:
+    """Scrub an entry header while preserving the validated machine token.
+
+    MACHINE_RE permits dots (`web.home`, `dev.box.lan`), so the hostname scrubber would
+    otherwise rewrite a legitimate machine name to `<host>` and collapse every dotted
+    machine onto one replace-by-key slot. The token after `] ` is validated by
+    `_validate_machine` at emission, so it is a known identifier, not untrusted text;
+    it is scrubbed for every other pattern and re-attached verbatim.
+    """
+    m = ENTRY_TS_RE.match(line)
+    if not m:
+        return scrub_text(line, max_len=200)
+    rest = line[m.end():]
+    if "|" not in rest:
+        return scrub_text(line, max_len=200)
+    machine_raw, _, tail = rest.partition("|")
+    machine = machine_raw.strip()
+    if not MACHINE_RE.match(machine):
+        return scrub_text(line, max_len=200)
+    scrubbed_tail = scrub_text("|" + tail, max_len=200)
+    # Apply every secret pattern to the machine token EXCEPT the hostname/IP rewrites: a
+    # machine name is never a secret, and it was already validated against MACHINE_RE.
+    # Identity rewrites (host/ip) must not touch a validated machine token: MACHINE_RE
+    # permits `10.0.0.5` and `web.home`, and rewriting them to `<ip>`/`<host>` destroys
+    # identity and collides every such machine onto one replace-by-key slot. Secret
+    # patterns still apply, so a token-shaped name is still redacted.
+    _IDENTITY_REPLS = ("<host>", "<ip>", "<host>:<port>")
+    safe_machine = machine
+    for pat, repl in _SECRET_PATTERNS:
+        if repl in _IDENTITY_REPLS:
+            continue
+        safe_machine = pat.sub(repl, safe_machine)
+    if not MACHINE_RE.match(safe_machine):
+        return scrub_text(line, max_len=200)
+    return ("%s %s %s" % (scrub_text(line[: m.end()], max_len=40), safe_machine, scrubbed_tail)).strip()
+
+
+# The receiver's own stamp, exactly as open_envelope writes it. Anything else on a
+# `- pqc:` line came from the payload and is not trusted.
+# `- pqc: sender=<machine> sig=<16 hex> of=<16 hex> [CLAIM-MISMATCH: header says <machine>]`
+# `of` is a digest of the entry the stamp annotates. A stamp is therefore valid for ONE
+# entry only: copied onto another entry, or written into a ledger by hand, it does not
+# verify and is discarded. Without this, "shaped like a stamp" was treated as "genuine".
+_RECEIVER_STAMP_RE = re.compile(
+    r"^- pqc: sender=[A-Za-z0-9][A-Za-z0-9._-]{0,63} sig=[0-9a-f]{16} of=[0-9a-f]{16}"
+    r"(?: CLAIM-MISMATCH: header says [A-Za-z0-9][A-Za-z0-9._-]{0,63})?$"
+)
+
+
+def _entry_digest(block_without_stamp: str) -> str:
+    """16 hex chars identifying an entry's content (header + payload, no stamp)."""
+    lines = [ln.rstrip() for ln in block_without_stamp.replace("\r\n", "\n").splitlines() if ln.strip()]
+    return hashlib.sha3_256("\n".join(lines).encode("utf-8")).hexdigest()[:16]
+
+
+# A fingerprint IS `sha3:` + exactly 16 lowercase hex (`_sha3_fpr`). Accept nothing else:
+# an earlier version demanded 17+ hex and so rejected every REAL identity while passing
+# unit tests, which raised on the sync path and was reported as a verification failure.
+_FPR_RE = re.compile(r"^sha3:([0-9a-f]{16})$")
+
+
+def _stamp_fpr(fingerprint: str) -> str:
+    """The 16 hex chars of a fingerprint, or "" if it is not in canonical form."""
+    m = _FPR_RE.match(fingerprint or "")
+    return m.group(1) if m else ""
+
+
+def sender_stamp(sender: str, fingerprint: str, entry: str, claimed_machine: str = "") -> str:
+    """The one canonical `- pqc:` line for `entry`. Built only here; self-validated."""
+    sig = _stamp_fpr(fingerprint)
+    if not sig:
+        raise ValueError("cannot derive a stamp from fingerprint %r" % fingerprint)
+    stamp = "- pqc: sender=%s sig=%s of=%s" % (sender, sig, _entry_digest(entry))
+    if claimed_machine and claimed_machine != sender:
+        stamp += " CLAIM-MISMATCH: header says %s" % claimed_machine
+    if not _RECEIVER_STAMP_RE.match(stamp):
+        raise ValueError("stamp is not canonical: %r" % stamp)
+    return stamp
+
+
+def _is_receiver_stamp(line: str, block: Optional[str] = None) -> bool:
+    """True for a canonical stamp. With `block`, it must also belong to THAT entry."""
+    s = line.strip()
+    if not _RECEIVER_STAMP_RE.match(s):
+        return False
+    if block is None:
+        return True
+    body = "\n".join(ln for ln in block.replace("\r\n", "\n").splitlines() if not ln.strip().startswith("- pqc:"))
+    return (" of=%s" % _entry_digest(body)) in s
+
+
+def scrub_entry_block(block: str, strip_stamps: bool = False) -> Optional[str]:
+    """Validate and scrub a single CoD entry block. Returns None if malformed.
+
+    A `- pqc:` sender stamp already in canonical form is kept, so re-validating a block
+    that this host already stamped does not erase the stamp. Use `strip_stamps=True`
+    on text that is crossing the trust boundary (a freshly opened envelope).
+    """
     lines = [ln.rstrip() for ln in block.replace("\r\n", "\n").splitlines() if ln.strip()]
     if not lines or not lines[0].startswith("### ["):
         return None
-    header = scrub_text(lines[0], max_len=200)
+    header = _scrub_entry_header(lines[0])
     if not ENTRY_TS_RE.match(header):
         return None
     out = [header]
     allowed_prefixes = ("- scope:", "- cod:", "- integrate:", "- pqc:")
     for ln in lines[1:]:
         s = ln.strip()
+        if s.startswith("- pqc:"):
+            # A stamp in a block that has NOT yet crossed the trust boundary is untrusted
+            # text. It is dropped; open_envelope adds the one proven by the signature.
+            # Never trust a stamp from incoming text, even one in canonical form: a peer
+            # can write any `sender=` it likes. Only the stamp this host derives from the
+            # verified signature is kept, and open_envelope adds it.
+            # (continued) It must also belong to THIS entry (`of=`): one copied from
+            # another entry, or written in by hand, is discarded on every path.
+            if strip_stamps or not _is_receiver_stamp(s, block):
+                continue
+        if s.startswith("- jobs:"):
+            # Fail closed: no grammar module, no jobs lines. Never truncate to fit.
+            # Then scrub like every other line: the grammar closes the vocabulary, the
+            # scrubber catches anything secret-shaped that is still charset-valid.
+            if _enum is None or not _enum.validate_jobs_line(s):
+                continue
+            scrubbed_jobs = scrub_text(s, max_len=220)
+            # Scrubbing a grammar-valid line must leave it grammar-valid. If a redaction
+            # marker landed in the value of a closed field, the line is corrupt: drop it.
+            if not _enum.validate_jobs_line(scrubbed_jobs):
+                continue
+            out.append(scrubbed_jobs)
+            continue
         if not s.startswith(allowed_prefixes):
             continue
         out.append(scrub_text(s, max_len=220))
+    if len(out) == 1:
+        # Header with no payload: no information, and it would escape coalescing and
+        # grow the sealed ledger once per sync. Drop it.
+        return None
     return "\n".join(out)
 
 
+# `</PROTOCOL>` standing alone on a line (optional trailing whitespace), the real close tag.
+PROTOCOL_CLOSE_RE = re.compile(r"(?m)^</PROTOCOL>[ \t]*$")
+
+
 def split_federation_doc(text: str) -> Tuple[str, List[str]]:
+    """Split a ledger into (header, entries).
+
+    Only text BELOW the `<PROTOCOL>` block can contain entries. The protocol documents
+    the entry shape with an example (`### [<ISO-8601-UTC>] <machine> | ...`) and the
+    `- jobs:` grammar; splitting on `### [` alone parsed that documentation as a real
+    entry — a garbage block in every ledger, and one that truncated the protocol header.
+    """
     norm = text.replace("\r\n", "\n")
-    parts = ENTRY_SPLIT_RE.split(norm)
-    header = parts[0].rstrip() if parts else ""
+    # The CLOSE tag on its own line. The protocol's prose mentions `</PROTOCOL>` inline
+    # ("emitted deterministically below `</PROTOCOL>`"), so a plain substring search cut
+    # the header in the middle of the block.
+    close = PROTOCOL_CLOSE_RE.search(norm)
+    if close:
+        header, body = norm[: close.end()].rstrip(), norm[close.end():]
+    else:
+        # No protocol block: text before the first `### [` is the header, the rest is body.
+        cut = ENTRY_SPLIT_RE.search(norm)
+        if cut:
+            header, body = norm[: cut.start()].rstrip(), norm[cut.start():]
+        else:
+            header, body = norm.rstrip(), ""
     entries: List[str] = []
-    for raw in parts[1:]:
-        cleaned = scrub_entry_block(raw)
+    for raw in ENTRY_SPLIT_RE.split(body):
+        cleaned = scrub_entry_block(raw) if raw.lstrip().startswith("### [") else None
         if cleaned:
             entries.append(cleaned)
     return header, entries
+
+
+def _entry_machine(block: str) -> str:
+    """Machine token from `### [ts] <machine> | ...`. Empty when unparsable."""
+    m = ENTRY_TS_RE.match(block)
+    if not m:
+        return ""
+    rest = block[m.end():].strip()
+    return (rest.split("|")[0].strip() if rest else "")[:64]
+
+
+_ISO_TS_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+
+
+def _entry_has_valid_ts(block: str) -> bool:
+    m = ENTRY_TS_RE.match(block)
+    return bool(m and _ISO_TS_RE.match(m.group(1)))
+
+
+def _is_state_block(block: str) -> bool:
+    """True when every payload line is a `- jobs:` line (automation snapshot state)."""
+    lines = [ln.strip() for ln in block.splitlines() if ln.strip()]
+    # The receiver's `- pqc:` stamp is an annotation ABOUT the entry, not part of what the
+    # sender asserted. Counting it as payload made a stamped census stop being state, so
+    # it no longer replaced by key and accumulated once per delivery.
+    payload = [ln for ln in lines[1:] if not (ln.startswith("- pqc:") and _is_receiver_stamp(ln, block))]
+    return bool(payload) and _entry_has_valid_ts(block) and all(ln.startswith("- jobs:") for ln in payload)
+
+
+def _coalesce_state_blocks(blocks: List[str]) -> List[str]:
+    """Replace-by-key for automation state; union-append for CoD event blocks.
+
+    Without this the ledger grows without bound: a census re-emitted hourly would
+    union-append a near-identical block every time (the 2026-11-28 file is already
+    218 KB of near-identical lines). State blocks key on machine + UTC date and the
+    newest wins; event blocks are never rewritten.
+    """
+    events: List[str] = []
+    state: Dict[Tuple[str, str], str] = {}
+    for blk in blocks:
+        if not _is_state_block(blk):
+            events.append(blk)
+            continue
+        m = ENTRY_TS_RE.match(blk)
+        ts = m.group(1) if m else ""
+        key = (_entry_machine(blk), ts[:10])
+        prev = state.get(key)
+        if prev is None or _sort_ts(prev) <= _sort_ts(blk):
+            state[key] = blk
+    return events + list(state.values())
+
+
+def _sort_ts(block: str) -> str:
+    m = ENTRY_TS_RE.match(block)
+    return m.group(1) if m else ""
 
 
 def merge_federation_entries(
@@ -230,6 +483,7 @@ def merge_federation_entries(
     incoming_entries: List[str],
     fallback_header: str = "",
     date_str: Optional[str] = None,
+    sender: Optional[str] = None,
 ) -> bool:
     """Deterministically union-merge CoD entries into `dest_path` and lock read-only. Returns True if changed."""
     dest_path.parent.mkdir(parents=True, exist_ok=True)
@@ -244,9 +498,20 @@ def merge_federation_entries(
     if date_str and "{DATE}" in header:
         header = header.replace("{DATE}", date_str)
 
+    # State blocks replace by (machine, date). Without this, any peer could seal a
+    # grammar-valid census claiming ANOTHER machine's name and a later timestamp and
+    # replace that machine's real census in every ledger it reaches. The signature
+    # authenticates the SENDER, so an INCOMING state block claiming a different machine is
+    # a forgery: dropped. Existing blocks are never filtered -- that would delete the very
+    # census this protects.
+    incoming = incoming_entries
+    if sender:
+        authed = _validate_machine(sender)
+        incoming = [b for b in incoming_entries if not (_is_state_block(b) and _entry_machine(b) != authed)]
+
     seen = set()
     merged: List[str] = []
-    for raw in dst_entries + incoming_entries:
+    for raw in dst_entries + incoming:
         cleaned = scrub_entry_block(raw)
         if cleaned and cleaned not in seen:
             seen.add(cleaned)
@@ -256,6 +521,7 @@ def merge_federation_entries(
         m = ENTRY_TS_RE.match(blk)
         return (m.group(1) if m else "", blk)
 
+    merged = _coalesce_state_blocks(merged)
     merged.sort(key=_sort_key)
 
     chunks = []
@@ -545,14 +811,29 @@ def open_envelope(
     sender_sig_pk.verify(signature, sig_input)
 
     # Defense-in-depth: re-scrub every entry after verification and stamp verified sender fingerprint.
+    # The stamp records who SIGNED the entry. A peer can put any machine name it likes in
+    # an entry header; the signature authenticates the sender, not the claimed name, so
+    # without this a forged entry lands in the ledger attributed to someone else and is
+    # later surfaced to agents as that machine's evidence.
     raw_entries = payload_obj.get("entries") or []
     verified_entries: List[str] = []
     for raw_blk in raw_entries:
         if not isinstance(raw_blk, str):
             continue
-        cleaned = scrub_entry_block(raw_blk)
-        if cleaned:
-            verified_entries.append(cleaned)
+        cleaned = scrub_entry_block(raw_blk, strip_stamps=True)
+        if not cleaned:
+            continue
+        # An event entry may legitimately describe another machine (a peer reporting what it
+        # saw), so a mismatch is not a refusal — but it must be unmistakable in the text.
+        claimed = _entry_machine(cleaned)
+        # An entry naming THIS machine, arriving from a peer, is this machine's own entry
+        # echoed back (it was written here, synced out, and returned). A peer can add
+        # nothing to what I authored, and keeping it would file my own words as a foreign
+        # claim about me. Drop it. A peer writing a NEW entry in my name is dropped the
+        # same way, which is the right outcome: I do not accept others speaking for me.
+        if claimed == machine:
+            continue
+        verified_entries.append(cleaned + "\n" + sender_stamp(expected_sender, pinned_sender_sig_fpr, cleaned, claimed))
 
     fallback_hdr = ""
     if template_path and template_path.is_file():
@@ -560,7 +841,10 @@ def open_envelope(
     else:
         fallback_hdr = f"# FEDERATION CoD — {date_str}\n\n---"
 
-    changed = merge_federation_entries(dest_file, verified_entries, fallback_header=fallback_hdr, date_str=date_str)
+    changed = merge_federation_entries(
+        dest_file, verified_entries, fallback_header=fallback_hdr, date_str=date_str,
+        sender=expected_sender,
+    )
     return {
         "verified": True,
         "sender": expected_sender,
@@ -659,6 +943,53 @@ def deterministic_snapshot(
     return {"dest": str(dest_file), "changed": changed, "branch": branch, "tip": tip, "state": state}
 
 
+def snapshot_automations(
+    repo: Path,
+    machine: str,
+    date_str: str,
+    template_path: Optional[Path] = None,
+    plist_dirs: Optional[List[Path]] = None,
+    hermes_jobs: Optional[Path] = None,
+    include_repo_jobs: bool = True,
+) -> Dict[str, Any]:
+    """Write a deterministic, enum-only automation census into the CoD ledger.
+
+    Deliberately NOT merged into `deterministic_snapshot`: that function's provenance
+    claim is "generated from git metadata" and a machine census is not git metadata.
+    Keeping them separate keeps that claim true.
+
+    Emits class tokens only. `automation_enum.snapshot_automations` raises rather than
+    emit a line that fails `validate_jobs_line`, so nothing unvalidated reaches here.
+    """
+    if _enum is None:
+        raise RuntimeError("automation_enum unavailable; refusing to emit unvalidated state")
+    machine = _validate_machine(machine)
+    date_str = _validate_date(date_str)
+    repo = Path(repo)
+
+    lines = _enum.snapshot_automations(
+        repo=repo,
+        plist_dirs=[Path(x) for x in plist_dirs] if plist_dirs else None,
+        hermes_jobs=Path(hermes_jobs) if hermes_jobs else None,
+        include_repo_jobs=include_repo_jobs,
+    )
+    ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    entry = "\n".join(
+        ["### [%s] %s | branch:automations | pr:none | tip:0000000 | state:ready" % (ts, machine)] + lines
+    )
+
+    dest_file = repo / ".agents" / "federation" / ("%s.md" % date_str)
+    fallback_hdr = ""
+    if template_path and template_path.is_file():
+        fallback_hdr = template_path.read_text(encoding="utf-8", errors="replace").replace("{DATE}", date_str)
+    else:
+        fallback_hdr = "# FEDERATION CoD — %s\n\n---" % date_str
+
+    changed = merge_federation_entries(dest_file, [entry], fallback_header=fallback_hdr, date_str=date_str)
+    return {"dest": str(dest_file), "changed": changed, "machine": machine, "lines": len(lines)}
+
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="PQC Agent-Read-Only Cross-Machine Federation CoD Engine")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -699,6 +1030,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_open.add_argument("--template", default=None)
     p_open.add_argument("--keys-dir", default=None)
 
+    p_auto = sub.add_parser("automations", help="Write enum-only machine-automation census into the CoD ledger (class tokens, never raw labels/paths)")
+    p_auto.add_argument("--repo", required=True)
+    p_auto.add_argument("--machine", required=True)
+    p_auto.add_argument("--date", default=datetime.now(timezone.utc).strftime("%Y-%m-%d"))
+    p_auto.add_argument("--template", default=None)
+    p_auto.add_argument("--no-repo-jobs", action="store_true")
+    p_auto.add_argument("--print-only", action="store_true", help="Print the enum block; write nothing")
+
     p_lock = sub.add_parser("lock", help="Apply OS read-only lock to a federation file")
     p_lock.add_argument("path")
 
@@ -713,6 +1052,23 @@ def main(argv: Optional[List[str]] = None) -> int:
                 print(json.dumps(doc, indent=2, sort_keys=True))
             else:
                 print(json.dumps({"ok": True, "machine": doc["machine"], "kem_fpr": doc["kem_fpr"], "sig_fpr": doc["sig_fpr"]}))
+            return 0
+        if args.cmd == "automations":
+            if _enum is None:
+                print(json.dumps({"ok": False, "error": "automation_enum unavailable"}))
+                return 1
+            if args.print_only:
+                for ln in _enum.snapshot_automations(
+                    repo=Path(args.repo), include_repo_jobs=not args.no_repo_jobs
+                ):
+                    print(ln)
+                return 0
+            res = snapshot_automations(
+                Path(args.repo), args.machine, args.date,
+                template_path=Path(args.template) if args.template else None,
+                include_repo_jobs=not args.no_repo_jobs,
+            )
+            print(json.dumps({"ok": True, **res}, sort_keys=True))
             return 0
         if args.cmd == "trust-peer":
             res = trust_peer(args.machine, args.peer, Path(args.pub_file), default_keys_root(args.keys_dir), rotate=args.rotate_peer)

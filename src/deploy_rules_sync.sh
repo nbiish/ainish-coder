@@ -313,6 +313,7 @@ DEPLOYED_COMMIT=$(field source_commit)
 DEPLOYED_SHA=$(field source_agents_sha256)
 DEPLOYED_PACK=$(field source_pack_sha256)
 DEPLOYED_MANDATORY=$(field source_mandatory_skills_sha256)
+DEPLOYED_JOBS=$(field source_jobs_sha256)
 [ -n "$SRC" ] || exit 0
 
 CUR_SHA=""
@@ -367,6 +368,23 @@ sha_mandatory() {
     rm -f "$tmp"
 }
 
+# Digest of the five MANAGED reference job files, computed byte-identically to the
+# source-side _ainish_rules_jobs_digest so the staleness test can compare directly. Only
+# these files are managed; a target's own job records never move this digest.
+sha_jobs() {
+    [ -d "$1" ] || return 0
+    local tmp f
+    tmp="$(mktemp "${TMPDIR:-/tmp}/ainish-jobs.XXXXXX" 2>/dev/null)" || return 0
+    for f in _template.md llms.txt consolidate-record.md learn-harness.md sync-fleet.md; do
+        [ -f "$1/$f" ] || continue
+        printf '%s  %s\n' "$(sha_of "$1/$f")" "$f" >> "$tmp"
+    done
+    if [ -s "$tmp" ]; then
+        sha_of "$tmp"
+    fi
+    rm -f "$tmp"
+}
+
 CURRENT_COMMIT=""
 if command -v git >/dev/null 2>&1; then
     # git -C resolves both a normal checkout and a worktree (where .git is a file).
@@ -380,10 +398,16 @@ UP_TO_DATE=0
 if [ -f "$SRC/AGENTS.md" ] && [ -n "$DEPLOYED_SHA" ]; then
     CUR_SHA=$(sha_of "$SRC/AGENTS.md")
     CUR_PACK=$(sha_dir "$SRC/skills-to-distribute/skills/pqc-secrets")
+    CUR_JOBS=$(sha_jobs "$SRC/.agents/jobs")
+    # NOTE: the staleness test deliberately hashes only the SOURCE. It cannot look at the
+    # target: a target that forked a managed file (goal-first-trillion) would differ
+    # forever and re-deploy + re-sign on every hook. Managed drift is therefore repaired
+    # when a SOURCE change triggers a deploy, not on target-side change alone.
     CUR_MANDATORY=$(sha_mandatory "$SRC/skills-to-distribute/skills")
     if [ -n "$CUR_SHA" ] && [ "$CUR_SHA" = "$DEPLOYED_SHA" ] && \
        { [ -z "$DEPLOYED_PACK" ] || { [ -n "$CUR_PACK" ] && [ "$CUR_PACK" = "$DEPLOYED_PACK" ]; }; } && \
-       { [ -z "$CUR_MANDATORY" ] || { [ -n "$DEPLOYED_MANDATORY" ] && [ "$CUR_MANDATORY" = "$DEPLOYED_MANDATORY" ]; }; }; then
+       { [ -z "$CUR_MANDATORY" ] || { [ -n "$DEPLOYED_MANDATORY" ] && [ "$CUR_MANDATORY" = "$DEPLOYED_MANDATORY" ]; }; } && \
+       { [ -z "$DEPLOYED_JOBS" ] || { [ -n "$CUR_JOBS" ] && [ "$CUR_JOBS" = "$DEPLOYED_JOBS" ]; }; }; then
         UP_TO_DATE=1
     fi
 elif [ -n "$CURRENT_COMMIT" ] && [ "$CURRENT_COMMIT" = "$DEPLOYED_COMMIT" ]; then
@@ -454,6 +478,25 @@ _ainish_rules_pack_digest() {
 # complementing source_pack_sha256 (which pins pqc-secrets specifically for PQC
 # attestation). Ensures adding or updating any mandatory skill (e.g. ainish-security)
 # marks enrolled targets STALE and triggers refresh.
+# Digest over the five managed reference job files. Only these are managed, so a
+# target's own job records never move the digest and never get clobbered.
+_ainish_rules_jobs_digest() {
+    local jobs_dir="$1/.agents/jobs"  # $1 is a repo root
+    [[ -d "$jobs_dir" ]] || return 0
+    local f tmp
+    tmp="$(mktemp "${TMPDIR:-/tmp}/ainish-jobs.XXXXXX" 2>/dev/null)" || return 0
+    for f in _template.md llms.txt consolidate-record.md learn-harness.md sync-fleet.md; do
+        [[ -f "$jobs_dir/$f" ]] || continue
+        printf '%s  %s\n' \
+            "$(_calc_sha256 "$jobs_dir/$f" 2>/dev/null | tr -d '[:space:]' | tr 'A-F' 'a-f')" \
+            "$f" >> "$tmp"
+    done
+    if [[ -s "$tmp" ]]; then
+        _calc_sha256 "$tmp" 2>/dev/null | tr -d '[:space:]' | tr 'A-F' 'a-f'
+    fi
+    rm -f "$tmp"
+}
+
 _ainish_rules_mandatory_skills_digest() {
     local root="${REPO_DIR}/${AINISH_SKILLS_SOURCE_REL:-skills-to-distribute/skills}"
     [[ -d "$root" ]] || return 1
@@ -493,15 +536,17 @@ _ainish_rules_manifest_write() {
     local source_repo="$2"
     local source_commit="$3"
     local source_sha="$4"
-    local source_pack_sha source_mandatory_sha
+    local source_pack_sha source_mandatory_sha source_jobs_sha
     source_pack_sha="$(_ainish_rules_pack_digest 2>/dev/null || true)"
     source_mandatory_sha="$(_ainish_rules_mandatory_skills_digest 2>/dev/null || true)"
-    local source_repo_json source_commit_json source_sha_json source_pack_sha_json source_mandatory_sha_json
+    source_jobs_sha="$(_ainish_rules_jobs_digest "${REPO_DIR}" 2>/dev/null || true)"
+    local source_repo_json source_commit_json source_sha_json source_pack_sha_json source_mandatory_sha_json source_jobs_sha_json
     source_repo_json="$(_ainish_rules_json_escape "$source_repo")"
     source_commit_json="$(_ainish_rules_json_escape "$source_commit")"
     source_sha_json="$(_ainish_rules_json_escape "$source_sha")"
     source_pack_sha_json="$(_ainish_rules_json_escape "$source_pack_sha")"
     source_mandatory_sha_json="$(_ainish_rules_json_escape "$source_mandatory_sha")"
+    source_jobs_sha_json="$(_ainish_rules_json_escape "$source_jobs_sha")"
     mkdir -p "$(dirname "$manifest")" 2>/dev/null || return 1
 
     cat > "$manifest" <<MANIFEST_EOF
@@ -512,6 +557,7 @@ _ainish_rules_manifest_write() {
   "source_agents_sha256": "${source_sha_json}",
   "source_pack_sha256": "${source_pack_sha_json}",
   "source_mandatory_skills_sha256": "${source_mandatory_sha_json}",
+  "source_jobs_sha256": "${source_jobs_sha_json}",
   "deployed_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
   "auto_sync": true,
   "managed_paths": [
@@ -522,6 +568,11 @@ _ainish_rules_manifest_write() {
     ".agents/comms",
     ".agents/federation",
     ".agents/templates",
+    ".agents/jobs/llms.txt",
+    ".agents/jobs/_template.md",
+    ".agents/jobs/consolidate-record.md",
+    ".agents/jobs/learn-harness.md",
+    ".agents/jobs/sync-fleet.md",
     ".agents/plans/llms.txt",
     ".agents/bin/ainish-rules-sync"
   ],
@@ -684,7 +735,7 @@ if [ "${AINISH_RULES_SYNC_ACTIVE:-0}" != "1" ] && [ -x REPO_CLI_PLACEHOLDER ]; t
     # Without this guard every commit re-signed and rewrote all registered repos, which made
     # ordinary development and every agent commit wait on the whole fleet.
     if git diff-tree --no-commit-id --name-only -r -m HEAD 2>/dev/null \
-        | grep -qE '(^|/)(AGENTS\.md|llms\.txt|\.gitignore)$|(^|/)\.agents/(skills|comms|templates|plans|bin)/'; then
+        | grep -qE '(^|/)(AGENTS\.md|llms\.txt|\.gitignore)$|(^|/)\.agents/(skills|comms|templates|plans|bin)/|(^|/)\.agents/jobs/(_template|llms|consolidate-record|learn-harness|sync-fleet)\.(md|txt)$'; then
         AINISH_RULES_SYNC_ACTIVE=1 REPO_CLI_PLACEHOLDER --rules-sync --all --quiet >/dev/null 2>&1 || true
     fi
 fi
@@ -846,8 +897,9 @@ _ainish_rules_refresher_needs_upgrade() {
     local target="$1"
     local script="${target}/.agents/bin/ainish-rules-sync"
     [[ -x "$script" ]] || return 0
-    grep -q 'source_mandatory_skills_sha256' "$script" 2>/dev/null && return 1
-    return 0
+    grep -q 'source_mandatory_skills_sha256' "$script" 2>/dev/null || return 0
+    grep -q 'source_jobs_sha256' "$script" 2>/dev/null || return 0
+    return 1
 }
 
 # Runs the deployed refresher for one target, or falls back to a headless rules deploy.
@@ -1009,6 +1061,7 @@ rules_status() {
     src_hash="$(_ainish_rules_source_agents_sha)"
     src_pack="$(_ainish_rules_pack_digest 2>/dev/null || true)"
     src_mandatory="$(_ainish_rules_mandatory_skills_digest 2>/dev/null || true)"
+    src_jobs="$(_ainish_rules_jobs_digest "${REPO_DIR}" 2>/dev/null || true)"
 
     local entries="" human=""
     local total=0 current=0 stale=0 missing=0
@@ -1029,11 +1082,13 @@ rules_status() {
                 deployed_hash="$(sed -n 's/^[[:space:]]*"source_agents_sha256":[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" | head -n 1)"
                 deployed_pack="$(sed -n 's/^[[:space:]]*"source_pack_sha256":[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" | head -n 1)"
                 deployed_mandatory="$(sed -n 's/^[[:space:]]*"source_mandatory_skills_sha256":[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" | head -n 1)"
+                deployed_jobs="$(sed -n 's/^[[:space:]]*"source_jobs_sha256":[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" | head -n 1)"
                 # Compare deployed content, not the commit that wrote it: an unrelated commit
                 # must not make every target look stale and trigger a full fleet re-sign.
                 if [[ -n "$deployed_hash" && "$deployed_hash" == "$src_hash" && \
                       ( -z "$src_pack" || "$deployed_pack" == "$src_pack" ) && \
-                      ( -z "$src_mandatory" || "$deployed_mandatory" == "$src_mandatory" ) ]]; then
+                      ( -z "$src_mandatory" || "$deployed_mandatory" == "$src_mandatory" ) && \
+                      ( -z "$src_jobs" || "$deployed_jobs" == "$src_jobs" ) ]]; then
                     status="CURRENT"; label="${GREEN}CURRENT${RESET}"; current=$((current + 1))
                 else
                     status="STALE"; label="${YELLOW}STALE${RESET} (deployed ${deployed_hash:0:12})"; stale=$((stale + 1))
@@ -1157,11 +1212,22 @@ rules_doctor() {
             else
                 status="UNHEALTHY"; t_issues=1; issues=$((issues + 1))
             fi
-            # Advisory: content staleness (deployed AGENTS digest vs source digest)
-            local src_sha deployed_sha
+            # Advisory: content staleness. Compare the SAME digest set --rules-status does,
+            # or doctor reports green ("content: CURRENT") on a fleet status calls STALE.
+            local src_sha deployed_sha d_pack d_mand d_jobs src_jobs_d
             src_sha="$(_ainish_rules_source_agents_sha)"
+            src_jobs_d="$(_ainish_rules_jobs_digest "${REPO_DIR}" 2>/dev/null || true)"
             deployed_sha="$(sed -n 's/^[[:space:]]*"source_agents_sha256":[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" 2>/dev/null | head -n 1)"
-            if [[ -n "$deployed_sha" && "$src_sha" != "$deployed_sha" ]]; then
+            d_pack="$(sed -n 's/^[[:space:]]*"source_pack_sha256":[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" 2>/dev/null | head -n 1)"
+            d_mand="$(sed -n 's/^[[:space:]]*"source_mandatory_skills_sha256":[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" 2>/dev/null | head -n 1)"
+            d_jobs="$(sed -n 's/^[[:space:]]*"source_jobs_sha256":[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" 2>/dev/null | head -n 1)"
+            local src_pack_d src_mand_d
+            src_pack_d="$(_ainish_rules_pack_digest 2>/dev/null || true)"
+            src_mand_d="$(_ainish_rules_mandatory_skills_digest 2>/dev/null || true)"
+            if [[ ( -n "$deployed_sha" && "$src_sha" != "$deployed_sha" ) || \
+                  ( -n "$src_pack_d" && -n "$d_pack" && "$src_pack_d" != "$d_pack" ) || \
+                  ( -n "$src_mand_d" && -n "$d_mand" && "$src_mand_d" != "$d_mand" ) || \
+                  ( -n "$src_jobs_d" && -n "$d_jobs" && "$src_jobs_d" != "$d_jobs" ) ]]; then
                 content="STALE"
                 if [[ "$status" == "HEALTHY" ]]; then
                     status="RULES_STALE"; stale=$((stale + 1)); healthy=$((healthy - 1))

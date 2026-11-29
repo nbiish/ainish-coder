@@ -29,6 +29,36 @@ description: Cross-machine Chain of Draft (CoD) federation ledger template. Depl
 - integrate: <standalone | fold-into:<branch|PR#N> | new-pr | depends:<branch|PR#N> | check:<ref>>
 ~~~
 
+**Automation census (enum-only, advisory):** a machine may additionally emit `- jobs:`
+lines describing its scheduled automations and repo job records. These are **class
+tokens from a closed vocabulary, never raw labels, paths, argv, ports or job names**.
+A line that does not match the grammar exactly is **dropped on send and on receive** —
+never truncated to fit. The full inventory stays local to the machine.
+
+~~~
+- jobs: kind=<KIND> label-class=<CLASS> cadence-class=<BUCKET> scope-class=<SCOPE> domain-class=<DOMAIN> n=<count>
+- jobs: record=<kebab-name|job-hexhash> status=<active|paused|retired|unknown> cadence-class=<BUCKET> purpose-class=<CLASS>
+- jobs: <source>=<state>            # honesty sentinel: a source that could not be read
+~~~
+
+| Field | Permitted values |
+|---|---|
+| `kind` | `launchd-agent`, `launchd-daemon`, `launchd-alluser`, `app-cron`, `git-hook`, `user-cron`, `scheduler-loop`, `updater`, `unknown` |
+| `label-class` | `trading-supervisor`, `egress-tunnel`, `local-model-proxy`, `agent-harness`, `integrity-guard`, `backup`, `db`, `updater`, `health-check`, `unknown` |
+| `cadence-class` | `always-on`, `sub-minute`, `minutes`, `hourly`, `twice-daily`, `daily`, `weekly`, `boot`, `event-driven`, `manual`, `unknown` |
+| `scope-class` | `user-session`, `system-wide`, `network-expose`, `unknown` (authority only — deliberately not filesystem location) |
+| `domain-class` | `finance`, `model`, `infra`, `local-cli`, `browser`, `unknown` |
+| `purpose-class` | `sync`, `consolidation`, `learning`, `deployment`, `build`, `test`, `review`, `monitoring`, `finance`, `content`, `infra`, `unknown` |
+| sentinel `source` | `launchd`, `internal-cron`, `user-cron`, `root-cron`, `git-hooks`, `repo-jobs`, `source` |
+| sentinel `state` | `absent`, `unreadable`, `parse-failed`, `partial`, `unknown` |
+
+Sentinels are a **no-silent-omission** guarantee: `root-cron=unknown` is emitted whenever
+root crontabs cannot be read, because an inventory that quietly skips a scheduler reads
+as "covered everything". Treat a missing sentinel as a bug, not as absence of work.
+
+Automation census blocks **replace by key** (`machine` + UTC date) on merge, so re-emitting
+an hourly census cannot grow the ledger without bound. CoD event blocks keep union-append.
+
 </PROTOCOL>
 
 ---
