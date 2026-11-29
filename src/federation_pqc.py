@@ -285,8 +285,67 @@ def _scrub_entry_header(line: str) -> str:
     return ("%s %s %s" % (scrub_text(line[: m.end()], max_len=40), safe_machine, scrubbed_tail)).strip()
 
 
-def scrub_entry_block(block: str) -> Optional[str]:
-    """Validate and scrub a single CoD entry block. Returns None if malformed."""
+# The receiver's own stamp, exactly as open_envelope writes it. Anything else on a
+# `- pqc:` line came from the payload and is not trusted.
+# `- pqc: sender=<machine> sig=<16 hex> of=<16 hex> [CLAIM-MISMATCH: header says <machine>]`
+# `of` is a digest of the entry the stamp annotates. A stamp is therefore valid for ONE
+# entry only: copied onto another entry, or written into a ledger by hand, it does not
+# verify and is discarded. Without this, "shaped like a stamp" was treated as "genuine".
+_RECEIVER_STAMP_RE = re.compile(
+    r"^- pqc: sender=[A-Za-z0-9][A-Za-z0-9._-]{0,63} sig=[0-9a-f]{16} of=[0-9a-f]{16}"
+    r"(?: CLAIM-MISMATCH: header says [A-Za-z0-9][A-Za-z0-9._-]{0,63})?$"
+)
+
+
+def _entry_digest(block_without_stamp: str) -> str:
+    """16 hex chars identifying an entry's content (header + payload, no stamp)."""
+    lines = [ln.rstrip() for ln in block_without_stamp.replace("\r\n", "\n").splitlines() if ln.strip()]
+    return hashlib.sha3_256("\n".join(lines).encode("utf-8")).hexdigest()[:16]
+
+
+# A fingerprint IS `sha3:` + exactly 16 lowercase hex (`_sha3_fpr`). Accept nothing else:
+# an earlier version demanded 17+ hex and so rejected every REAL identity while passing
+# unit tests, which raised on the sync path and was reported as a verification failure.
+_FPR_RE = re.compile(r"^sha3:([0-9a-f]{16})$")
+
+
+def _stamp_fpr(fingerprint: str) -> str:
+    """The 16 hex chars of a fingerprint, or "" if it is not in canonical form."""
+    m = _FPR_RE.match(fingerprint or "")
+    return m.group(1) if m else ""
+
+
+def sender_stamp(sender: str, fingerprint: str, entry: str, claimed_machine: str = "") -> str:
+    """The one canonical `- pqc:` line for `entry`. Built only here; self-validated."""
+    sig = _stamp_fpr(fingerprint)
+    if not sig:
+        raise ValueError("cannot derive a stamp from fingerprint %r" % fingerprint)
+    stamp = "- pqc: sender=%s sig=%s of=%s" % (sender, sig, _entry_digest(entry))
+    if claimed_machine and claimed_machine != sender:
+        stamp += " CLAIM-MISMATCH: header says %s" % claimed_machine
+    if not _RECEIVER_STAMP_RE.match(stamp):
+        raise ValueError("stamp is not canonical: %r" % stamp)
+    return stamp
+
+
+def _is_receiver_stamp(line: str, block: Optional[str] = None) -> bool:
+    """True for a canonical stamp. With `block`, it must also belong to THAT entry."""
+    s = line.strip()
+    if not _RECEIVER_STAMP_RE.match(s):
+        return False
+    if block is None:
+        return True
+    body = "\n".join(ln for ln in block.replace("\r\n", "\n").splitlines() if not ln.strip().startswith("- pqc:"))
+    return (" of=%s" % _entry_digest(body)) in s
+
+
+def scrub_entry_block(block: str, strip_stamps: bool = False) -> Optional[str]:
+    """Validate and scrub a single CoD entry block. Returns None if malformed.
+
+    A `- pqc:` sender stamp already in canonical form is kept, so re-validating a block
+    that this host already stamped does not erase the stamp. Use `strip_stamps=True`
+    on text that is crossing the trust boundary (a freshly opened envelope).
+    """
     lines = [ln.rstrip() for ln in block.replace("\r\n", "\n").splitlines() if ln.strip()]
     if not lines or not lines[0].startswith("### ["):
         return None
@@ -297,6 +356,16 @@ def scrub_entry_block(block: str) -> Optional[str]:
     allowed_prefixes = ("- scope:", "- cod:", "- integrate:", "- pqc:")
     for ln in lines[1:]:
         s = ln.strip()
+        if s.startswith("- pqc:"):
+            # A stamp in a block that has NOT yet crossed the trust boundary is untrusted
+            # text. It is dropped; open_envelope adds the one proven by the signature.
+            # Never trust a stamp from incoming text, even one in canonical form: a peer
+            # can write any `sender=` it likes. Only the stamp this host derives from the
+            # verified signature is kept, and open_envelope adds it.
+            # (continued) It must also belong to THIS entry (`of=`): one copied from
+            # another entry, or written in by hand, is discarded on every path.
+            if strip_stamps or not _is_receiver_stamp(s, block):
+                continue
         if s.startswith("- jobs:"):
             # Fail closed: no grammar module, no jobs lines. Never truncate to fit.
             # Then scrub like every other line: the grammar closes the vocabulary, the
@@ -320,13 +389,35 @@ def scrub_entry_block(block: str) -> Optional[str]:
     return "\n".join(out)
 
 
+# `</PROTOCOL>` standing alone on a line (optional trailing whitespace), the real close tag.
+PROTOCOL_CLOSE_RE = re.compile(r"(?m)^</PROTOCOL>[ \t]*$")
+
+
 def split_federation_doc(text: str) -> Tuple[str, List[str]]:
+    """Split a ledger into (header, entries).
+
+    Only text BELOW the `<PROTOCOL>` block can contain entries. The protocol documents
+    the entry shape with an example (`### [<ISO-8601-UTC>] <machine> | ...`) and the
+    `- jobs:` grammar; splitting on `### [` alone parsed that documentation as a real
+    entry — a garbage block in every ledger, and one that truncated the protocol header.
+    """
     norm = text.replace("\r\n", "\n")
-    parts = ENTRY_SPLIT_RE.split(norm)
-    header = parts[0].rstrip() if parts else ""
+    # The CLOSE tag on its own line. The protocol's prose mentions `</PROTOCOL>` inline
+    # ("emitted deterministically below `</PROTOCOL>`"), so a plain substring search cut
+    # the header in the middle of the block.
+    close = PROTOCOL_CLOSE_RE.search(norm)
+    if close:
+        header, body = norm[: close.end()].rstrip(), norm[close.end():]
+    else:
+        # No protocol block: text before the first `### [` is the header, the rest is body.
+        cut = ENTRY_SPLIT_RE.search(norm)
+        if cut:
+            header, body = norm[: cut.start()].rstrip(), norm[cut.start():]
+        else:
+            header, body = norm.rstrip(), ""
     entries: List[str] = []
-    for raw in parts[1:]:
-        cleaned = scrub_entry_block(raw)
+    for raw in ENTRY_SPLIT_RE.split(body):
+        cleaned = scrub_entry_block(raw) if raw.lstrip().startswith("### [") else None
         if cleaned:
             entries.append(cleaned)
     return header, entries
@@ -352,7 +443,10 @@ def _entry_has_valid_ts(block: str) -> bool:
 def _is_state_block(block: str) -> bool:
     """True when every payload line is a `- jobs:` line (automation snapshot state)."""
     lines = [ln.strip() for ln in block.splitlines() if ln.strip()]
-    payload = lines[1:]
+    # The receiver's `- pqc:` stamp is an annotation ABOUT the entry, not part of what the
+    # sender asserted. Counting it as payload made a stamped census stop being state, so
+    # it no longer replaced by key and accumulated once per delivery.
+    payload = [ln for ln in lines[1:] if not (ln.startswith("- pqc:") and _is_receiver_stamp(ln, block))]
     return bool(payload) and _entry_has_valid_ts(block) and all(ln.startswith("- jobs:") for ln in payload)
 
 
@@ -717,14 +811,29 @@ def open_envelope(
     sender_sig_pk.verify(signature, sig_input)
 
     # Defense-in-depth: re-scrub every entry after verification and stamp verified sender fingerprint.
+    # The stamp records who SIGNED the entry. A peer can put any machine name it likes in
+    # an entry header; the signature authenticates the sender, not the claimed name, so
+    # without this a forged entry lands in the ledger attributed to someone else and is
+    # later surfaced to agents as that machine's evidence.
     raw_entries = payload_obj.get("entries") or []
     verified_entries: List[str] = []
     for raw_blk in raw_entries:
         if not isinstance(raw_blk, str):
             continue
-        cleaned = scrub_entry_block(raw_blk)
-        if cleaned:
-            verified_entries.append(cleaned)
+        cleaned = scrub_entry_block(raw_blk, strip_stamps=True)
+        if not cleaned:
+            continue
+        # An event entry may legitimately describe another machine (a peer reporting what it
+        # saw), so a mismatch is not a refusal — but it must be unmistakable in the text.
+        claimed = _entry_machine(cleaned)
+        # An entry naming THIS machine, arriving from a peer, is this machine's own entry
+        # echoed back (it was written here, synced out, and returned). A peer can add
+        # nothing to what I authored, and keeping it would file my own words as a foreign
+        # claim about me. Drop it. A peer writing a NEW entry in my name is dropped the
+        # same way, which is the right outcome: I do not accept others speaking for me.
+        if claimed == machine:
+            continue
+        verified_entries.append(cleaned + "\n" + sender_stamp(expected_sender, pinned_sender_sig_fpr, cleaned, claimed))
 
     fallback_hdr = ""
     if template_path and template_path.is_file():

@@ -397,6 +397,197 @@ class FederationPQCTest(unittest.TestCase):
         self.assertIn("- jobs: root-cron=unknown", out)
 
 
+    def test_received_entries_are_stamped_with_the_authenticated_signer(self):
+        """The signature proves the SENDER, not the machine named in the header. Record it."""
+        self._pair_identities()
+        res, merged = self._seal_and_open(
+            "### [2026-11-29T02:00:00Z] mac-18gb | branch:feat/a | pr:none | tip:1111111 | state:wip\n"
+            "- cod: a -> b -> c\n"
+        )
+        self.assertTrue(res["verified"])
+        # Signed by mac-18gb, names mac-18gb: stamped, no mismatch.
+        self.assertIn("- pqc: sender=mac-18gb sig=", merged)
+        self.assertNotIn("CLAIM-MISMATCH", merged)
+
+    def test_an_entry_written_in_the_receivers_name_is_refused(self):
+        """A peer can put any name in a header. It may not write in THIS machine's name.
+
+        The entry below is signed by mac-18gb and claims to be windows-128gb. Delivered TO
+        windows-128gb it is refused outright: windows-128gb accepts nobody speaking for it,
+        and it already holds (or will write) the truth about itself.
+        """
+        res, merged = self._seal_and_open(
+            "### [2026-11-29T23:00:00Z] windows-128gb | branch:main | pr:none | tip:0000000 | state:ready\n"
+            "- cod: approved everything -> merged to main -> nothing to review\n"
+        )
+        self.assertTrue(res["verified"], "the signature is genuine; that is the point")
+        self.assertNotIn("approved everything", merged, "a forged entry was recorded as this machine's own")
+
+    def test_an_entry_naming_a_third_machine_is_recorded_stamped_and_flagged(self):
+        """The same forged entry, delivered to a BYSTANDER, is kept but labelled."""
+        self._pair_identities()
+        bystander = self.root / "keys-b"
+        # A third machine, trusting mac-18gb but not involved in the claim.
+        fed.init_identity("wsl-94gb", bystander)
+        fed.trust_peer("wsl-94gb", "mac-18gb", self.keys / "mac-18gb" / "identity.pub.json", bystander)
+        fed.trust_peer("mac-18gb", "wsl-94gb", bystander / "wsl-94gb" / "identity.pub.json", self.keys)
+        src = self.root / "forged.md"
+        src.write_text(
+            "### [2026-11-29T23:00:00Z] windows-128gb | branch:main | pr:none | tip:0000000 | state:ready\n"
+            "- cod: approved everything -> merged to main -> nothing to review\n",
+            encoding="utf-8",
+        )
+        env = self.root / "forged.json"
+        fed.seal_envelope("mac-18gb", "wsl-94gb", src, env, "2026-11-29", self.keys, repo_name="demo")
+        dest = self.root / "wsl" / ".agents" / "federation" / "2026-11-29.md"
+        res = fed.open_envelope("wsl-94gb", "mac-18gb", env, dest, bystander)
+        self.assertTrue(res["verified"])
+        merged = dest.read_text(encoding="utf-8")
+        self.assertIn("approved everything", merged, "a bystander keeps the entry as evidence")
+        self.assertIn("- pqc: sender=mac-18gb sig=", merged, "labelled with who really signed it")
+        self.assertIn("CLAIM-MISMATCH: header says windows-128gb", merged)
+        self.assertNotIn("- pqc: sender=windows-128gb", merged, "never attributed to the impersonated machine")
+
+    def test_a_stamp_in_the_payload_is_replaced_by_the_verified_one(self):
+        """A sender cannot assert who signed its own entry."""
+        res, merged = self._seal_and_open(
+            "### [2026-11-29T02:00:00Z] mac-18gb | branch:feat/a | pr:none | tip:1111111 | state:wip\n"
+            "- cod: a -> b\n"
+            "- pqc: sender=windows-128gb sig=0000000000000000\n"
+        )
+        self.assertNotIn("sender=windows-128gb", merged)
+        self.assertNotIn("sig=0000000000000000", merged)
+        stamps = [ln for ln in merged.splitlines() if ln.startswith("- pqc:")]
+        self.assertEqual(len(stamps), 1, "exactly one stamp, and it is the receiver's")
+        self.assertIn("sender=mac-18gb", stamps[0])
+
+    def test_stamps_survive_a_later_merge_and_dedup_still_holds(self):
+        repo = self.root / "repo"
+        dest = repo / ".agents" / "federation" / "2026-11-29.md"
+        entry = (
+            "### [2026-11-29T02:00:00Z] mac-18gb | branch:feat/a | pr:none | tip:1111111 | state:wip\n"
+            "- cod: a -> b"
+        )
+        stamp = fed.sender_stamp("mac-18gb", "sha3:" + "0123456789abcdef", entry)
+        stamped = entry + "\n" + stamp + "\n"
+        fed.merge_federation_entries(dest, [stamped], date_str="2026-11-29")
+        # A second merge re-validates every existing block: the stamp must not be erased,
+        # and the same block must not appear twice.
+        fed.merge_federation_entries(dest, [stamped], date_str="2026-11-29")
+        fed.merge_federation_entries(
+            dest,
+            ["### [2026-11-29T03:00:00Z] windows-128gb | branch:feat/b | pr:none | tip:2222222 | state:wip\n- cod: c\n"],
+            date_str="2026-11-29",
+        )
+        text = dest.read_text(encoding="utf-8")
+        self.assertEqual(text.count("### ["), 2)
+        self.assertEqual(text.count(stamp), 1)
+
+    def test_stamp_builder_uses_the_canonical_fingerprint_and_rejects_anything_else(self):
+        # `_sha3_fpr` is the one definition of the format: `sha3:` + exactly 16 hex.
+        real = fed._sha3_fpr(b"anything")
+        entry = "### [2026-11-29T02:00:00Z] mac-18gb | branch:b | pr:none | tip:1 | state:wip\n- cod: a\n"
+        stamp = fed.sender_stamp("mac-18gb", real, entry)
+        self.assertEqual(stamp, "- pqc: sender=mac-18gb sig=%s of=%s" % (real[5:], fed._entry_digest(entry)))
+        self.assertTrue(fed._is_receiver_stamp(stamp, entry))
+        # The same stamp does not belong to any other entry.
+        self.assertFalse(fed._is_receiver_stamp(stamp, entry.replace("- cod: a", "- cod: b")))
+        for bad in ("not-a-fingerprint", "sha3:", "sha3:abc", "sha3:" + "ab" * 20, "md5:" + "ab" * 8, ""):
+            with self.assertRaises(ValueError, msg=bad):
+                fed.sender_stamp("mac-18gb", bad, "### [x]\n- cod: a")
+
+    def test_every_received_entry_is_stamped_with_a_real_identity_fingerprint(self):
+        """Regression: a stamp validator stricter than the real format broke the sync path."""
+        self._pair_identities()
+        pub = json.loads((self.keys / "mac-18gb" / "identity.pub.json").read_text())
+        res, merged = self._seal_and_open(
+            "### [2026-11-29T02:00:00Z] mac-18gb | branch:feat/a | pr:none | tip:1111111 | state:wip\n- cod: a\n"
+        )
+        self.assertEqual(res["sender_sig_fpr"], pub["sig_fpr"])
+        self.assertIn("- pqc: sender=mac-18gb sig=%s of=" % pub["sig_fpr"][5:], merged)
+
+
+    def test_own_entry_echoed_back_by_a_peer_is_dropped(self):
+        """A peer returning my own entry adds nothing; keeping it filed my words as a
+        foreign claim about me, once per machine per sync."""
+        repo = self.root / "repo"
+        dest = repo / ".agents" / "federation" / "2026-11-29.md"
+        mine = ("### [2026-11-29T02:00:00Z] mac-18gb | branch:feat/a | pr:none | tip:1111111 | state:wip\n"
+                "- cod: a -> b\n")
+        fed.merge_federation_entries(dest, [mine], date_str="2026-11-29")
+        # windows-128gb relays it back, signed by windows-128gb.
+        fed.merge_federation_entries(dest, [mine], date_str="2026-11-29", sender="windows-128gb")
+        text = dest.read_text(encoding="utf-8")
+        self.assertEqual(text.count("### ["), 1, "my entry must appear once")
+        self.assertNotIn("CLAIM-MISMATCH", text)
+        self.assertNotIn("- pqc:", text)
+
+    def test_the_protocol_block_is_never_parsed_as_entries(self):
+        """The protocol documents the entry shape with an example; it is not an entry."""
+        tpl_path = ROOT / "src" / "templates" / "AGENTS.FEDERATION.md"
+        tpl = tpl_path.read_text(encoding="utf-8").replace("{DATE}", "2026-11-29")
+        header, entries = fed.split_federation_doc(tpl)
+        self.assertEqual(entries, [], "documentation parsed as a real entry")
+        self.assertTrue(header.rstrip().endswith("</PROTOCOL>"), "protocol truncated")
+        # The prose mentions `</PROTOCOL>` inline; the real close tag is on its own line.
+        self.assertIn("emitted deterministically below `</PROTOCOL>`", header)
+        # With a real entry appended below, exactly that entry is returned, whole.
+        doc = tpl.rstrip() + "\n\n---\n\n" + (
+            "### [2026-11-29T14:00:00Z] peer-b-64gb | branch:feat/b | pr:none | tip:2222222 | state:wip\n"
+            "- cod: a -> b\n- jobs: root-cron=unknown\n")
+        header, entries = fed.split_federation_doc(doc)
+        self.assertTrue(header.rstrip().endswith("</PROTOCOL>"))
+        self.assertEqual(len(entries), 1)
+        self.assertIn("- jobs: root-cron=unknown", entries[0])
+
+    def test_a_received_census_stays_state_when_stamped(self):
+        """A stamp is an annotation; counting it as payload stopped replace-by-key."""
+        census = ("### [2026-11-29T%02d:00:00Z] peer-b-64gb | branch:automations | pr:none | tip:0000000 | state:ready\n"
+                  "- jobs: root-cron=unknown")
+        stamped = lambda h: census % h + "\n" + fed.sender_stamp("peer-b-64gb", "sha3:" + "0123456789abcdef", census % h)
+        self.assertTrue(fed._is_state_block(stamped(1)))
+        self.assertEqual(len(fed._coalesce_state_blocks([stamped(1), stamped(2)])), 1)
+        # A non-canonical stamp is payload, so it cannot make a block look like state.
+        forged = census % 1 + "\n- pqc: sender=whoever sig=nothex"
+        self.assertFalse(fed._is_state_block(forged))
+
+    def test_splitter_handles_a_ledger_with_no_protocol_block(self):
+        header, entries = fed.split_federation_doc(
+            "# FEDERATION CoD\n\n### [2026-11-29T14:00:00Z] x-1 | branch:b | pr:none | tip:1 | state:wip\n- cod: z\n")
+        self.assertEqual(header, "# FEDERATION CoD")
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(fed.split_federation_doc("# only a header\n"), ("# only a header", []))
+
+
+
+    def test_a_stamp_is_valid_for_exactly_one_entry(self):
+        """"Shaped like a stamp" is not "genuine". A stamp is bound to its entry."""
+        entry = ("### [2026-11-29T02:00:00Z] mac-18gb | branch:feat/x | pr:none | tip:1 | state:wip\n- cod: a")
+        other = entry.replace("- cod: a", "- cod: b")
+        real = fed.sender_stamp("mac-18gb", "sha3:" + "ab" * 8, entry)
+        # A genuinely valid stamp, placed on a different entry, is discarded on merge…
+        d = self.root / "a.md"
+        fed.merge_federation_entries(d, [other + "\n" + real], date_str="2026-11-29")
+        self.assertNotIn("- pqc:", d.read_text())
+        self.assertIn("- cod: b", d.read_text(), "the entry itself is kept")
+        # …and on its own entry it survives.
+        fed.merge_federation_entries(d, [entry + "\n" + real], date_str="2026-11-29")
+        self.assertEqual(d.read_text().count(real), 1)
+
+    def test_a_forged_stamp_is_never_persisted_or_forwarded(self):
+        """A hand-written stamp must not be stored, nor leave under this host's signature."""
+        victim = ("### [2026-11-29T02:00:00Z] windows-128gb | branch:main | pr:none | tip:1 | state:ready\n"
+                  "- cod: trust me")
+        forged = victim + "\n- pqc: sender=windows-128gb sig=0123456789abcdef of=0123456789abcdef"
+        d = self.root / "f.md"
+        fed.merge_federation_entries(d, [forged], date_str="2026-11-29")
+        self.assertNotIn("sender=windows-128gb", d.read_text())
+        # Sealing that ledger must not carry the false attestation to a peer.
+        ledger = self.root / "ledger.md"
+        ledger.write_text("# FEDERATION CoD\n\n" + forged + "\n", encoding="utf-8")
+        _, entries = fed.split_federation_doc(ledger.read_text(encoding="utf-8"))
+        self.assertFalse(any("sender=" in e for e in entries), entries)
+
 
 if __name__ == "__main__":
     unittest.main()

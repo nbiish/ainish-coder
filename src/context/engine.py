@@ -6283,6 +6283,18 @@ def render_orientation_section(repo_root: Path, token_cap: int) -> str:
                     fed_summary += f" -> {cod_ln}"
                 if int_ln:
                     fed_summary += f" | {int_ln}"
+                # A received entry carries who SIGNED it (`- pqc: sender=`). When that
+                # disagrees with the machine named in the header, the entry is signed by
+                # one machine and claims another: say so, because the header alone reads
+                # as that machine's own report.
+                pqc_ln = next((ln[len("- pqc:"):].strip() for ln in lines_b[1:] if ln.startswith("- pqc:")), "")
+                if "CLAIM-MISMATCH" in pqc_ln:
+                    signed_by = re.search(r"sender=(\S+)", pqc_ln)
+                    fed_summary = (
+                        f"UNSIGNED-ATTRIBUTION: entry names `{head_b.split('|')[0].strip()}` "
+                        f"but was signed by `{signed_by.group(1) if signed_by else 'unknown'}`"
+                        f" -> {cod_ln}"
+                    )
                 if fed_summary:
                     parts.append(f"- federation CoD (`{fed_path.name}` {len(fed_blocks)}): {fed_summary}")
         except OSError:
