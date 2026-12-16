@@ -1,0 +1,43 @@
+# Managed by ainish-coder (deploy_opsec_ci). Extend with repo-specific allowlists below.
+title = "Ainish-Coder Managed Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "modal-proxy-or-api-token"
+description = "Modal proxy token (wk-/ws-) or API token (ak-/as-)"
+regex = '''\b(?:wk|ws|ak|as)-[A-Za-z0-9]{16,}\b'''
+keywords = ["wk-", "ws-", "ak-", "as-", "modal"]
+  [rules.allowlist]
+  regexes = [
+    '''(?i)(example|placeholder|dummy|fake|test|redacted|alice|bob)'''
+  ]
+
+[[rules]]
+id = "opencode-api-key"
+description = "OpenCode inference API key (oc_sk_)"
+regex = '''\boc_sk_[A-Za-z0-9_-]{16,}\b'''
+keywords = ["oc_sk_"]
+  [rules.allowlist]
+  regexes = [
+    '''(?i)(example|placeholder|dummy|fake|test|redacted)'''
+  ]
+
+[[rules]]
+id = "pqc-private-key-material"
+description = "Raw PQC private key or machine KEK export"
+regex = '''(?i)(?:machine\.kek|private\.key\.enc)[^\n]{0,40}[:=]\s*['"]?[A-Za-z0-9+/=]{40,}'''
+keywords = ["machine.kek", "private.key.enc"]
+
+[allowlist]
+description = "Global allowlist for lockfiles and OpSec rule/test definitions"
+paths = [
+  '''package-lock\.json$''',
+  '''Cargo\.lock$''',
+  '''config/opsec-rules\.json$''',
+  '''\.github/scripts/opsec/opsec-rules\.json$''',
+  '''\.github/scripts/opsec/opsec-ci\.test\.mjs$''',
+  '''scripts/opsec/opsec-ci\.test\.mjs$''',
+  '''tests/opsec-ci\.test\.mjs$'''
+]

@@ -76,6 +76,11 @@ deploy_github_actions() {
         print_success "Deployed codeql.yml.disabled"
     fi
     
+    # Deploy modern fail-closed PR OpSec/Privacy/Code-Security suite & past-PR crawler
+    if declare -F deploy_opsec_ci >/dev/null 2>&1; then
+        deploy_opsec_ci "$target_dir" || print_warning "OpSec PR CI deployment reported errors"
+    fi
+
     # Workflow documentation
     if [[ -f "${source_workflows}/README.md" ]]; then
         cp "${source_workflows}/README.md" "${target_workflows}/README.md" && \

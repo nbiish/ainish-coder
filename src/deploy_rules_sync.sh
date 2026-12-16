@@ -313,6 +313,7 @@ DEPLOYED_COMMIT=$(field source_commit)
 DEPLOYED_SHA=$(field source_agents_sha256)
 DEPLOYED_PACK=$(field source_pack_sha256)
 DEPLOYED_MANDATORY=$(field source_mandatory_skills_sha256)
+DEPLOYED_OPSEC=$(field source_opsec_ci_sha256)
 [ -n "$SRC" ] || exit 0
 
 CUR_SHA=""
@@ -367,6 +368,27 @@ sha_mandatory() {
     rm -f "$tmp"
 }
 
+sha_opsec() {
+    [ -d "$1" ] || return 0
+    local tmp f
+    tmp="$(mktemp "${TMPDIR:-/tmp}/ainish-opsec.XXXXXX" 2>/dev/null)" || return 0
+    (
+        cd "$1" 2>/dev/null || exit 0
+        for f in config/opsec-rules.json config/gitleaks.dist.toml .github/workflows/opsec-pr-gate.yml .github/workflows/opsec-pr-crawler.yml; do
+            [ -f "$f" ] && printf '%s  %s\n' "$(sha_of "$f")" "$f"
+        done
+        if [ -d scripts/opsec ]; then
+            find scripts/opsec -type f | LC_ALL=C sort | while IFS= read -r f; do
+                printf '%s  %s\n' "$(sha_of "$f")" "$f"
+            done
+        fi
+    ) > "$tmp" 2>/dev/null
+    if [ -s "$tmp" ]; then
+        sha_of "$tmp"
+    fi
+    rm -f "$tmp"
+}
+
 CURRENT_COMMIT=""
 if command -v git >/dev/null 2>&1; then
     # git -C resolves both a normal checkout and a worktree (where .git is a file).
@@ -381,9 +403,11 @@ if [ -f "$SRC/AGENTS.md" ] && [ -n "$DEPLOYED_SHA" ]; then
     CUR_SHA=$(sha_of "$SRC/AGENTS.md")
     CUR_PACK=$(sha_dir "$SRC/skills-to-distribute/skills/pqc-secrets")
     CUR_MANDATORY=$(sha_mandatory "$SRC/skills-to-distribute/skills")
+    CUR_OPSEC=$(sha_opsec "$SRC")
     if [ -n "$CUR_SHA" ] && [ "$CUR_SHA" = "$DEPLOYED_SHA" ] && \
        { [ -z "$DEPLOYED_PACK" ] || { [ -n "$CUR_PACK" ] && [ "$CUR_PACK" = "$DEPLOYED_PACK" ]; }; } && \
-       { [ -z "$CUR_MANDATORY" ] || { [ -n "$DEPLOYED_MANDATORY" ] && [ "$CUR_MANDATORY" = "$DEPLOYED_MANDATORY" ]; }; }; then
+       { [ -z "$CUR_MANDATORY" ] || { [ -n "$DEPLOYED_MANDATORY" ] && [ "$CUR_MANDATORY" = "$DEPLOYED_MANDATORY" ]; }; } && \
+       { [ -z "$CUR_OPSEC" ] || { [ -n "$DEPLOYED_OPSEC" ] && [ "$CUR_OPSEC" = "$DEPLOYED_OPSEC" ]; }; }; then
         UP_TO_DATE=1
     fi
 elif [ -n "$CURRENT_COMMIT" ] && [ "$CURRENT_COMMIT" = "$DEPLOYED_COMMIT" ]; then
@@ -487,21 +511,51 @@ _ainish_rules_mandatory_skills_digest() {
     rm -f "$tmp"
 }
 
+# Digest across the distributed OpSec PR CI bundle (rules, gitleaks template,
+# workflows, and scripts/opsec). Mirrors sha_opsec() in ainish-rules-sync so
+# updating PR/CI security rules marks enrolled targets STALE and triggers refresh.
+_ainish_rules_opsec_ci_digest() {
+    [[ -d "${REPO_DIR}" ]] || return 1
+    local tmp f
+    tmp="$(mktemp "${TMPDIR:-/tmp}/ainish-opsec.XXXXXX" 2>/dev/null)" || return 1
+    (
+        cd "${REPO_DIR}" || exit 1
+        for f in config/opsec-rules.json config/gitleaks.dist.toml .github/workflows/opsec-pr-gate.yml .github/workflows/opsec-pr-crawler.yml; do
+            [[ -f "$f" ]] && printf '%s  %s\n' \
+                "$(_calc_sha256 "$f" 2>/dev/null | tr -d '[:space:]' | tr 'A-F' 'a-f')" \
+                "$f"
+        done
+        if [[ -d scripts/opsec ]]; then
+            find scripts/opsec -type f | LC_ALL=C sort | while IFS= read -r f; do
+                printf '%s  %s\n' \
+                    "$(_calc_sha256 "$f" 2>/dev/null | tr -d '[:space:]' | tr 'A-F' 'a-f')" \
+                    "$f"
+            done
+        fi
+    ) > "$tmp" 2>/dev/null
+    if [[ -s "$tmp" ]]; then
+        _calc_sha256 "$tmp" 2>/dev/null | tr -d '[:space:]' | tr 'A-F' 'a-f'
+    fi
+    rm -f "$tmp"
+}
+
 _ainish_rules_manifest_write() {
     local target_dir="$1"
     local manifest="${target_dir}/.agents/ainish-deploy.json"
     local source_repo="$2"
     local source_commit="$3"
     local source_sha="$4"
-    local source_pack_sha source_mandatory_sha
+    local source_pack_sha source_mandatory_sha source_opsec_sha
     source_pack_sha="$(_ainish_rules_pack_digest 2>/dev/null || true)"
     source_mandatory_sha="$(_ainish_rules_mandatory_skills_digest 2>/dev/null || true)"
-    local source_repo_json source_commit_json source_sha_json source_pack_sha_json source_mandatory_sha_json
+    source_opsec_sha="$(_ainish_rules_opsec_ci_digest 2>/dev/null || true)"
+    local source_repo_json source_commit_json source_sha_json source_pack_sha_json source_mandatory_sha_json source_opsec_sha_json
     source_repo_json="$(_ainish_rules_json_escape "$source_repo")"
     source_commit_json="$(_ainish_rules_json_escape "$source_commit")"
     source_sha_json="$(_ainish_rules_json_escape "$source_sha")"
     source_pack_sha_json="$(_ainish_rules_json_escape "$source_pack_sha")"
     source_mandatory_sha_json="$(_ainish_rules_json_escape "$source_mandatory_sha")"
+    source_opsec_sha_json="$(_ainish_rules_json_escape "$source_opsec_sha")"
     mkdir -p "$(dirname "$manifest")" 2>/dev/null || return 1
 
     cat > "$manifest" <<MANIFEST_EOF
@@ -512,12 +566,17 @@ _ainish_rules_manifest_write() {
   "source_agents_sha256": "${source_sha_json}",
   "source_pack_sha256": "${source_pack_sha_json}",
   "source_mandatory_skills_sha256": "${source_mandatory_sha_json}",
+  "source_opsec_ci_sha256": "${source_opsec_sha_json}",
   "deployed_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
   "auto_sync": true,
   "managed_paths": [
     "AGENTS.md",
     "llms.txt",
     ".gitignore",
+    ".gitleaks.toml",
+    ".github/scripts/opsec",
+    ".github/workflows/opsec-pr-gate.yml",
+    ".github/workflows/opsec-pr-crawler.yml",
     ".agents/skills",
     ".agents/comms",
     ".agents/federation",
@@ -684,7 +743,7 @@ if [ "${AINISH_RULES_SYNC_ACTIVE:-0}" != "1" ] && [ -x REPO_CLI_PLACEHOLDER ]; t
     # Without this guard every commit re-signed and rewrote all registered repos, which made
     # ordinary development and every agent commit wait on the whole fleet.
     if git diff-tree --no-commit-id --name-only -r -m HEAD 2>/dev/null \
-        | grep -qE '(^|/)(AGENTS\.md|llms\.txt|\.gitignore)$|(^|/)\.agents/(skills|comms|templates|plans|bin)/'; then
+        | grep -qE '(^|/)(AGENTS\.md|llms\.txt|\.gitignore)$|(^|/)\.agents/(skills|comms|templates|plans|bin)/|(^|/)skills-to-distribute/skills/|(^|/)scripts/opsec/|(^|/)config/(opsec-rules\.json|gitleaks\.dist\.toml)$|(^|/)\.github/workflows/opsec-pr-'; then
         AINISH_RULES_SYNC_ACTIVE=1 REPO_CLI_PLACEHOLDER --rules-sync --all --quiet >/dev/null 2>&1 || true
     fi
 fi
@@ -840,13 +899,15 @@ deploy_rules_sync() {
 }
 
 # True when an enrolled target still carries a pre-upgrade refresher that does
-# not check source_mandatory_skills_sha256. Running the old refresher would exit
-# 0 without deploying newly-added mandatory skills (e.g. computer-use).
+# not check source_mandatory_skills_sha256 or source_opsec_ci_sha256. Running
+# the old refresher would exit 0 without deploying newly-added mandatory skills
+# or PR/CI OpSec gates.
 _ainish_rules_refresher_needs_upgrade() {
     local target="$1"
     local script="${target}/.agents/bin/ainish-rules-sync"
     [[ -x "$script" ]] || return 0
-    grep -q 'source_mandatory_skills_sha256' "$script" 2>/dev/null && return 1
+    grep -q 'source_mandatory_skills_sha256' "$script" 2>/dev/null && \
+    grep -q 'source_opsec_ci_sha256' "$script" 2>/dev/null && return 1
     return 0
 }
 
@@ -1005,10 +1066,11 @@ rules_status() {
     _ainish_rules_migrate_legacy_registry >/dev/null 2>&1 || true
     registry="$(_ainish_rules_registry_file)" || return 1
     src_commit="$(_ainish_rules_source_commit)"
-    local src_hash src_pack src_mandatory
+    local src_hash src_pack src_mandatory src_opsec
     src_hash="$(_ainish_rules_source_agents_sha)"
     src_pack="$(_ainish_rules_pack_digest 2>/dev/null || true)"
     src_mandatory="$(_ainish_rules_mandatory_skills_digest 2>/dev/null || true)"
+    src_opsec="$(_ainish_rules_opsec_ci_digest 2>/dev/null || true)"
 
     local entries="" human=""
     local total=0 current=0 stale=0 missing=0
@@ -1025,15 +1087,17 @@ rules_status() {
                 status="MISSING_MANIFEST"; label="${YELLOW}?${RESET}"; missing=$((missing + 1))
             else
                 deployed="$(sed -n 's/^[[:space:]]*"source_commit":[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" | head -n 1)"
-                local deployed_hash deployed_pack deployed_mandatory
+                local deployed_hash deployed_pack deployed_mandatory deployed_opsec
                 deployed_hash="$(sed -n 's/^[[:space:]]*"source_agents_sha256":[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" | head -n 1)"
                 deployed_pack="$(sed -n 's/^[[:space:]]*"source_pack_sha256":[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" | head -n 1)"
                 deployed_mandatory="$(sed -n 's/^[[:space:]]*"source_mandatory_skills_sha256":[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" | head -n 1)"
+                deployed_opsec="$(sed -n 's/^[[:space:]]*"source_opsec_ci_sha256":[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" | head -n 1)"
                 # Compare deployed content, not the commit that wrote it: an unrelated commit
                 # must not make every target look stale and trigger a full fleet re-sign.
                 if [[ -n "$deployed_hash" && "$deployed_hash" == "$src_hash" && \
                       ( -z "$src_pack" || "$deployed_pack" == "$src_pack" ) && \
-                      ( -z "$src_mandatory" || "$deployed_mandatory" == "$src_mandatory" ) ]]; then
+                      ( -z "$src_mandatory" || "$deployed_mandatory" == "$src_mandatory" ) && \
+                      ( -z "$src_opsec" || "$deployed_opsec" == "$src_opsec" ) ]]; then
                     status="CURRENT"; label="${GREEN}CURRENT${RESET}"; current=$((current + 1))
                 else
                     status="STALE"; label="${YELLOW}STALE${RESET} (deployed ${deployed_hash:0:12})"; stale=$((stale + 1))
