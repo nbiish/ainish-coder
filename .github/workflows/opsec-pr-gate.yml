@@ -111,9 +111,21 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Resolve gitleaks config
+        id: glcfg
+        run: |
+          if [ -f .gitleaks.toml ]; then
+            echo "config=.gitleaks.toml" >> "$GITHUB_OUTPUT"
+          elif [ -f gitleaks.toml ]; then
+            echo "config=gitleaks.toml" >> "$GITHUB_OUTPUT"
+          else
+            echo "config=" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Secret scan (gitleaks)
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITLEAKS_ENABLE_COMMENTS: true
+          GITLEAKS_CONFIG: ${{ steps.glcfg.outputs.config }}
+          GITLEAKS_ENABLE_COMMENTS: false
           GITLEAKS_ENABLE_UPLOAD_ARTIFACT: false

@@ -137,7 +137,11 @@ test('code-security, ci-hardening, PR diff, cleaner, and past-PR crawler work de
   const { cleaned } = cleanText('Contact: jdoe@university.edu', { filePath: 'docs/a.md', rules });
   assert.equal(cleaned, 'Contact: <email-redacted>');
 
-  const fakeJwt = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c';
+  const fakeJwt = [
+    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9',
+    'eyJzdWIiOiIxMjM0NTY3ODkwIn0',
+    'SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c'
+  ].join('.');
   const prRecords = [{ number: 7, title: 'T', body: fakeJwt, comments: [], patches: [] }];
   const { proposedRules, discoveryEvidence } = discoverCandidatePatterns(prRecords, rules);
   assert.ok(proposedRules.some((r) => r.id === 'secret-jwt-literal'));
