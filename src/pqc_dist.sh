@@ -147,7 +147,13 @@ _pqc_run_engine() {
 }
 
 _pqc_store_json() {
-    _pqc_run_engine store --json 2>/dev/null || true
+    # Prefer bin/pqc-secrets so vault.pqc machines run pqc_bootstrap env
+    # automatically instead of hanging on an interactive Vault passphrase prompt.
+    if [[ -x "${REPO_DIR}/bin/pqc-secrets" ]]; then
+        "${REPO_DIR}/bin/pqc-secrets" store --json </dev/null 2>/dev/null || true
+        return 0
+    fi
+    _pqc_run_engine store --json </dev/null 2>/dev/null || true
 }
 
 # _pqc_ensure_identity <store_path> — make sure this machine has usable key
@@ -338,7 +344,7 @@ _pqc_wsl_install() {
     distro="$(_pqc_first_wsl_distro)" || return 1
 
     local probe
-    probe="$(wsl.exe -d "$distro" -e bash -lc 'command -v pqc-secrets >/dev/null 2>&1 && pqc-secrets store --json' 2>/dev/null || true)"
+    probe="$(wsl.exe -d "$distro" -e bash -lc 'command -v pqc-secrets >/dev/null 2>&1 && pqc-secrets store --json </dev/null' </dev/null 2>/dev/null || true)"
     if [[ "$probe" == *'"bundle"'* ]]; then
         local present_store
         present_store="$(printf '%s' "$probe" | _pqc_json_field store)"
@@ -510,7 +516,7 @@ pqc_status() {
         if distro="$(_pqc_first_wsl_distro)" && root="$(_pqc_wsl_repo_root)"; then
             # Resolve uv inside the login shell: -l sources the profile in most
             # images, but not all, so fall back to ~/.local/bin explicitly.
-            wsl_store="$(wsl.exe -d "$distro" -e bash -lc "cd '${root}' && (command -v uv >/dev/null 2>&1 || PATH=\"\$HOME/.local/bin:\$PATH\") && uv run --quiet '${root}/${_PQC_ENGINE_REL}' store --json" 2>/dev/null || true)"
+            wsl_store="$(wsl.exe -d "$distro" -e bash -lc "cd '${root}' && (command -v uv >/dev/null 2>&1 || PATH=\"\$HOME/.local/bin:\$PATH\") && if [ -x '${root}/bin/pqc-secrets' ]; then '${root}/bin/pqc-secrets' store --json </dev/null; else uv run --quiet '${root}/${_PQC_ENGINE_REL}' store --json </dev/null; fi" </dev/null 2>/dev/null || true)"
             if [[ "$wsl_store" == *'"bundle"'* ]]; then
                 wsl_detail="ok (${distro})"
             else
