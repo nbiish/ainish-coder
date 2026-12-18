@@ -12,3 +12,23 @@
 scripts/setup-codewhale-mcp.sh:generic-api-key:27
 scripts/setup-codewhale-mcp.sh:generic-api-key:46
 scripts/setup-firecrawl-mcp.py:generic-api-key:24
+
+# Historical commit-pinned false positives verified 2026-12-18 (run 50285532592):
+# Every entry is pinned to a specific past commit SHA — future commits are NOT ignored.
+012dc5bfd648910bb1924ffcf6ed6c62ac03a134:src/context/tests/test_federation_pqc.py:generic-api-key:347
+1b03bc8fbff7218f8f5763154c65febd7fe2f195:skills-to-distribute/skills/pqc-secrets/tests/test_vault_parity.py:generic-api-key:59
+1b03bc8fbff7218f8f5763154c65febd7fe2f195:skills-to-distribute/skills/pqc-secrets/references/agent-integration.md:generic-api-key:115
+1b03bc8fbff7218f8f5763154c65febd7fe2f195:skills-to-distribute/skills/pqc-secrets/SKILL.md:generic-api-key:1378
+1b03bc8fbff7218f8f5763154c65febd7fe2f195:skills-to-distribute/skills/pqc-secrets/SKILL.md:generic-api-key:1414
+613b49a53490bf4c85f8824c9b141b729881e988:src/rag/src/server.rs:generic-api-key:626
+8f1bc221878a0dfdb9e740902fd6541698f901c4:.agents/skills/orchestrate-subagent-masters/SKILL.md:curl-auth-header:101
+3860f89c81ab3ec70652527f7d756ea78239e3fa:.agents/skills/pqc-secrets/tests/test_vault_parity.py:generic-api-key:53
+a9bbc551770434117440edf98099dbb48f0b8239:.agents/skills/pqc-secrets/references/agent-integration.md:generic-api-key:86
+b46314596d73036d864716163fdfb777d3414a0c:.agents/skills/pqc-secrets/SKILL.md:generic-api-key:661
+b46314596d73036d864716163fdfb777d3414a0c:.agents/skills/pqc-secrets/SKILL.md:generic-api-key:697
+dde08a1455aeb048c8a11da5f093af1e042df74e:.github/scripts/scan_secrets.sh:private-key:56
+756159ee3c52674763af55859838ad72629d1f18:.github/scripts/sanitize.py:private-key:88
+dde08a1455aeb048c8a11da5f093af1e042df74e:.github/scripts/sanitize.py:private-key:88
+756159ee3c52674763af55859838ad72629d1f18:.github/scripts/scan_secrets.sh:private-key:56
+dda3a90db48ccf59dfe0079a6f8189664391d259:.github/workflows/README.md:generic-api-key:154
+dc9d7e2380bd6ae6d092f561d70afefda81bdda6:.github/workflows/README.md:generic-api-key:154
