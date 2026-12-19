@@ -664,10 +664,7 @@ _ainish_rules_deploy_identity_scripts() {
     return 0
 }
 
-# Hermes consolidation profiles are host-level configuration. They are consumed by
-# `ainish-coder --context` (src/context/engine.py) but deliberately NOT created or inspected by
-# `--rules`: deploying rules must never mutate a target's hermes config. Profiles are expected to
-# already exist on the host; --context reports a plain fallback when they do not.
+# Context tooling is deterministic (zero LLM calls, no Hermes/pi host profiles required).
 
 install_rules_sync_hooks() {
     local target_dir="$1"

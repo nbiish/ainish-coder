@@ -1,34 +1,21 @@
 ---
 title: Improvements & Technical Debt
-aliases: ["improvements", "debt", "todo", "refactors"]
+aliases: ["improvements", "debt", "refactor"]
 tags: [ainish/wiki/improvements, ainish/wiki/generated]
 up: "[[README]]"
-generated: 2026-11-28T15:35:00+00:00
-source_commit: e0ff062
-decision_source: hermes-reviewed
+generated: 2026-12-19T02:53:31.958285+00:00
+source_commit: 7487ec6
+decision_source: structural
 ---
+# 04. Improvements & Technical Debt — ainish-coder-wt-det-context
 
-# 04. Improvements & Technical Debt — ainish-coder
-
-## 1. Active Debt & Code Hotspots
-Grounded items tracked across the live codebase and consolidated digests:
-- **Test baseline drift:** `test_shared_rules_file_is_loaded_and_strip_ansi` in `src/context/tests/test_gate_ready.py` remains a pre-existing failure independent of the context and wiki pipelines.
-- **Local-router chain health & stale builds:** `.agents/suggestions/2026-11-26-14-local-router-stale-build-trap.md` and `2026-11-25-18-local-router-chain-drift-and-health-401s.md` track upstream provider quarantine/401 drift and launchd stale-build restarts outside this repo.
-- **Pair transport durability:** `.agents/suggestions/2026-11-25-18-pair-transport-durability.md` tracks `pi` intermittent empty blocks and Hermes latency budgets on high-latency hosts.
-- **Shell temp-file hygiene:** `bin/egm-check.sh`, `scripts/commit-identity-guard.sh`, `src/deploy_rules_sync.sh`, `src/pqc_dist.sh`, `src/machine_sync.sh`, `src/verify_skills.sh`, and `src/file_operations.sh` manage temporary files via `mktemp` and should preserve trap-based cleanup.
-
-## 2. Recommended Architectural Refactors
-1. **Living Wiki Freshness & Compilation:** Keep `.agents/wiki/` focused strictly on `ainish-coder` `--rules`/`--skills`/`--context` tooling, reviewed via `ainish-coder --context-wiki-review`, and compiled into `.agents/rag/wiki-graph.json`.
-2. **Bounded Coordination Folders & Digest Curation:** Maintain steady state across `.agents/{comms,memories,plans,suggestions,tasks}` at the 3 newest originals plus 1 canonical `consolidates.{naming}.md`, and periodically prune resolved items with `ainish-coder --context-digest --review/--check/--prune`.
-3. **Cross-Platform Verification:** Keep `src/context/tests/` Python tests, shell syntax checks, and FIPS 203/204 PQC signing gates green across macOS, Linux, and Windows.
-
-## Related
-- [[03-security-and-governance|Security & Governance]]
-- [[05-research-and-intelligence|Research & Intelligence]]
-- [[README|Vault index]]
+## 1. Actionable Refactor Targets
+1. **Living Wiki Freshness:** Regenerate `.agents/wiki/` deterministically from repository state and recompile `.agents/rag/wiki-graph.json`.
+2. **Deterministic Verification:** Ensure Python context tests, shell syntax checks, and PQC signing gates stay green across macOS, Linux, and Windows.
+3. **Bounded Coordination Folders:** Roll up aged `.agents/` records deterministically into `consolidates.<period>.md` digests while preserving the three newest originals per folder.
 
 ## 3. Operator ledger
-Spliced verbatim from `.agents/wiki/ledger.md` (read-only historical operator log; never rewritten by `ainish-coder --context-wiki-review`).
+`ainish-context wiki` rewrites pages 01–06 and README.md. It never writes `.agents/wiki/ledger.md`. Append one dated line there per cycle. This section is that file, spliced in on each generation.
 
 # Operator ledger
 
@@ -39,3 +26,7 @@ Spliced verbatim from `.agents/wiki/ledger.md` (read-only historical operator lo
 - [RESOLVED] 2026-10-28 Verified Round 8 operator ledger signing, path redaction, and memory cross-linking.
 - [RESOLVED] 2026-10-29 (d693f37) Round 9 verified HEAD SHA, ANSI scrubbing, and intoto binding.
 - [RESOLVED] 2026-10-29 (7843e11) Round 10 stdin pipeline test with MAC [REDACTED:MAC]
+
+## Related
+
+[[01-architecture]], [[02-codebase-connections]], [[03-security-and-governance]], [[05-research-and-intelligence]], [[06-marketing-and-positioning]]
