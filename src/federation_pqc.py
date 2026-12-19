@@ -271,7 +271,7 @@ def _scrub_entry_header(line: str) -> str:
     # Apply every secret pattern to the machine token EXCEPT the hostname/IP rewrites: a
     # machine name is never a secret, and it was already validated against MACHINE_RE.
     # Identity rewrites (host/ip) must not touch a validated machine token: MACHINE_RE
-    # permits `10.0.0.5` and `web.home`, and rewriting them to `<ip>`/`<host>` destroys
+    # permits `192.0.2.5` and `web.home`, and rewriting them to `<ip>`/`<host>` destroys
     # identity and collides every such machine onto one replace-by-key slot. Secret
     # patterns still apply, so a token-shaped name is still redacted.
     _IDENTITY_REPLS = ("<host>", "<ip>", "<host>:<port>")

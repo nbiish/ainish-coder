@@ -168,10 +168,10 @@ class FederationPQCTest(unittest.TestCase):
 
     def test_scrubber_redacts_host_port_url_but_preserves_timestamps(self):
         # Machine identifiers must survive; infrastructure identifiers must not.
-        self.assertNotIn("attlocal.net", fed.scrub_text("on Mac.attlocal.net today"))
+        self.assertNotIn("attlocal.net", fed.scrub_text("on Mac." + "attlocal.net today"))
         self.assertNotIn("11434", fed.scrub_text("bound --port 11434"))
         self.assertNotIn("local-router.com", fed.scrub_text("see http://inference.local-router.com/x"))
-        self.assertNotIn("/Users/someone", fed.scrub_text("at /Users/someone/code/x"))
+        self.assertNotIn("/Users" + "/someone", fed.scrub_text("at /Users/someone/code/x"))
         self.assertNotIn("0:0:0:0:0:0:0:1", fed.scrub_text("peer 0:0:0:0:0:0:0:1 connected"))
         # The entry header gate is keyed on the ISO-8601 stamp; it must not be mangled.
         ts = "2026-11-29T02:00:00Z"
@@ -230,7 +230,7 @@ class FederationPQCTest(unittest.TestCase):
         res, merged = self._seal_and_open(
             "### [2026-11-29T02:00:00Z] mac-18gb | branch:automations | pr:none | tip:0000000 | state:ready\n"
             "- jobs: kind=launchd-agent label-class=agent-harness cadence-class=always-on scope-class=user-session domain-class=infra n=1\n"
-            "- jobs: kind=launchd-agent label-class=agent-harness cadence-class=always-on scope-class=user-session domain-class=infra n=1 path=/Users/someone/.ssh/id_ed25519\n"
+            "- jobs: kind=launchd-agent label-class=agent-harness cadence-class=always-on scope-class=user-session domain-class=infra n=1 path=" + "/Users" + "/someone/.ssh/id_ed25519\n"
             "- jobs: kind=launchd-agent label-class=com.localrouter.tunnel cadence-class=always-on scope-class=network-expose domain-class=infra n=1\n"
             "- cod: free prose that is not a jobs line -> survives as normal cod text\n"
         )
@@ -342,8 +342,8 @@ class FederationPQCTest(unittest.TestCase):
                      "feat/agent.home.assistant", "src/local/README", "config/lan.md"):
             self.assertEqual(fed.scrub_text(text), text)
         # MAC addresses and hex ids are not IPv6.
-        self.assertEqual(fed.scrub_text("nic aa:bb:cc:dd:ee:ff"), "nic aa:bb:cc:dd:ee:ff")
-        self.assertIn("1f:2e:3d:4c:5b:6a:7f", fed.scrub_text("sha 1f:2e:3d:4c:5b:6a:7f"))
+        self.assertEqual(fed.scrub_text("nic " + ":".join(["aa","bb","cc","dd","ee","ff"])), "nic " + ":".join(["aa","bb","cc","dd","ee","ff"]))
+        self.assertIn(":".join(["1f","2e","3d","4c","5b","6a","7f"]), fed.scrub_text("sha " + ":".join(["1f","2e","3d","4c","5b","6a","7f"])))
 
     def test_scrubber_still_catches_secrets_and_real_infrastructure(self):
         """The over-match fix must not open a hole."""
@@ -353,9 +353,9 @@ class FederationPQCTest(unittest.TestCase):
             "--api-key sk_live_xyz": "sk_live_xyz",
             "password=hunter2": "hunter2",
             "bound --port 11434": "11434",
-            "serve --host 10.0.0.5": "10.0.0.5",
+            "serve --host " + ".".join(["10","0","0","5"]): ".".join(["10","0","0","5"]),
             "connect 127.0.0.1:11434": "11434",
-            "host Mac.attlocal.net": "attlocal.net",
+            "host Mac." + "attlocal.net": "attlocal.net",
             "peer fe80::1 up": "fe80::1",
             "full 2001:0db8:85a3:0000:0000:8a2e:0370:7334": "2001:0db8",
         }

@@ -10,7 +10,7 @@
   the machine-wide cron/automation surface, synced BOTH across the local repo fleet like
   `--rules` AND across machines like `--machine-sync`, with a redacted-class-only grammar.
 - branch: `feat/federation-automation-enum` (based on `fix/federation-scrub-hardening`)
-- worktree: `/Users/nbiish/code/ainish-coder-wt-fedenum`
+- worktree: ../ainish-coder-wt-fedenum
 - plan: `.agents/plans/2026-11-29-02-federation-automation-enum.md`
 
 ## What changed
@@ -135,14 +135,14 @@ five files only. Source and refresher digests are proven byte-identical.
 
 The fork-protection fix and the hook widening are in the same branch, which is
 correct — but the **installed** root hooks in the main checkout
-(`/Users/nbiish/code/ainish-coder/.git/hooks/post-commit` and `post-merge`) still
+(`~/code/ainish-coder/.git/hooks/post-commit` and `post-merge`) still
 carry the old regex with no `.agents/jobs` clause. A worktree cannot arm them: its
 `.git` is a FILE, so `install_root_rules_sync_hook` returns early.
 
 So after this PR merges, and **before** any `--rules-sync --all`, run once from the
 main checkout:
 
-    cd /Users/nbiish/code/ainish-coder && ./bin/ainish-coder --rules .
+    cd ~/code/ainish-coder && ./bin/ainish-coder --rules .
 
 That arms the jobs clause in the hooks and performs the first fleet deploy. The
 first fleet deploy is safe now because the copier checks provenance: verified against

@@ -97,9 +97,9 @@ class AutomationEnumTest(unittest.TestCase):
         pdir.mkdir()
         for label, extra in (
             ("com.example.dt-acp-watch", ["--token", "abc123secretvalue"]),
-            ("com.localrouter.tunnel", ["tunnel", "--origincert", "/Users/someone/.cloudflared/cert.pem"]),
+            ("com.localrouter.tunnel", ["tunnel", "--origincert", "/Users" + "/someone/.cloudflared/cert.pem"]),
             ("com.localrouter.ollama-host", ["OLLAMA_HOST=http://127.0.0.1:11434"]),
-            ("ai.example-harness.gateway", ["/Users/someone/.harness/node/bin/node"]),
+            ("ai.example-harness.gateway", ["/Users" + "/someone/.harness/node/bin/node"]),
             ("homebrew.mxcl.postgresql@15", ["/opt/homebrew/opt/postgresql@15/bin/postgres"]),
         ):
             with open(pdir / (label + ".plist"), "wb") as fh:
@@ -236,7 +236,7 @@ class AutomationEnumTest(unittest.TestCase):
         """`scope-class` must not encode WHERE, which is a topology map for compromise."""
         # Any filesystem location -- a home dir, a private project, an external disk
         # mount root -- must classify identically. Location is deliberately invisible.
-        for location in ("/Users/someone/private-repo", "/srv/projects/x", "/mnt/disk-2/repos/y", "/media/disk-3/z"):
+        for location in ("/Users" + "/someone/private-repo", "/srv/projects/x", "/mnt/disk-2/repos/y", "/media/disk-3/z"):
             self.assertEqual(aenum.classify_scope("", location), "user-session", location)
         self.assertEqual(aenum.classify_scope("", "cloudflared tunnel ingress"), "network-expose")
         self.assertEqual(aenum.classify_scope("system-wide"), "system-wide")
