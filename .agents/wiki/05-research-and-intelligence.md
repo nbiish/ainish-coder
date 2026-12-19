@@ -3,11 +3,11 @@ title: Research & Intelligence
 aliases: ["research", "intelligence", "sources"]
 tags: [ainish/wiki/research, ainish/wiki/generated]
 up: "[[README]]"
-generated: 2026-12-19T19:21:16.113105+00:00
-source_commit: 05221a4
+generated: 2026-12-19T23:27:55.667165+00:00
+source_commit: 21afd30
 decision_source: structural
 ---
-# 05. Research & Intelligence — ainish-coder-wt-wiki-diagrams
+# 05. Research & Intelligence — ainish-coder
 
 ## 1. Retrieval Architecture
 - **Graph-First Corpus:** `.agents/wiki/*.md`, `AGENTS.md`, `llms.txt`, `.agents/{comms,federation,memories,plans,suggestions,tasks}`, `.agents/templates/`, `research/`, and staged learned skills.

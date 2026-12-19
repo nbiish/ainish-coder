@@ -1373,7 +1373,12 @@ def _vault_pages(wiki_dir: Path) -> List[Path]:
 def generate_wiki(repo_root: Path) -> List[Path]:
     wiki_dir = repo_root / ".agents" / "wiki"
     wiki_dir.mkdir(parents=True, exist_ok=True)
-    repo_name = repo_root.name
+    # Use the canonical repo name, never a temporary worktree directory name (e.g. `*-wt-*`).
+    try:
+        canon_root = resolve_canonical_repo_root(repo_root)
+        repo_name = canon_root.name if canon_root.name else repo_root.name
+    except Exception:
+        repo_name = repo_root.name
 
     existing_vault = _vault_pages(wiki_dir)
     # This Python generator IS the Obsidian vault renderer (the compiled Rust crate at `src/rag` was
@@ -3897,7 +3902,7 @@ GRAPH_KIND_WEIGHTS = {
     "federation": 0.90,
     "tasks": 0.90,
     "comms": 0.85,
-    "research": 0.80,
+    "research": 0.45,
 }
 
 # Explicit kind intent: when the task NAMES a kind, that kind is what the caller is asking for.
@@ -4395,6 +4400,12 @@ def graph_retrieve(
         # overlap the contract and the wiki must outrank a month-old comms line, or growing the corpus
         # would steadily push the curated layer out of the prime.
         weight *= float(kind_weights.get(str(node.get("kind") or ""), 1.0))
+        # Demote marketing/positioning wiki page for engineering & governance prompts.
+        if (
+            str(node.get("path") or "").endswith("06-marketing-and-positioning.md")
+            and not any(w in task.lower() for w in ("market", "position", "pitch", "value prop"))
+        ):
+            weight *= 0.45
         # The caller named this layer, so it answers the question rather than merely sharing words.
         if intent:
             weight *= float(intent.get(str(node.get("kind") or ""), 1.0))
@@ -4469,11 +4480,59 @@ def retrieve_context(
     # answer most repository questions, and they answer them on a host with no embedding endpoint at
     # all. Vectors remain the fallback for questions the curated corpus does not cover.
     graph = graph_retrieve(repo_root, task, want=max(6, want), settings=settings)
-    if graph["hits"]:
+    literal_hits: List[Dict[str, Any]] = []
+    seen_paths: set = set()
+    # Direct filename lookup: when the prompt names a real source file (e.g. `deploy_opsec_ci.sh`),
+    # surface it immediately rather than leaving it out of the markdown-only graph.
+    named_files = re.findall(
+        r"\b([A-Za-z0-9_./-]+\.(?:py|sh|mjs|js|ts|tsx|rs|go|toml|json|ya?ml))\b",
+        task,
+    )
+    for token in named_files[:4]:
+        base = Path(token).name
+        if not base or ".." in token:
+            continue
+        direct = repo_root / token
+        matches: List[Path] = [direct] if direct.is_file() else []
+        if not matches:
+            for cand in repo_root.rglob(base):
+                if any(part in {".git", "node_modules", "target", ".scrolls", ".scrolls-ceremony", ".scrolls-prayer"} for part in cand.parts):
+                    continue
+                if cand.is_file():
+                    matches.append(cand)
+                    if len(matches) >= 2:
+                        break
+        for m in matches:
+            try:
+                rel = m.resolve().relative_to(repo_root.resolve()).as_posix()
+            except (OSError, ValueError):
+                continue
+            if rel in seen_paths:
+                continue
+            seen_paths.add(rel)
+            try:
+                snippet_lines = m.read_text(encoding="utf-8", errors="replace").splitlines()[:24]
+            except OSError:
+                continue
+            literal_hits.append({
+                "path": rel,
+                "start_line": 1,
+                "end_line": max(1, len(snippet_lines)),
+                "title": f"Direct file match: {rel}",
+                "content": "\n".join(snippet_lines),
+                "score": 1.0,
+                "decision_score": 1.0,
+                "decision_role": "direct_file",
+                "noul_band": "yes",
+                "decision_utility": 3.0,
+            })
+
+    combined_hits = literal_hits + [h for h in graph["hits"] if h.get("path") not in seen_paths]
+    if combined_hits:
         return {
-            "hits": graph["hits"],
-            "mode": graph["mode"],
-            "sufficiency": evaluate_context_sufficiency(graph["hits"]),
+            "hits": combined_hits[: max(6, want)],
+            "mode": (f"direct_file+{graph['mode']}" if literal_hits else graph["mode"]),
+            "sufficiency": evaluate_context_sufficiency(combined_hits),
             "corrective_terms": [],
         }
 
@@ -4997,6 +5056,8 @@ def render_orientation_section(repo_root: Path, token_cap: int) -> str:
     if comms is not None:
         try:
             text = comms.read_text(encoding="utf-8", errors="replace")
+            if "</PROTOCOL>" in text:
+                text = text.split("</PROTOCOL>", 1)[1]
             blocks = [b for b in re.split(r"(?m)^(?:### |---\s*$)", text) if b.strip()]
             if blocks:
                 last = blocks[-1]
@@ -5029,6 +5090,8 @@ def render_orientation_section(repo_root: Path, token_cap: int) -> str:
         fed_path = next((p for p in fed_files if p.name.startswith(today)), fed_files[0])
         try:
             fed_text = fed_path.read_text(encoding="utf-8", errors="replace")
+            if "</PROTOCOL>" in fed_text:
+                fed_text = fed_text.split("</PROTOCOL>", 1)[1]
             fed_blocks = [b.strip() for b in re.split(r"(?m)^(?=### \[)", fed_text) if b.strip().startswith("### [")]
             if fed_blocks:
                 blk = fed_blocks[-1]
@@ -6798,7 +6861,7 @@ def run_context_command(
       retrieval    wiki knowledge-graph pointers + bounded excerpts over .agents/ artifacts
     """
     dec = DecisionEngine()
-    route_decision = dec.route(task)
+    route_decision = dec.route_local(task)
     strategy = str(route_decision.get("retrieval_strategy") or "hybrid_rerank")
     named_kinds = _kind_intent_boosts(task)
     forced_word = _force_retrieval(task)
@@ -7958,13 +8021,15 @@ def _coordination_files(directory: Path, *suffixes: str, exclude: Tuple[str, ...
         if p.is_file() and p.name.endswith(suffixes) and p.name not in exclude
     ]
 
-    def _mtime(path: Path) -> float:
+    def _sort_key(path: Path) -> Tuple[int, int, int, int, float, str]:
         try:
-            return path.stat().st_mtime
+            mt = path.stat().st_mtime
         except OSError:
-            return 0.0
+            mt = 0.0
+        y, mo, d, h, n = _record_sort_key(path)
+        return (y, mo, d, h, mt, n)
 
-    files.sort(key=_mtime, reverse=True)
+    files.sort(key=_sort_key, reverse=True)
     return files
 
 
@@ -10032,4 +10097,14 @@ def run_audit_manifest(repo_root: Path, manifest_path: Optional[Path]) -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+        sys.stdout.flush()
+    except BrokenPipeError:
+        try:
+            devnull = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(devnull, sys.stdout.fileno())
+            os.close(devnull)
+        except OSError:
+            pass
+        os._exit(0)

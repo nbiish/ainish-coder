@@ -3,14 +3,14 @@ title: Codebase Connections & Symbols
 aliases: ["connections", "symbols", "calls"]
 tags: [ainish/wiki/connections, ainish/wiki/generated]
 up: "[[README]]"
-generated: 2026-12-19T19:21:16.112904+00:00
-source_commit: 05221a4
+generated: 2026-12-19T23:27:55.666842+00:00
+source_commit: 21afd30
 decision_source: structural
 ---
-# 02. Codebase Connections & Symbols — ainish-coder-wt-wiki-diagrams
+# 02. Codebase Connections & Symbols — ainish-coder
 
 ## 1. Component Linkage & Call Graph
-Codebase components in `ainish-coder-wt-wiki-diagrams` communicate across well-defined interfaces and CLI surfaces (`bin/ainish-coder`, `bin/ainish-context`, `src/context/engine.py`).
+Codebase components in `ainish-coder` communicate across well-defined interfaces and CLI surfaces (`bin/ainish-coder`, `bin/ainish-context`, `src/context/engine.py`).
 
 ## 2. Cross-Cutting Concerns
 - **PQC Secrets Decoupling:** Cryptographic operations are isolated from application logic through FIPS 203/204/205 tools (`pqc-secrets`).

@@ -3,19 +3,19 @@ title: System Architecture
 aliases: ["architecture", "arch", "layout"]
 tags: [ainish/wiki/architecture, ainish/wiki/generated]
 up: "[[README]]"
-generated: 2026-12-19T19:21:16.112794+00:00
-source_commit: 05221a4
+generated: 2026-12-19T23:27:55.666638+00:00
+source_commit: 21afd30
 decision_source: structural
 ---
-# 01. System Architecture — ainish-coder-wt-wiki-diagrams
+# 01. System Architecture — ainish-coder
 
 ## 1. Executive Summary
-`ainish-coder-wt-wiki-diagrams` is engineered with modular boundaries, strict separation of concerns, and reproducible deployment artifacts.
+`ainish-coder` is engineered with modular boundaries, strict separation of concerns, and reproducible deployment artifacts.
 
 ## 2. Repository Asset Distribution
-- **Total Tracked Files:** 481
-- **Source Code Files:** 131
-- **Documentation & Notes:** 260
+- **Total Tracked Files:** 487
+- **Source Code Files:** 133
+- **Documentation & Notes:** 264
 - **Image Assets:** 3
 
 ## 3. Communication & State
