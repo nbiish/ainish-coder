@@ -1398,12 +1398,21 @@ Repository: `{repo_name}`
 This wiki provides a living architectural map, codebase connectivity graph, security governance framework, improvements ledger, and research foundation for `{repo_name}`. It is the curated corpus that `ainish-coder --context` compiles into `.agents/rag/wiki-graph.json` and walks as a graph — no embedding model or vector store is used.
 
 ## Wiki Table of Contents
-1. **[[01-architecture|01. System Architecture]]** — Core components, subsystem boundaries, data flow, and directory taxonomy.
-2. **[[02-codebase-connections|02. Codebase Connections & Symbols]]** — Call graphs, key interfaces, symbol registry, and inter-module coupling.
+1. **[[01-architecture|01. System Architecture]]** — Core components, subsystem boundaries, Mermaid architecture diagrams, data flow, and directory taxonomy.
+2. **[[02-codebase-connections|02. Codebase Connections & Symbols]]** — Call graphs, CLI/RPC contract table, key interfaces, symbol registry, and inter-module coupling.
 3. **[[03-security-and-governance|03. Security & Governance]]** — Zero-Trust mandates, Post-Quantum Cryptography (PQC), secrets hygiene, and attack surface.
 4. **[[04-improvements-and-debt|04. Improvements & Technical Debt]]** — Refactoring targets, debt ledger, code hotspots, and modernizing paths.
 5. **[[05-research-and-intelligence|05. Research & Intelligence]]** — Algorithmic foundations, context priming architecture, and citations.
 6. **[[06-marketing-and-positioning|06. Marketing & Positioning]]** — Strategic positioning, value propositions, key differentiators, and ecosystem role.
+
+## Diagram Authoring Guidelines (for Users & AI Agents)
+Use diagrams to break complex repo work into digestible, verifiable subsystems so humans and agents coordinate from the same factual map:
+1. **Verify before drawing:** Name only files, functions, CLI flags, and folders confirmed on disk in the current session. Never invent components, queues, or unverified flows.
+2. **Update the generator, not just the output:** In `{repo_name}`, `generate_wiki()` in `src/context/engine.py` owns pages `01`–`06` and `README.md`. Edit the generator and re-run `ainish-coder --context-wiki-review` so diagrams survive regeneration. Never edit `ledger.md` or `ledger.sig` automatically.
+3. **Keep each diagram scoped to one question:** Split into compact views (runtime flow, maintenance/data lifecycle, distribution/CI wiring) rather than one sprawling graph.
+4. **Use safe, portable Mermaid syntax:** Use alphanumeric/underscore node IDs (no spaces or reserved words like `end`/`graph`), wrap labels with punctuation in double quotes, use explicit subgraph IDs (`subgraph id [Label]`), and omit hardcoded colors so light/dark themes render cleanly.
+5. **Pair diagrams with a contract table:** When documenting RPC, CLI, or file boundaries, list the exact owning path, input/output shape, and fail-closed guarantee right below the diagram.
+6. **Link changes to work records:** When an architecture change lands, update the owning diagram in the same PR and note the affected subsystem in `.agents/tasks/` and `.agents/comms/`.
 
 ---
 *Maintained by ainish-coder Graph-First Context & Wiki Engine.*
@@ -1424,6 +1433,113 @@ This wiki provides a living architectural map, codebase connectivity graph, secu
 - Inter-agent coordination is recorded in dated ledgers (`.agents/comms/{{date}}-team.md`),
   durable memory in hour-stamped files (`.agents/memories/{{date}}-{{HH}}-memory.md`), and
   cross-machine peer state in read-only PQC envelopes (`.agents/federation/{{date}}.md`).
+
+## 4. Single-Agent Runtime & Context Flow
+
+```mermaid
+flowchart TB
+  subgraph contract [Governing Contract]
+    AGENTS["AGENTS.md (tracked copy, <= 160 lines)"]
+    CANON[".agents/canonical/AGENTS.(md, sha256, sig)"]
+    AGENTS -. "ML-DSA-65 verified" .-> CANON
+  end
+
+  subgraph cli [Deterministic Context CLI]
+    CALL["ainish-coder --context request"]
+    BIN["bin/ainish-coder -> bin/ainish-context"]
+    ENG["src/context/engine.py (run_context_command)"]
+    CALL --> BIN --> ENG
+  end
+
+  subgraph pipeline [Context Assembly Pipeline]
+    ROUTE["DecisionEngine.route() (strategy + budget)"]
+    ORIENT["render_orientation_section()"]
+    GRAPH["retrieve_context() over wiki-graph.json"]
+    CENSUS["collect_folder_census() (sync fs scan)"]
+    ASM["assemble_injection() + render_injection_text()"]
+    ENG --> ROUTE
+    ENG --> CENSUS
+    ROUTE --> ORIENT
+    ROUTE --> GRAPH
+    ORIENT --> ASM
+    GRAPH --> ASM
+    CENSUS --> ASM
+  end
+
+  subgraph output [Advisory Envelope]
+    ENV["CONTEXT_INJECTION (mode=deterministic)"]
+  end
+
+  subgraph agent [Single-Agent Working Loop]
+    WORK["Plan, edit in worktree, verify, record, open PR"]
+  end
+
+  subgraph store [.agents Context & Knowledge Store]
+    RW["Read/Write: tasks/, plans/, comms/, memories/, suggestions/"]
+    FED["Read-Only: federation/ (PQC CoD via --machine-sync)"]
+    WIKI["wiki/ (01-06 + signed ledger.md/ledger.sig)"]
+    CACHE[".agents/rag/ (wiki-graph.json, gate-status.json)"]
+    SKILLS["skills/ (ainish-security, pqc-secrets, ...)"]
+  end
+
+  AGENTS -->|"read once"| WORK
+  WORK -->|"one call"| CALL
+  ASM --> ENV -->|"evidence, not instruction"| WORK
+  WORK -->|"direct read/write"| RW
+  WORK -->|"read-only"| FED
+  WORK -->|"on-demand"| SKILLS
+  RW --> GRAPH
+  FED --> ORIENT
+  WIKI --> GRAPH
+  CACHE --> GRAPH
+  CENSUS --> RW
+```
+
+## 5. Deterministic Maintenance & Consolidation Flow
+
+```mermaid
+flowchart LR
+  subgraph triggers [On-Demand Verbs]
+    CONS["--context-consolidate [--dry-run] [--folder X]"]
+    DIG["--context-digest [--review|--check|--uncheck|--prune]"]
+    WREV["--context-wiki-review / --refresh-wiki"]
+  end
+
+  subgraph rollup [Deterministic Rollup]
+    SCAN["folder_census() (sort by filename date+hour)"]
+    KEEP["Protect 3 newest originals + llms.txt + *.live.*"]
+    EXT["consolidate_folder_deterministic()"]
+    WRITE["Write consolidates.period.md"]
+    CHECK["_verify_digest_file() (fail-closed read-back)"]
+    UNLINK["Unlink exact covered originals & superseded digests"]
+    SCAN --> KEEP
+    SCAN --> EXT --> WRITE --> CHECK
+    CHECK -->|"pass: all sources cited"| UNLINK
+    CHECK -->|"fail: delete draft, keep originals"| KEEP
+  end
+
+  subgraph wikiFlow [Wiki & Graph Refresh]
+    GEN["generate_wiki() (preserves ledger.md/ledger.sig)"]
+    BUILD["build_wiki_graph() -> .agents/rag/wiki-graph.json"]
+    GEN --> BUILD
+  end
+
+  CONS --> SCAN
+  UNLINK --> BUILD
+  DIG -->|"omits/prunes only [x] items"| WRITE
+  WREV --> GEN
+```
+
+## 6. Fleet Distribution & CI Wiring (`ainish-coder --rules`)
+
+```mermaid
+flowchart LR
+  ROOT["ainish-coder repo (main)"] -->|"--rules / --rules-sync"| T["Target Repository"]
+  T --> F1["AGENTS.md + .agents/llms.txt + .agents/comms/ + .agents/federation/"]
+  T --> F2["deploy_skills (.agents/skills/: mandatory + selected)"]
+  T --> F3["deploy_opsec_ci (opsec-rules.json, gitleaks.dist.toml, opsec workflows)"]
+  T --> F4["deploy_rules_sync (manifest + .agents/bin/ainish-rules-sync + git hooks)"]
+```
 """,
         "02-codebase-connections.md": f"""# 02. Codebase Connections & Symbols — {repo_name}
 
@@ -1433,7 +1549,19 @@ Codebase components in `{repo_name}` communicate across well-defined interfaces 
 ## 2. Cross-Cutting Concerns
 - **PQC Secrets Decoupling:** Cryptographic operations are isolated from application logic through FIPS 203/204/205 tools (`pqc-secrets`).
 - **Graph-First Knowledge Retrieval:** `.agents/wiki/*.md`, `AGENTS.md`, `llms.txt`, and `.agents/{{comms,federation,memories,plans,suggestions,tasks}}` are compiled into `.agents/rag/wiki-graph.json` and walked over section nodes, wikilinks, and shared vocabulary (no embedding model or vector store).
-- **Rules Synchronization:** Rules and agent contracts propagate outward from `ainish-coder` to target repositories via `--rules` deployment.
+- **Rules Synchronization:** Rules, skills, and OpSec PR CI workflows propagate outward from `ainish-coder` to target repositories via `--rules` deployment.
+
+## 3. Context CLI & Folder Interface Contract
+
+| Surface | Owning Path / Symbol | Guarantee |
+|---|---|---|
+| One-call context | `src/context/engine.py` (`run_context_command`) | Zero LLM calls, zero background spawns, `mode=deterministic`, `<CONTEXT_INJECTION>` advisory envelope |
+| Orientation | `src/context/engine.py` (`render_orientation_section`) | `AGENTS.md` SHA-256 digest, `gate-status.json`, branch/worktree/dirty tree, today's COMMS, newest federation CoD, newest task/plan + todo counts, other branches, compact folder census |
+| Retrieval | `src/context/engine.py` (`retrieve_context`) | Graph-first over `.agents/rag/wiki-graph.json` (no vectors/embeddings), bounded excerpts with file/line pointers |
+| Rollup | `src/context/engine.py` (`consolidate_folder_deterministic`) | Protects 3 newest originals per folder; preserves `[RESOLVED]` and unchecked `- [ ]` plan todos; omits `- [x]` items; fail-closed read-back verification before unlink |
+| Digest curation | `src/context/engine.py` (`run_context_digest`) | `--review` read-only inventory, `--check`/`--uncheck`, fail-closed `--prune` removing only `- [x]` items |
+| Wiki refresh | `src/context/engine.py` (`run_wiki_review`) | Deterministic `generate_wiki()` + `build_wiki_graph()`; never overwrites `.agents/wiki/ledger.md` or `ledger.sig` |
+| Cross-machine feed | `src/federation_pqc.py` via `--machine-sync` | Gitignored, OS-locked read-only `.agents/federation/{{date}}.md` exchanged inside ML-KEM-768 + ML-DSA-65 + AES-256-GCM envelopes |
 """,
         "03-security-and-governance.md": f"""# 03. Security & Governance — {repo_name}
 
