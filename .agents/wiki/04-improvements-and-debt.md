@@ -3,11 +3,11 @@ title: Improvements & Technical Debt
 aliases: ["improvements", "debt", "refactor"]
 tags: [ainish/wiki/improvements, ainish/wiki/generated]
 up: "[[README]]"
-generated: 2026-12-19T02:53:31.958285+00:00
-source_commit: 7487ec6
+generated: 2026-12-19T19:21:16.113042+00:00
+source_commit: 05221a4
 decision_source: structural
 ---
-# 04. Improvements & Technical Debt — ainish-coder-wt-det-context
+# 04. Improvements & Technical Debt — ainish-coder-wt-wiki-diagrams
 
 ## 1. Actionable Refactor Targets
 1. **Living Wiki Freshness:** Regenerate `.agents/wiki/` deterministically from repository state and recompile `.agents/rag/wiki-graph.json`.

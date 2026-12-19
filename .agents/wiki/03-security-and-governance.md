@@ -3,11 +3,11 @@ title: Security & Governance
 aliases: ["security", "governance", "pqc"]
 tags: [ainish/wiki/security, ainish/wiki/generated]
 up: "[[README]]"
-generated: 2026-12-19T02:53:31.958223+00:00
-source_commit: 7487ec6
+generated: 2026-12-19T19:21:16.112973+00:00
+source_commit: 05221a4
 decision_source: structural
 ---
-# 03. Security & Governance — ainish-coder-wt-det-context
+# 03. Security & Governance — ainish-coder-wt-wiki-diagrams
 
 ## 1. Cryptographic Mandate (Post-Quantum Security)
 - **Secrets Encryption:** FIPS 203 ML-KEM-768 / ML-KEM-1024 encapsulation.

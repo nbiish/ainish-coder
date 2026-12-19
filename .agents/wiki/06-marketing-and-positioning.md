@@ -3,14 +3,14 @@ title: Marketing & Positioning
 aliases: ["marketing", "positioning", "value"]
 tags: [ainish/wiki/marketing, ainish/wiki/generated]
 up: "[[README]]"
-generated: 2026-12-19T02:53:31.958410+00:00
-source_commit: 7487ec6
+generated: 2026-12-19T19:21:16.113172+00:00
+source_commit: 05221a4
 decision_source: structural
 ---
-# 06. Marketing & Positioning — ainish-coder-wt-det-context
+# 06. Marketing & Positioning — ainish-coder-wt-wiki-diagrams
 
 ## 1. Core Value Proposition
-`ainish-coder-wt-det-context` delivers an autonomous, high-integrity AI coding infrastructure combining:
+`ainish-coder-wt-wiki-diagrams` delivers an autonomous, high-integrity AI coding infrastructure combining:
 - **Post-Quantum Cryptographic Security** for all machine identity, federation envelopes, and secrets operations.
 - **Distributed Agent Coordination** with single-truth ledgers, isolated worktrees, and PQC cross-machine sync.
 - **Zero-LLM Deterministic Context Tooling** built on a compiled Obsidian wiki graph, structured folder rollups, and single-agent `AGENTS.md` guidance.
