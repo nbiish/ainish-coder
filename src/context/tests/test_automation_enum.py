@@ -51,7 +51,7 @@ class AutomationEnumTest(unittest.TestCase):
         base = "- jobs: kind=launchd-agent label-class=agent-harness cadence-class=always-on scope-class=user-session domain-class=infra n=2"
         self.assertTrue(aenum.validate_jobs_line(base))
         # A path smuggled into an extra key.
-        self.assertFalse(aenum.validate_jobs_line(base + " path=/Users/someone/x"))
+        self.assertFalse(aenum.validate_jobs_line(base + " path=/Users" + "/someone/x"))
         # A raw label smuggled into an existing key.
         self.assertFalse(
             aenum.validate_jobs_line(
@@ -272,7 +272,7 @@ class AutomationEnumTest(unittest.TestCase):
             "name": "brief", "id": "abc123", "enabled": True, "state": "scheduled",
             "schedule": {"expr": "0 7 * * *", "display": "0 7 * * *"},
             "script": "x.sh",
-            "prompt": "read /Users/someone/secret/plan.md and publish to telegram",
+            "prompt": "read /Users" + "/someone/secret/plan.md and publish to telegram",
             "last_failure": {"detail": "From https://github.com/someone/private-repo branch main"},
             "origin": {"chat_id": "local-9f8e7d", "user_id": "uid:501"},
         }]}), encoding="utf-8")

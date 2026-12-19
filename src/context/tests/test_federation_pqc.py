@@ -171,7 +171,7 @@ class FederationPQCTest(unittest.TestCase):
         self.assertNotIn("attlocal.net", fed.scrub_text("on Mac." + "attlocal.net today"))
         self.assertNotIn("11434", fed.scrub_text("bound --port 11434"))
         self.assertNotIn("local-router.com", fed.scrub_text("see http://inference.local-router.com/x"))
-        self.assertNotIn("/Users" + "/someone", fed.scrub_text("at /Users/someone/code/x"))
+        self.assertNotIn("/Users" + "/someone", fed.scrub_text("at /Users" + "/someone/code/x"))
         self.assertNotIn("0:0:0:0:0:0:0:1", fed.scrub_text("peer 0:0:0:0:0:0:0:1 connected"))
         # The entry header gate is keyed on the ISO-8601 stamp; it must not be mangled.
         ts = "2026-11-29T02:00:00Z"
