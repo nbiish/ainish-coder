@@ -49,6 +49,7 @@ source "${SRC_DIR}/deploy_critical.sh"
 source "${SRC_DIR}/deploy_gitignore.sh"
 # Load ignore-file deployment components
 source "${SRC_DIR}/deploy_github_actions.sh"
+source "${SRC_DIR}/deploy_opsec_ci.sh"
 source "${SRC_DIR}/deploy_local_security.sh"
 source "${SRC_DIR}/deploy_template_agent.sh"
 source "${SRC_DIR}/deploy_skills.sh"
@@ -401,6 +402,18 @@ main() {
                 # A target without a wiki yet cannot be calibrated; that is reported, never faked
                 # with a zeroed profile.
                 print_warning "Context harness seed skipped (run 'ainish-context context-seed' in the target once its wiki exists)"
+            fi
+        fi
+
+        # ── PR CI OpSec, Privacy & Code-Security Suite ──────────────────
+        # Distributes fail-closed PR diff/metadata checks, gitleaks extensions,
+        # weekly/post-merge past-PR rule learner (Draft PR), and local staged
+        # pre-commit gate to every enrolled git repository.
+        if [[ "${AINISH_DEPLOY_OPSEC_CI:-on}" != "off" ]] && [[ -d "$target_dir/.git" || -f "$target_dir/.git" ]]; then
+            if deploy_opsec_ci "$target_dir"; then
+                _TRACK_DETAIL="${_TRACK_DETAIL}+opsec-ci"
+            else
+                print_warning "OpSec PR CI deployment reported errors — continuing with remaining rules steps"
             fi
         fi
 
@@ -1122,21 +1135,21 @@ main() {
             ;;
 
         # The engine by its accurate name, for scripts that want a verb rather than the agent-facing
-        # `--context` wrapper (context-seed, context-status, context-setup, wiki, gate, audit, ...).
+        # `--context` wrapper (wiki, gate, audit, context-consolidate, context-digest, ...).
         --rag-engine|--context-engine)
             _TRACK_DETAIL="context-engine"
             "${AINISH_BIN_DIR}/ainish-context" "$@"
             ;;
 
-        # Provision Hermes context/consolidate profiles + pi local-router model wiring.
+        # Removed: Hermes/pi profile provisioning was retired with the deterministic context engine.
         --context-setup)
-            _TRACK_DETAIL="context-setup"
-            "${AINISH_BIN_DIR}/ainish-context" context-setup "$@"
+            _TRACK_DETAIL="context-setup-retired"
+            echo "ainish-coder: --context-setup was retired; context tooling is now deterministic with zero LLM calls." >&2
+            echo "  Use: ainish-coder --context \"<task>\"  |  ainish-coder --context-consolidate [--dry-run]" >&2
+            exit 0
             ;;
 
-        # The self-improvement loop over .agents/context-harness/, advertised as `ainish-coder
-        # --context-*` in `ainish-context --help`. Each flag maps 1:1 to its engine subcommand and
-        # forwards every remaining argument untouched (--json, --dry-run, --task, ...).
+        # Context maintenance flags forwarded 1:1 to `ainish-context`.
         --context-seed|--context-status|--context-learn|--context-rollback|--context-promote|--context-consolidate|--context-digest|--context-wiki-review)
             _TRACK_DETAIL="context-${command#--context-}"
             "${AINISH_BIN_DIR}/ainish-context" "context-${command#--context-}" "$@"

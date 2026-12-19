@@ -1,0 +1,9 @@
+{
+  "schema": "local-router/opsec-crawl-state/v1",
+  "lastCrawledPr": 47,
+  "lastRunAt": "2026-12-17T21:29:14.995Z",
+  "totalPrsCrawled": 47,
+  "proposedRuleIds": [
+    "opsec-mac-address"
+  ]
+}
