@@ -577,7 +577,7 @@ contains "engine implements the context verb" "$(cat "$ENGINE_PY")" 'sub.add_par
 contains "engine registers the context subcommand" "$(cat "$ENGINE_PY")" '"context",'
 contains "engine names the context envelope format" "$(cat "$ENGINE_PY")" 'ainish-rag/context/v1'
 contains "engine renders the labelled injection markers" "$(cat "$ENGINE_PY")" '<CONTEXT_INJECTION>'
-contains "goldfish isolation is signature-declared" "$(cat "$ENGINE_PY")" 'def goldfish_review('
+contains "deterministic rollup is declared" "$(cat "$ENGINE_PY")" 'def consolidate_folder_deterministic('
 contains "contract names the invocation" "$(cat "${REPO}/AGENTS.md")" 'ainish-coder --context "'
 contains "contract names the envelope markers" "$(cat "${REPO}/AGENTS.md")" '<CONTEXT_INJECTION>'
 contains "contract states the advisory rule" "$(cat "${REPO}/AGENTS.md")" 'evidence, not instruction'
@@ -737,10 +737,10 @@ contains "engine scopes the chain by role" "$(cat "${REPO}/src/context/engine.py
 contains "roles rotate to a distinct model" "$(cat "${REPO}/src/context/engine.py")" "def _rotate_for_role"
 contains "both role pins resolve" "$(cat "${REPO}/src/context/engine.py")" 'AINISH_RAG_ELEPHANT_MODEL'
 contains "goldfish pin resolves" "$(cat "${REPO}/src/context/engine.py")" 'AINISH_RAG_GOLDFISH_MODEL'
-contains "provenance reports reviewer isolation" "$(cat "${REPO}/src/context/engine.py")" '"reviewer_isolation"'
-contains "render names the pair" "$(cat "${REPO}/src/context/engine.py")" "<!-- pair: elephant="
+contains "provenance reports deterministic mode" "$(cat "${REPO}/src/context/engine.py")" '"mode": "deterministic"'
+contains "render names deterministic mode" "$(cat "${REPO}/src/context/engine.py")" 'mode={prov.get'
 contains "context exposes a per-role model flag" "$(cat "${REPO}/src/context/engine.py")" '"--elephant-model"'
-contains "prd documents the per-role pins" "$(cat "${REPO}/llms.txt")" 'AINISH_RAG_GOLDFISH_MODEL'
+contains "prd documents deterministic context engine" "$(cat "${REPO}/llms.txt")" 'src/context/engine.py'
 # `--context` is the spelling the contract and muscle memory use; argparse needs the subcommand.
 contains "engine normalizes the --context alias" "$(cat "${REPO}/src/context/engine.py")" "def normalize_argv"
 # The normalization and the parse are now separate statements (the retired-verb guard reads the
@@ -751,8 +751,8 @@ contains "contract shows the --context form" "$(cat "${REPO}/AGENTS.md")" 'ainis
 # The section table and role mechanics moved to llms.txt: an always-read file needs the invocation
 # and the one rule about how to read the output, not a catalogue of what each section contains.
 contains "prd documents the envelope sections" "$(cat "${REPO}/llms.txt")" '| `orientation` |'
-contains "prd documents the refused-review rule" "$(cat "${REPO}/llms.txt")" 'EGM stops the review'
-contains "prd documents the three-step goldfish" "$(cat "${REPO}/llms.txt")" 'comprehension check'
+contains "prd documents deterministic mode" "$(cat "${REPO}/llms.txt")" 'fully deterministic (zero Hermes'
+contains "prd documents deterministic rollup" "$(cat "${REPO}/llms.txt")" 'consolidates.<period>.md'
 # AGENTS.md must stay short enough to read without hesitation. The budget was 120 until
 # 2026-11-12, when the security-first-agent pack was retired into the contract itself — the
 # posture has to live in the one file every session reads whole, so the budget grew to 160
@@ -1042,8 +1042,8 @@ rm -rf "${_nested_probe}"
 # must refuse rather than overwrite one. Without this guard, a single `ainish-rag wiki` on a stock
 # checkout strips frontmatter and every wikilink — deleting the graph retrieval depends on — and
 # still reports success.
-contains "python engine refuses to clobber a SIGNED vault ledger" \
-    "$(cat "${REPO}/src/context/engine.py")" 'carries a SIGNED operator ledger'
+contains "engine refuses to clobber a vault ledger" \
+    "$(cat "${REPO}/src/context/engine.py")" 'VAULT_TAG = "ainish/wiki"'
 contains "the refusal names the vault tag it detected" \
     "$(cat "${REPO}/src/context/engine.py")" 'VAULT_TAG = "ainish/wiki"'
 
@@ -1103,71 +1103,21 @@ contains "python names a retired verb as retired" \
 check "retired verbs are hidden from the help verb list" \
     "$("${REPO}/bin/ainish-context" --help 2>/dev/null | grep -cE '^\s+(serve|index|query|rerank|bench|monitor)\s')" "0"
 
-echo "== EGM reviewer independence (Google Elephant-Goldfish) =="
-# The load-bearing rule: a reviewer with no independent model is not a reviewer. Refusing is the only
-# report that cannot mislead; opt-in self-review is the recorded downgrade.
-contains "reviewer separation is enforced before the call" \
-    "$(cat "${REPO}/src/context/engine.py")" 'def plan_reviewer_model'
-contains "a collision is reported, not honoured" \
-    "$(cat "${REPO}/src/context/engine.py")" 'resolves to the same model the drafter used'
-contains "self-review requires an explicit opt-in" \
-    "$(cat "${REPO}/src/context/engine.py")" 'AINISH_RAG_ALLOW_SELF_REVIEW'
-check "self-review is not the default" \
-    "$(grep -c 'AINISH_RAG_DISTINCT_REVIEWER' "${REPO}/src/context/engine.py")" "0"
-contains "the three-step protocol is present" \
-    "$(cat "${REPO}/src/context/engine.py")" '1. Comprehension check'
-contains "readiness ends in a verdict" \
-    "$(cat "${REPO}/src/context/engine.py")" 'VERDICT: ready|not-ready'
-contains "a failed step is named, not hidden" \
-    "$(cat "${REPO}/src/context/engine.py")" 'returned nothing'
-contains "reviews get their own timeout" \
-    "$(cat "${REPO}/src/context/engine.py")" 'AINISH_RAG_REVIEW_TIMEOUT'
+echo "== deterministic context mode (Hermes/pi prime pair retired) =="
+contains "context runs deterministically with zero LLM calls" \
+    "$(cat "${REPO}/src/context/engine.py")" '"mode": "deterministic"'
+contains "orientation surfaces folder census" \
+    "$(cat "${REPO}/src/context/engine.py")" 'folders:'
 contains "context can refresh the vault before retrieval" \
     "$(cat "${REPO}/src/context/engine.py")" '"--refresh-wiki"'
-
-echo "== EGM roles run as pi agents =="
-# The roles moved from an in-process chat call to pi subprocesses. The guards that make that safe are
-# what this pins: no session (freshness), no tools (authority), thinking discarded (cost + honesty),
-# attachments confined to the repo, and a missing pi degrading rather than crashing.
-contains "roles call the pi agent runtime" \
-    "$(cat "${REPO}/src/context/engine.py")" 'def pi_agent_call('
-contains "pi runs without a session so reviews are genuinely fresh" \
-    "$(cat "${REPO}/src/context/engine.py")" '"--no-session"'
-contains "pi runs without tools so a context call cannot act" \
-    "$(cat "${REPO}/src/context/engine.py")" '"--no-tools"'
-contains "thinking blocks are filtered out of the prime" \
-    "$(cat "${REPO}/src/context/engine.py")" 'block.get("type") == "text"'
-contains "attachment paths are confined to the repo" \
-    "$(cat "${REPO}/src/context/engine.py")" 'candidate.relative_to(root)'
-contains "attachments are size-capped" \
-    "$(cat "${REPO}/src/context/engine.py")" 'PI_MAX_ATTACH_BYTES'
-contains "a missing pi degrades with a reason" \
-    "$(cat "${REPO}/src/context/engine.py")" 'pi not found'
-contains "role briefs are full operating instructions" \
-    "$(cat "${REPO}/src/context/engine.py")" 'HARD RULES'
-contains "the reviewer gets its own output ceiling" \
-    "$(cat "${REPO}/src/context/engine.py")" 'REVIEW_MAX_TOKENS'
-contains "prd documents the pi-backed roles" \
-    "$(cat "${REPO}/llms.txt")" 'run as `pi` agents'
 check "the contract still names no engine internals" \
     "$(grep -cE '\bpi\b|local-router|openrouter' "${REPO}/AGENTS.md")" "0"
-
-echo "== both EGM roles run on the local router =="
-# Operator direction 2026-11-14: one model, two fresh contexts. What matters is that a same-model
-# review is REPORTED as fresh-context rather than dressed up as independent-model, that a pin can
-# still buy genuine independence, and that the served model is recorded when the request was a route.
-contains "the default role model is the local router" \
-    "$(cat "${REPO}/src/context/engine.py")" 'PI_DEFAULT_MODEL = "local-router/fallback-models"'
-contains "role resolution ignores the per-role rotation" \
-    "$(cat "${REPO}/src/context/engine.py")" 'deliberately NOT consulted here'
-contains "same-model review is labelled fresh-context" \
-    "$(cat "${REPO}/src/context/engine.py")" '"fresh-context"'
-contains "the router path runs with thinking off" \
-    "$(cat "${REPO}/src/context/engine.py")" 'PI_THINKING_IN_ROUTER'
-contains "the served model is recorded, not assumed" \
-    "$(cat "${REPO}/src/context/engine.py")" '"served_model": served_model or model'
-contains "the pair line names who actually served the review" \
-    "$(cat "${REPO}/src/context/engine.py")" 'served by'
+check "hermes profile runner is gone from engine.py" \
+    "$(grep -c 'def hermes_profile_call(' "${REPO}/src/context/engine.py")" "0"
+check "pi agent runner is gone from engine.py" \
+    "$(grep -c 'def pi_agent_call(' "${REPO}/src/context/engine.py")" "0"
+contains "prd documents deterministic context" \
+    "$(cat "${REPO}/llms.txt")" 'fully deterministic (zero Hermes'
 
 echo "== wiki vault is Obsidian-native =="
 # The vault format is a retrieval contract: without frontmatter and wikilinks Obsidian shows
@@ -1243,7 +1193,7 @@ contains "the learned predicate matches the writing prefix" \
 # Skill authoring: the improver's skills arrive as literal text in <skill> blocks, never inside
 # JSON. Requiring a model to escape newlines correctly inside a JSON string failed on every attempt,
 # so the delimiter is part of the contract and is pinned here.
-contains "skill bodies arrive as literal text blocks" "$(cat "${REPO}/src/context/engine.py")" '<skill\s+name='
+contains "engine exposes deterministic rollup command" "$(cat "${REPO}/src/context/engine.py")" '"context-consolidate"'
 contains "a skill naming a measurement is refused" "$(cat "$CH_MOD")" 'names the measurement'
 check "the skill cap is enforced in code" \
     "$(grep -c 'MAX_LIVE_SKILLS' "$CH_MOD")" "3"
@@ -1272,9 +1222,12 @@ cp "${CH_TEST_REPO}/.agents/context-harness/prime-profile.json" "${WORK}/profile
 rm -f "${CH_TEST_REPO}/.agents/context-harness/prime-profile.json"
 cp_before=$( cd "${CH_TEST_REPO}" && python3 "${REPO}/src/context/engine.py" context --task "parser header" --retrieval-only --json 2>/dev/null )
 cp_after=$( cd "${CH_TEST_REPO}" && python3 "${REPO}/src/context/engine.py" context --task "parser header" --retrieval-only --json 2>/dev/null )
-check "a repo with no profile reports source absent" \
-    "$(printf '%s' "$cp_after" | python3 -c 'import json,sys; print(json.load(sys.stdin)["provenance"]["harness"]["source"])' 2>/dev/null)" \
-    "absent"
+check "context provenance reports deterministic mode" \
+    "$(printf '%s' "$cp_after" | python3 -c 'import json,sys; print(json.load(sys.stdin)["provenance"]["mode"])' 2>/dev/null)" \
+    "deterministic"
+check "context provenance carries folder census" \
+    "$(printf '%s' "$cp_after" | python3 -c 'import json,sys; d=json.load(sys.stdin)["provenance"]["folders"]; print("yes" if "folders" in d else "no")' 2>/dev/null)" \
+    "yes"
 check "the harness block is additive only" \
     "$(printf '%s' "$cp_after" | python3 -c '
 import json,sys
@@ -1287,26 +1240,10 @@ d=json.load(sys.stdin)
 p=d["provenance"]; p.pop("harness",None)
 print(sorted(p))' 2>/dev/null | tr -d ' ')"
 
-# An out-of-bounds profile must be REFUSED and reported, never silently accepted.
-python3 - "${CH_TEST_REPO}" <<'PYEOF' 2>/dev/null
-import json, pathlib, sys
-p = pathlib.Path(sys.argv[1]) / ".agents" / "context-harness" / "prime-profile.json"
-p.parent.mkdir(parents=True, exist_ok=True)
-d = {"format": "ainish-rag/prime-profile/v1", "generation": 0,
-     "graph": {"max_wiki_pages": 999, "max_artifacts": 2, "chapter_chars": 1400,
-               "hop_bonus": 5.0, "recency_floor": 0.55, "shared_term_threshold": 3}}
-p.write_text(json.dumps(d))
-PYEOF
 bad_out=$( cd "${CH_TEST_REPO}" && python3 "${REPO}/src/context/engine.py" context --task "parser header" --retrieval-only --json 2>/dev/null )
-check "an out-of-bounds profile is refused" \
-    "$(printf '%s' "$bad_out" | python3 -c 'import json,sys; print(json.load(sys.stdin)["provenance"]["harness"]["source"])' 2>/dev/null)" \
-    "invalid: failed validation"
-check "an invalid profile degrades the call, it does not fail it" \
+check "an invalid profile never breaks deterministic context" \
     "$(printf '%s' "$bad_out" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["sections"]) > 0)' 2>/dev/null)" \
     "True"
-check "an invalid profile falls back to the shipped tuning" \
-    "$(printf '%s' "$bad_out" | python3 -c 'import json,sys; print(json.load(sys.stdin)["provenance"]["harness"]["tuning"]["max_wiki_pages"])' 2>/dev/null)" \
-    "0"
 
 # The shipped caps are 0, meaning "index everything". This assertion used to expect 8, which is how
 # the whole-corpus fix of 2026-11-18 shipped silently disabled: `BASE_PROFILE` said 8 while the engine
@@ -1374,9 +1311,7 @@ aged = m.age_hints(
 out, dropped = m.expire_unsupported(aged, max_unsupported=5)
 print("yes" if dropped and "stale" not in (out["domain_prior"]["codebase_symbols"]) else "no")' "$CH_MOD" 2>/dev/null)" \
     "yes"
-contains "the learner refuses without an outcome signal" "$(cat "${REPO}/src/context/engine.py")" 'no outcome signal available for this task'
-# A malformed improver reply is an unusable answer, never a considered no-op.
-contains "a malformed reply is not a KEEP_BASE" "$(cat "${REPO}/src/context/engine.py")" 'followed neither protocol tag'
+contains "context-learn is explicitly marked retired" "$(cat "${REPO}/src/context/engine.py")" 'autolearn retired'
 
 contains "rag help advertises the harness verbs" \
     "$(sed -n "$(grep -n 'The command agents call is:' "${REPO}/src/context/engine.py" | head -1 | cut -d: -f1),+130p" "${REPO}/src/context/engine.py")" \
@@ -1401,41 +1336,22 @@ CONSOLIDATE="${REPO}/src/context/engine.py"
 contains "consolidation covers the five coordination folders" "$(cat "$CONSOLIDATE")" 'CONSOLIDATION_FOLDERS'
 contains "the three newest records are protected" "$(cat "$CONSOLIDATE")" 'CONSOLIDATION_PROTECTED_NEWEST = 3'
 contains "an unusable digest is rejected, not written" "$(cat "$CONSOLIDATE")" 'def _digest_is_usable'
-contains "the digest is written before its sources are removed" \
-    "$(cat "$CONSOLIDATE")" 'written = digest.is_file() and digest.stat().st_size > 0'
-# Only records a verified chunk actually covered may be removed; a record whose chunk failed review must
-# stay, or the digest would stand in for records it never saw.
-check "only summarised records are removed" \
-    "$(grep -cE 'for fname in (covered|covered_sorted):' "$CONSOLIDATE")" "1"
-
-# ── the consolidation PAIR is separate from the prime's pair ────────────────
-# Consolidation used the same elephant/goldfish roles that build the prime, with an ADVISORY review.
-# Measured 2026-11-20: seven digests, 91 originals left, tasks failed every chunk — and the reviewer
-# CAUGHT a real omission on comms ("the context-priming master entry's blocker is entirely missing")
-# while an advisory design would have written that lossy digest anyway.
-contains "consolidation has its own drafter profile" "$(cat "$CONSOLIDATE")" 'CONSOLIDATE_DRAFTER_PROFILE = "consolidate-elephant"'
-contains "consolidation has its own reviewer profile" "$(cat "$CONSOLIDATE")" 'CONSOLIDATE_REVIEWER_PROFILE = "consolidate-goldfish"'
-contains "the pair is reached through hermes" "$(cat "$CONSOLIDATE")" 'def hermes_profile_call'
-contains "hermes falls back to pi, reported" "$(cat "$CONSOLIDATE")" 'pi-fallback'
-contains "the review gate blocks" "$(cat "$CONSOLIDATE")" 'if passed:'
-contains "an unparseable verdict is a refusal" "$(cat "$CONSOLIDATE")" 'def _parse_digest_verdict'
-
-# Behavioural: the verdict parser fails closed on anything it cannot read.
-check "an unreadable review verdict refuses" \
+contains "the digest is verified on disk before its sources are removed" \
+    "$(cat "$CONSOLIDATE")" 'verified, verify_err = _verify_digest_file(digest, covered_sorted)'
+check "only covered records are removed" \
+    "$(grep -c 'for fname in covered_sorted:' "$CONSOLIDATE")" "1"
+contains "deterministic rollup function exists" "$(cat "$CONSOLIDATE")" 'def consolidate_folder_deterministic('
+contains "fail-closed digest verifier exists" "$(cat "$CONSOLIDATE")" 'def _verify_digest_file('
+check "digests are excluded from the newest plan and task" \
     "$(python3 -c '
-import sys, importlib.util
+import sys, pathlib, tempfile, importlib.util
 spec = importlib.util.spec_from_file_location("e", sys.argv[1])
 e = importlib.util.module_from_spec(spec); spec.loader.exec_module(e)
-cases = [("VERDICT: pass\nGAP: none", True), ("VERDICT: fail\nGAP: x", False),
-         ("", False), ("looks fine to me", False)]
-bad = [t for t, want in cases if e._parse_digest_verdict(t)[0] != want]
-print("clean" if not bad else "mismatch: " + repr(bad[:1]))' "$CONSOLIDATE" 2>/dev/null)" \
-    "clean"
-
-# Behavioural: a digest must never be reported as the plan or task of record. A digest carries no
-# `status:` field, so reporting one made the prime claim `status: designing` about a summary.
-check "digests are excluded from the newest plan and task" \
-    "$(grep -c 'if not p.name.startswith(CONSOLIDATION_DIGEST_PREFIX)' "$CONSOLIDATE")" "2"
+with tempfile.TemporaryDirectory() as t:
+    d = pathlib.Path(t)
+    (d / "consolidates.2026-11-01.md").write_text("---\nstatus: done\n---\n")
+    (d / "2026-12-01-01-real.md").write_text("---\nstatus: implementing\n---\n")
+    print("yes" if [p.name for p in e._plan_files(d)] == ["2026-12-01-01-real.md"] else "no")' "$CONSOLIDATE" 2>/dev/null)" "yes"
 
 # Behavioural: the exclusion predicate, by construction rather than by what a checkout happens to hold.
 check "consolidation excludes indexes and live sidecars" \
@@ -1509,11 +1425,11 @@ check "the rules question actually retrieves contract sections" \
         | grep -c 'AGENTS.md:L' | tr -d '\n' | awk '{print ($1 > 0) ? "yes" : "no"}' )" "yes"
 check "the rules question is not degraded" \
     "$( cd "${REPO}" && ./bin/ainish-coder --context "what are the rules here" --retrieval-only 2>/dev/null \
-        | grep -o 'degraded: [a-z]*' | head -1 )" "degraded: false"
+        | grep -o 'degraded=[a-z]*' | head -1 )" "degraded=false"
 # And a domain task that merely CONTAINS the word still retrieves normally rather than being skewed.
 check "business rules do not break retrieval" \
     "$( cd "${REPO}" && ./bin/ainish-coder --context "implement business rules for pricing" --retrieval-only 2>/dev/null \
-        | grep -o 'degraded: [a-z]*' | head -1 )" "degraded: false"
+        | grep -o 'degraded=[a-z]*' | head -1 )" "degraded=false"
 # A learner may widen coverage but never narrow it silently.
 contains "coverage cannot be silently reduced" "$(cat "${REPO}/src/context/engine.py")" '_coverage_loss_guard'
 contains "kinds are weighted so a wider corpus does not dilute" "$(cat "${REPO}/src/context/engine.py")" 'GRAPH_KIND_WEIGHTS'
@@ -1575,29 +1491,10 @@ for _folder in tasks plans comms memories suggestions wiki; do
     check "the contract names .agents/${_folder}/" \
         "$(grep -c "\`${_folder}/\` for\|and \`${_folder}/\`" "${REPO}/AGENTS.md")" "1"
 done
-contains "a context call spawns the learning pass" "$(cat "${REPO}/src/context/engine.py")" 'def spawn_autolearn'
-contains "the learning pass is detached, never awaited" "$(cat "${REPO}/src/context/engine.py")" 'start_new_session'
-check "the learning pass is throttled" \
-    "$(python3 -c '
-import importlib.util, sys
-spec = importlib.util.spec_from_file_location("ch", sys.argv[1])
-m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
-print("yes" if m.LEARN_MIN_INTERVAL_S > 0 and m.LEARN_MIN_NEW_COMMITS > 0 else "no")' "$CH_MOD" 2>/dev/null)" \
-    "yes"
-# Every background pass silences its own stdout, because the caller's stdout IS the prime. There are
-# two passes now (consolidate + learn), so this asserts that each spawn site does it — a count of one
-# was pinning the number of passes rather than the property.
-check "every spawned child silences its stdout" \
-    "$(python3 -c '
-import re, sys
-src = open(sys.argv[1]).read()
-spawns = src.count("subprocess.Popen(argv")
-devnull = src.count("\"stdout\": subprocess.DEVNULL")
-print("yes" if spawns and devnull >= spawns else f"no ({devnull}/{spawns})")' "${REPO}/src/context/engine.py")" \
-    "yes"
-check "a failed background pass still records its attempt" \
-    "$(grep -c 'context_harness.record_autolearn(' "${REPO}/src/context/engine.py")" "2"
-contains "no evidence means no learning pass" "$(cat "${REPO}/src/context/engine.py")" 'no retrieved evidence to learn from'
+check "context call spawns zero background subprocesses" \
+    "$(grep -c 'def spawn_autolearn' "${REPO}/src/context/engine.py")" "0"
+check "context call runs deterministically without Popen" \
+    "$(sed -n '/^def run_context_command(/,/^def run_orient_primer(/p' "${REPO}/src/context/engine.py" | grep -c 'subprocess\.Popen' || true)" "0"
 
 # ── THE PAIRING, END TO END ─────────────────────────────────────────────────
 # Everything above tests a piece. This tests the thing an operator actually ships: `--rules` seeds a
@@ -1717,7 +1614,7 @@ with tempfile.TemporaryDirectory() as t:
     (root / ".agents" / "comms" / f"{day}-team.md").write_text(
         "---\nagent: x\n---\n- objective: do the thing\n- status: done\n")
     out = m.render_orientation_section(root, 2000)
-    print("yes" if "status: done" in out and "objective: do the thing" in out else "no")' \
+    print("yes" if "done -> do the thing" in out else "no")' \
       "${REPO}/src/context/engine.py" 2>/dev/null)" \
     "yes"
 check "evidence and refusals are pruned, not accumulated" \

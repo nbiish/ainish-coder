@@ -592,7 +592,7 @@ OPTIONS:
     --latest               Read-only report: per branch, the newest commit and which machine holds it.
                            Asks every peer directly (bounded), because cached refs are stale by
                            definition — this is the "what is newest to work from" answer.
-    --doctor               Check peer SSH reachability, linked repos, PQC federation keys, Hermes
+    --doctor               Check peer SSH reachability, linked repos, PQC federation keys, and context engine
                            profiles, pi wiring, and loopback local-router health (supports --json).
     --bootstrap            When a peer is SSH-reachable but has no repository yet at the target path,
                            clone/initialize it from our bundle over SSH (ideal for fresh cloud hosts).
@@ -1044,8 +1044,8 @@ _ms_doctor() {
         done
         printf '],"federation_pqc":{"local_ready":%s,"pinned_peers":%d,"keys_dir":%s},' \
             "$fed_pqc_ok" "$fed_pinned" "$(_ms_json_str "$fed_keys_dir")"
-        printf '"context_agents":{"hermes_home":%s,"profiles_ready":%d,"profiles_total":%d,"pi_wired":%s,"router_url":%s,"router_up":%s}}\n' \
-            "$(_ms_json_str "$hhome")" "$ready_cnt" "${#ctx_profiles[@]}" "$pi_wired" "$(_ms_json_str "$router_url")" "$router_up"
+    printf '"context_agents":{"mode":"deterministic","engine_present":%s}}\n' \
+            "$([[ -f "${REPO_DIR}/src/context/engine.py" ]] && echo true || echo false)"
         (( issues == 0 )) && return 0 || return 1
     fi
 
@@ -1079,13 +1079,12 @@ _ms_doctor() {
     printf '  fed-pqc:  %s (local ML-KEM-768/ML-DSA-65=%s, pinned peers=%d)\n' "$fed_keys_dir" "$fed_pqc_ok" "$fed_pinned"
     [[ "$fed_pqc_ok" == "true" ]] && _ms_ok "local PQC federation primitives ready" \
         || _ms_skip "local Python lacks ML-KEM-768/ML-DSA-65 (install cryptography>=46 or uv)"
-    printf '  hermes:   %s (%d/%d context/consolidate profiles ready)\n' "$hhome" "$ready_cnt" "${#ctx_profiles[@]}"
-    (( ${#missing_profiles[@]} == 0 )) && _ms_ok "all 6 context/consolidate profiles present" \
-        || _ms_err "missing Hermes profiles: ${missing_profiles[*]} (run: ainish-coder --context-setup)"
-    [[ "$pi_wired" == "true" ]] && _ms_ok "pi models.json wired to local-router (${pidir}/models.json)" \
-        || _ms_err "pi models.json missing local-router wiring (run: ainish-coder --context-setup)"
-    [[ "$router_up" == "true" ]] && _ms_ok "local-router online at ${router_url}" \
-        || _ms_err "local-router unreachable at ${router_url}"
+    printf '  context:  deterministic engine (%s)\n' "${REPO_DIR}/src/context/engine.py"
+    if [[ -f "${REPO_DIR}/src/context/engine.py" ]]; then
+        _ms_ok "deterministic context engine present (zero Hermes/pi profiles needed)"
+    else
+        _ms_err "missing src/context/engine.py"
+    fi
     (( issues == 0 )) && return 0 || return 1
 }
 
