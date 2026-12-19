@@ -246,6 +246,40 @@ class TestDeterministicConsolidation(unittest.TestCase):
             self.assertIn("Second finished item", after)
             self.assertIn("Open item", after)
 
+    def test_orientation_skips_protocol_block_and_sorts_by_filename_date(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            day = engine.datetime.now(engine.timezone.utc).strftime("%Y-%m-%d")
+            _write(
+                root / ".agents" / "comms" / f"{day}-team.md",
+                "<PROTOCOL>\n### [<ISO-8601-UTC>] <agent>\n- status: <placeholder>\n</PROTOCOL>\n\n"
+                "### [2026-12-19T12:00Z] real-agent\n- status: active\n- objective: Real work item\n",
+            )
+            older = _write(root / ".agents" / "tasks" / "2026-11-01-10-old.md", "# Old\n- status: done\n")
+            newer = _write(root / ".agents" / "tasks" / "2026-12-19-10-new.md", "# New\n- status: in_progress\n")
+            # Force older file to have a NEWER mtime (simulating a git merge/checkout).
+            now = time.time()
+            os.utime(newer, (now - 100, now - 100))
+            os.utime(older, (now, now))
+            out = engine.render_orientation_section(root, 600)
+            self.assertNotIn("<placeholder>", out)
+            self.assertIn("Real work item", out)
+            self.assertIn("newest task record: `2026-12-19-10-new.md`", out)
+
+    def test_retrieve_context_surfaces_literal_filename_match(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(root / "src" / "example_tool.sh", "#!/bin/bash\necho hello\n")
+            res = engine.retrieve_context(
+                root,
+                "Add a flag to example_tool.sh",
+                None,
+                None,
+                {"retrieval_strategy": "hybrid_rerank", "candidate_pool_size": 8},
+            )
+            self.assertTrue(res["hits"])
+            self.assertEqual(res["hits"][0]["path"], "src/example_tool.sh")
+
 
 if __name__ == "__main__":
     unittest.main()
