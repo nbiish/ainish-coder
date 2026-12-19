@@ -4,7 +4,7 @@ slug: deterministic-context
 date: 2026-12-19
 status: done
 branch: refactor/deterministic-context
-worktree: /Users/nbiish/code/ainish-coder-wt-det-context
+worktree: ../ainish-coder-wt-det-context
 task_record: .agents/tasks/2026-12-19-02-deterministic-context.md
 operator: operator
 ---
