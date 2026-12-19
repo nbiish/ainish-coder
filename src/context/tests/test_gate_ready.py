@@ -111,7 +111,7 @@ class MasterSurfaceLensesTest(unittest.TestCase):
 
     def test_shared_rules_file_is_loaded_and_strip_ansi(self):
         with tempfile.TemporaryDirectory() as tmp:
-            rules_dir = Path(tmp) / "src" / "rag"
+            rules_dir = Path(tmp) / "src" / "context"
             rules_dir.mkdir(parents=True)
             (rules_dir / "master-surfaces.json").write_text(
                 json.dumps({"dependency_manifests": ["poetry.lock"]}), encoding="utf-8"
