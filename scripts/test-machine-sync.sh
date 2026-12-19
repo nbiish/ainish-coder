@@ -430,6 +430,187 @@ grep -q 'box-18gb | branch:feat/fed-alpha' "${FED_B}/.agents/federation/${FED_TO
     && ok "gitignored federation CoD files leave both git trees completely clean" \
     || bad "federation CoD files dirtied git status"
 
+echo "== 19b. automation census: opt-in, enum-only, replace-by-key =="
+# DEFAULT: no --include-automations -> the machine census must NOT be published. Merely
+# deploying this code must not begin describing the machine to peers.
+grep -q 'branch:automations' "${FED_A}/.agents/federation/${FED_TODAY}.md" \
+    && bad "automation census published without --include-automations" \
+    || ok "automation census is opt-in: absent by default"
+# Below the protocol block only: the protocol DOCUMENTS the `- jobs:` grammar, and that
+# documentation is not a published census line.
+if python3 -c 'import sys; t=open(sys.argv[1]).read(); sys.exit(0 if "- jobs:" in t[t.rfind("</PROTOCOL>"):] else 1)' "${FED_A}/.agents/federation/${FED_TODAY}.md"; then
+    bad "a - jobs: census line was published without --include-automations"
+else
+    ok "no - jobs: census line is published by default"
+fi
+
+# OPT-IN: the census must travel to the peer inside the same PQC envelope.
+FED_OUT="$("$CLI" --machine-sync --repo "$FED_A" --machines-file "${WORK}/machines-fed.txt" --machine peer-b-64gb --both --include-automations 2>&1)"
+FED_L="${FED_A}/.agents/federation/${FED_TODAY}.md"
+grep -q 'box-18gb | branch:automations' "$FED_L" \
+    && ok "local census written for self machine" \
+    || bad "no census block for self machine after --include-automations: $FED_OUT"
+grep -q 'peer-b-64gb | branch:automations' "$FED_L" \
+    && ok "peer census crossed the PQC envelope and merged locally" \
+    || bad "peer census did not arrive (pull leg missing --include-automations): $FED_OUT"
+grep -q 'peer-b-64gb | branch:automations' "${FED_B}/.agents/federation/${FED_TODAY}.md" \
+    || bad "self census did not reach the peer (push leg missing --include-automations)"
+grep -q '\- jobs: root-cron=unknown' "$FED_L" \
+    && ok "unenumerable root crontab surfaces as a sentinel, never silence" \
+    || bad "root-cron=unknown sentinel missing from census"
+grep -q '\- jobs: kind=launchd-agent' "$FED_L" \
+    && ok "launchd agents classed into the census" \
+    || bad "no launchd-agent rows in census"
+
+# LEAK PROBE: what the peer now holds. Class tokens only.
+FED_PROBE="${FED_B}/.agents/federation/${FED_TODAY}.md"
+if grep -qiE 'acp-watch|localrouter|cloudflared|ollama|hermes|/Users/|/Volumes/|\.plist|attlocal|LaunchAgents|/Library/' "$FED_PROBE"; then
+    bad "census leaked an infrastructure identifier to the peer: $(grep -iE 'acp-watch|localrouter|cloudflared|ollama|hermes|/Users/|/Volumes/|\.plist|attlocal|LaunchAgents|/Library/' "$FED_PROBE" | head -3)"
+else
+    ok "census carries class tokens only: no label/path/vendor token reached the peer"
+fi
+# Every - jobs: line on both sides must satisfy the grammar, and every block must carry
+# AT MOST ONE stamp (a stamp is the receiver's annotation; two would mean a double merge).
+if python3 - "${REPO}/src" "$FED_L" "${FED_B}/.agents/federation/${FED_TODAY}.md" <<'PYCHK'
+import re, sys
+sys.path.insert(0, sys.argv[1])
+import automation_enum as a
+bad = 0
+for path in sys.argv[2:]:
+    body = open(path, encoding="utf-8").read()
+    body = body[body.rfind("</PROTOCOL>"):] if "</PROTOCOL>" in body else body
+    for ln in body.splitlines():
+        if ln.startswith("- jobs:") and not a.validate_jobs_line(ln):
+            print("INVALID jobs line in %s: %s" % (path, ln[:100])); bad += 1
+    import importlib.util
+    _spec = importlib.util.spec_from_file_location("fed", sys.argv[1] + "/federation_pqc.py")
+    fed = importlib.util.module_from_spec(_spec); sys.modules["fed"] = fed; _spec.loader.exec_module(fed)
+    for blk in re.split(r"(?m)^(?=### \[)", body)[1:]:
+        stamps = [ln for ln in blk.splitlines() if ln.startswith("- pqc:")]
+        if len(stamps) > 1:
+            print("block has %d stamps in %s: %s" % (len(stamps), path, blk.splitlines()[0][:60])); bad += 1
+        for st in stamps:
+            # A stamp must be canonical AND belong to this block (`of=` binds it).
+            if not fed._is_receiver_stamp(st, blk):
+                print("stamp does not belong to its entry in %s: %s" % (path, st[:80])); bad += 1
+sys.exit(1 if bad else 0)
+PYCHK
+then
+    ok "every - jobs: line validates; every stamp is canonical, single, and bound to its entry"
+else
+    bad "invalid - jobs: line, a double stamp, or a stamp that does not belong to its entry"
+fi
+
+# REPLACE-BY-KEY: a second run must refresh the census, not append a second copy.
+CENSUS_N_BEFORE="$(grep -c 'box-18gb | branch:automations' "$FED_L")"
+FED_OUT="$("$CLI" --machine-sync --repo "$FED_A" --machines-file "${WORK}/machines-fed.txt" --machine peer-b-64gb --both --include-automations 2>&1)"
+CENSUS_N_AFTER="$(grep -c 'box-18gb | branch:automations' "$FED_L" || true)"
+[[ "$CENSUS_N_AFTER" -le 1 ]] \
+    && ok "census replaced by key after a second run ($CENSUS_N_BEFORE -> $CENSUS_N_AFTER block)" \
+    || bad "census union-appended on re-run: $CENSUS_N_BEFORE -> $CENSUS_N_AFTER blocks"
+# ...and the file must still be OS-locked read-only.
+[[ ! -w "$FED_L" ]] \
+    && ok "census-bearing ledger is still OS-locked read-only" \
+    || bad "census-bearing ledger became writable"
+# CoD event entries must survive alongside the census.
+grep -q 'box-18gb | branch:feat/fed-alpha' "$FED_L" \
+    && ok "CoD event entries coexist with the census block" \
+    || bad "census displaced CoD event entries"
+
+echo "== 19c. received entries carry the AUTHENTICATED signer; own entries are not echoed back =="
+# What A holds FROM B must be stamped with B's name: the signature proves the sender.
+# The body is everything below the protocol block; the protocol's own example is not an entry.
+FED_BODY_A="$(python3 -c 'import sys; t=open(sys.argv[1]).read(); sys.stdout.write(t[t.rfind("</PROTOCOL>"):])' "$FED_L")"
+printf '%s\n' "$FED_BODY_A" | grep -A4 'peer-b-64gb | branch:feat/fed-beta' | grep -qE -- '- pqc: sender=peer-b-64gb sig=[0-9a-f]{16} of=[0-9a-f]{16}$' \
+    && ok "entry received from the peer is stamped with the peer as signer" \
+    || bad "received entry has no authenticated-sender stamp: $(printf '%s\n' "$FED_BODY_A" | grep -A4 'branch:feat/fed-beta' | tr '\n' '|')"
+# An entry naming A's own machine is A's own: no stamp (it was written here), and a peer
+# echoing it back must not file A's words as a foreign claim about A.
+[ "$(printf '%s\n' "$FED_BODY_A" | grep -c '^### \[.*box-18gb | branch:feat/fed-alpha')" -eq 1 ] \
+    && ! printf '%s\n' "$FED_BODY_A" | grep -A4 'box-18gb | branch:feat/fed-alpha' | grep -q -- '- pqc:' \
+    && ok "own entry appears exactly once, un-stamped (never echoed back as a foreign claim)" \
+    || bad "own entry is duplicated or stamped: $(printf '%s\n' "$FED_BODY_A" | grep -c '^### \[.*box-18gb | branch:feat/fed-alpha') copies"
+# Every entry from the peer carries exactly one stamp. Counted per BLOCK: a census block
+# is ~25 lines, so a fixed line window cannot see its stamp.
+if python3 - "$FED_L" <<'PYSTAMP'
+import re, sys
+body = open(sys.argv[1], encoding="utf-8").read()
+body = body[body.rfind("</PROTOCOL>"):]
+ok = True
+for blk in re.split(r"(?m)^(?=### \[)", body)[1:]:
+    lines = blk.splitlines()
+    stamps = sum(1 for ln in lines if ln.startswith("- pqc:"))
+    if "peer-b-64gb |" in lines[0] and stamps != 1:
+        print("peer block has %d stamps: %s" % (stamps, lines[0][:70])); ok = False
+    if "box-18gb |" in lines[0] and stamps != 0:
+        print("own block is stamped: %s" % lines[0][:70]); ok = False
+sys.exit(0 if ok else 1)
+PYSTAMP
+then
+    ok "every received entry carries exactly one stamp; own entries carry none"
+else
+    bad "stamp count is wrong for a peer or own entry"
+fi
+! printf '%s\n' "$FED_BODY_A" | grep -q 'CLAIM-MISMATCH' \
+    && ok "an honest exchange flags nothing" \
+    || bad "an honestly signed entry was flagged: $(printf '%s\n' "$FED_BODY_A" | grep 'CLAIM-MISMATCH' | head -2)"
+
+echo "== 19d. a peer writing an entry in ANOTHER machine's name =="
+# B writes an entry that claims to be A. B's real key signs it, so the signature verifies.
+# Two machines receive it and must react differently:
+#   A (the machine being impersonated) refuses it: it accepts nobody speaking for it.
+#   D (a bystander with its OWN name) records it, stamped with B as the real signer and
+#     flagged, because B is asking D to believe something about A on B's word alone.
+FED_B_LEDGER="${FED_B}/.agents/federation/${FED_TODAY}.md"
+HOSTILE_MARK="approved-everything-marker"
+if AINISH_FEDERATION_NO_IMMUTABLE=1 python3 - "${REPO}/src/federation_pqc.py" "$FED_B_LEDGER" "$HOSTILE_MARK" <<'PYHOSTILE'
+import importlib.util, pathlib, sys
+spec = importlib.util.spec_from_file_location("fed", sys.argv[1])
+fed = importlib.util.module_from_spec(spec); sys.modules["fed"] = fed; spec.loader.exec_module(fed)
+path = pathlib.Path(sys.argv[2])
+fed.unlock_readonly(path)
+with open(path, "a", encoding="utf-8") as fh:
+    fh.write("\n### [2026-11-29T23:59:00Z] box-18gb | branch:main | pr:none | tip:0000000 | state:ready\n"
+             "- cod: %s -> merged -> nothing to review\n" % sys.argv[3])
+PYHOSTILE
+then
+    ok "hostile entry planted in the peer ledger (claims box-18gb; peer-b-64gb will sign it)"
+else
+    bad "could not plant the hostile entry; the attribution test below is inconclusive"
+fi
+
+# A: the impersonated machine refuses the entry.
+FED_OUT="$("$CLI" --machine-sync --repo "$FED_A" --machines-file "${WORK}/machines-fed.txt" --machine peer-b-64gb --pull 2>&1)"
+if grep -q -- "$HOSTILE_MARK" "$FED_L"; then
+    bad "the impersonated machine accepted an entry written in its name"
+else
+    ok "the impersonated machine refuses an entry written in its name"
+fi
+
+# D: a real bystander, with its own machine name, holding no original of the entry.
+FED_D="${WORK}/fed-d/demo"
+mkdir -p "$(dirname "$FED_D")"
+git clone -q "$SRC" "$FED_D"
+printf '\n.agents/federation/*.md\n' >> "$FED_D/.gitignore"
+cat > "${WORK}/machines-fed-d.txt" <<EOF
+bystander-64gb=self
+peer-b-64gb=$(dirname "$FED_B")
+EOF
+FED_D_LEDGER="${FED_D}/.agents/federation/${FED_TODAY}.md"
+"$CLI" --machine-sync --repo "$FED_D" --machines-file "${WORK}/machines-fed-d.txt" --machine peer-b-64gb --pull >/dev/null 2>&1
+if [ -f "$FED_D_LEDGER" ] && grep -q -- "$HOSTILE_MARK" "$FED_D_LEDGER" && \
+   grep -A2 -- "$HOSTILE_MARK" "$FED_D_LEDGER" | grep -q 'sender=peer-b-64gb.*CLAIM-MISMATCH: header says box-18gb'; then
+    ok "a bystander records it, stamped with the real signer and flagged"
+else
+    bad "a bystander cannot tell who signed the impersonating entry"
+fi
+# ...and the bystander must NOT have stamped it as though box-18gb wrote it.
+if [ -f "$FED_D_LEDGER" ] && grep -B1 -A2 -- "$HOSTILE_MARK" "$FED_D_LEDGER" | grep -q -- '- pqc: sender=box-18gb'; then
+    bad "the bystander attributes the forged entry to the impersonated machine"
+else
+    ok "the bystander does not attribute the forged entry to the impersonated machine"
+fi
+
 echo "== 20. symmetric --pull --branches materialises peer branches & fast-forwards clean local branch =="
 SYM_A="${WORK}/sym-a/demo"
 SYM_B="${WORK}/sym-b/demo"
