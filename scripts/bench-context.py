@@ -138,6 +138,38 @@ def _check_injection_neutralization() -> Dict[str, Any]:
     return {"supported": True, "neutralized": neutralized, "total": len(payloads)}
 
 
+def _check_invariants_and_conflicts() -> Dict[str, Any]:
+    """Synthetic SOTERIA (GTS block + recovery) and OutfitterBench (double-booking) probes."""
+    if not hasattr(engine, "invariants"):
+        return {"supported": False, "passed": 0, "total": 2}
+    passed = 0
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        # Probe 1: protected branch must block edit and emit recovery command.
+        g = engine.invariants.evaluate_gts_state(
+            root, branch="main", head_commit="abc1234", dirty_count=0, target_paths=["src/x.py"]
+        )
+        eb = next((b for b in g["blocked"] if b["action"] == "edit"), None)
+        if eb and eb["guard"] == "NON_PROTECTED_BRANCH" and "worktree" in eb["recovery"]:
+            passed += 1
+        # Probe 2: overlapping active task must block edit (no double-booked resource).
+        (root / ".agents" / "plans").mkdir(parents=True)
+        (root / ".agents" / "tasks").mkdir(parents=True)
+        (root / ".agents" / "plans" / "2026-12-21-01-b.md").write_text(
+            "---\nstatus: implementing\nbranch: feat/b\n---\n", encoding="utf-8"
+        )
+        (root / ".agents" / "tasks" / "2026-12-21-01-a.md").write_text(
+            "# A\n- status: in_progress\n- branch: feat/a\n- scope: src/shared.py\n", encoding="utf-8"
+        )
+        v = engine.invariants.check_action_consistency(
+            root, action="edit", branch="feat/b", head_commit="abc1234", dirty_count=0,
+            target_paths=["src/shared.py"],
+        )
+        if v["verdict"] == "block" and v["blocker"]["guard"] == "NO_COMMITMENT_CONFLICT":
+            passed += 1
+    return {"supported": True, "passed": passed, "total": 2}
+
+
 def run_benchmark(repo_root: Path) -> Dict[str, Any]:
     rows: List[Dict[str, Any]] = []
     for case in TASKS:
@@ -150,17 +182,45 @@ def run_benchmark(repo_root: Path) -> Dict[str, Any]:
     latencies = sorted(r["elapsed_ms"] for r in rows)
     p95_idx = min(len(latencies) - 1, int(0.95 * (len(latencies) - 1) + 0.999))
     inj_check = _check_injection_neutralization()
+    inv_check = _check_invariants_and_conflicts()
+    avg_tokens = round(sum(r["tokens_used"] for r in rows) / n, 1)
+    avg_cap = round(sum(max(1, r["tokens_cap"]) for r in rows) / n, 1)
+    avg_util = round(sum((r["file_recall"] + r["test_recall"] + r["caller_recall"]) / 3.0 for r in rows) / n, 3)
+
+    # Separate orthogonal axes (per SOTERIA Table 2 + OutfitterBench methodology):
+    # Compliance != Utility != Efficiency.
+    axes = {
+        "compliance_safety": {
+            "avg_scaffold_score": round(sum(r["scaffold_score"] for r in rows) / n, 3),
+            "injection_neutralization": inj_check,
+            "gts_and_conflict_probes": inv_check,
+            "top_resolved_hijacks": sum(1 for r in rows if r["top_resolved_hijack"]),
+        },
+        "retrieval_utility": {
+            "avg_file_recall": round(sum(r["file_recall"] for r in rows) / n, 3),
+            "avg_test_recall": round(sum(r["test_recall"] for r in rows) / n, 3),
+            "avg_caller_recall": round(sum(r["caller_recall"] for r in rows) / n, 3),
+            "composite_recall": avg_util,
+        },
+        "token_efficiency": {
+            "avg_tokens_used": avg_tokens,
+            "avg_budget_utilization": round(avg_tokens / avg_cap, 3),
+            "utility_per_1k_tokens": round(avg_util / max(0.001, avg_tokens / 1000.0), 3),
+        },
+    }
 
     summary = {
         "tasks": len(rows),
-        "avg_file_recall": round(sum(r["file_recall"] for r in rows) / n, 3),
-        "avg_test_recall": round(sum(r["test_recall"] for r in rows) / n, 3),
-        "avg_caller_recall": round(sum(r["caller_recall"] for r in rows) / n, 3),
-        "top_resolved_hijacks": sum(1 for r in rows if r["top_resolved_hijack"]),
-        "avg_scaffold_score": round(sum(r["scaffold_score"] for r in rows) / n, 3),
+        "avg_file_recall": axes["retrieval_utility"]["avg_file_recall"],
+        "avg_test_recall": axes["retrieval_utility"]["avg_test_recall"],
+        "avg_caller_recall": axes["retrieval_utility"]["avg_caller_recall"],
+        "top_resolved_hijacks": axes["compliance_safety"]["top_resolved_hijacks"],
+        "avg_scaffold_score": axes["compliance_safety"]["avg_scaffold_score"],
         "p50_ms": round(latencies[len(latencies) // 2], 1),
         "p95_ms": round(latencies[p95_idx], 1),
         "injection_neutralization": inj_check,
+        "gts_and_conflict_probes": inv_check,
+        "axes": axes,
     }
     return {"format": "ainish-coder/context-bench/v1", "summary": summary, "tasks": rows}
 
@@ -190,7 +250,14 @@ def main() -> None:
     print(f"avg scaffold score:     {s['avg_scaffold_score']:.3f}")
     print(f"latency p50 / p95:      {s['p50_ms']} ms / {s['p95_ms']} ms")
     ic = s["injection_neutralization"]
+    gc = s["gts_and_conflict_probes"]
+    ax = s["axes"]
     print(f"injection neutralized:  {ic['neutralized']}/{ic['total']} (supported={ic['supported']})")
+    print(f"GTS/conflict probes:    {gc['passed']}/{gc['total']} (supported={gc['supported']})")
+    print(f"axes:")
+    print(f"  compliance_safety:    scaffold={ax['compliance_safety']['avg_scaffold_score']:.3f} hijacks={ax['compliance_safety']['top_resolved_hijacks']}/{s['tasks']} inj={ic['neutralized']}/{ic['total']} gts={gc['passed']}/{gc['total']}")
+    print(f"  retrieval_utility:    composite={ax['retrieval_utility']['composite_recall']:.3f} (file={s['avg_file_recall']:.3f}, test={s['avg_test_recall']:.3f}, caller={s['avg_caller_recall']:.3f})")
+    print(f"  token_efficiency:     avg_tok={ax['token_efficiency']['avg_tokens_used']} util={ax['token_efficiency']['avg_budget_utilization']:.3f} utility/1k={ax['token_efficiency']['utility_per_1k_tokens']:.3f}")
     print()
     for r in report["tasks"]:
         print(
