@@ -78,14 +78,24 @@ _SYMBOL_PATTERNS: Tuple[re.Pattern[str], ...] = (
 )
 
 
+_PATH_LIKE_RE = re.compile(
+    r"(?:(?:bin|src|scripts|config|\.agents|\.github)/[A-Za-z0-9_./-]+|\b[A-Za-z0-9_.-]+\.(?:py|sh|mjs|js|ts|tsx|rs|go|toml|json|ya?ml|md)\b)"
+)
+
+
+def strip_paths_for_intent(task: str) -> str:
+    """Remove file/directory path literals before intent classification so names like `test-pqc-dist.sh` or `deploy_rules_sync.sh` do not skew mode detection."""
+    return _PATH_LIKE_RE.sub(" ", task or "")
+
+
 def classify_task_mode(task: str) -> str:
     """Deterministically classify a request into one concise engineering mode."""
-    low = (task or "").lower()
+    low = strip_paths_for_intent(task).lower()
     if re.search(r"\b(secret|secrets|security|opsec|scrub|vuln|vulnerability|injection|cve|pqc|auth|bypass|audit)\b", low):
         return "security"
     if any(w in low for w in ("what are the rules", "contract say", "policy", "governance")):
         return "rules"
-    if re.search(r"\b(fix|bug|error|broken|crash|fail|failing|regression|stale|silently)\b", low):
+    if re.search(r"\b(fix|bug|error|broken|crash|fail|failing|flaky|regression|stale|silently)\b", low):
         return "fix"
     if any(w in low for w in ("explain", "how does", "how is", "walk me through", "what does", "describe", "why does")):
         return "explain"
@@ -185,20 +195,30 @@ def extract_path_tokens(task: str, repo_root: Path, *, max_tokens: int = 4) -> L
     return resolved
 
 
-def extract_symbols(lines: Sequence[str], *, limit: int = 8) -> List[str]:
-    """Extract top function/class definitions with 1-based line numbers."""
-    found: List[str] = []
+def extract_symbols(
+    lines: Sequence[str],
+    *,
+    limit: int = 6,
+    focus_line: int = 1,
+    query_terms: Sequence[str] = (),
+) -> List[str]:
+    """Extract function/class definitions ranked by query-term match and proximity to `focus_line`."""
+    raw_syms: List[Tuple[int, int, str]] = []
+    qterms = [t.lower() for t in query_terms if t]
+    seen_names: set = set()
     for idx, line in enumerate(lines, 1):
         for pat in _SYMBOL_PATTERNS:
             m = pat.match(line)
             if m:
-                sym = f"{m.group(1)}:L{idx}"
-                if sym not in found:
-                    found.append(sym)
+                name = m.group(1)
+                if name not in seen_names:
+                    seen_names.add(name)
+                    name_low = name.lower()
+                    q_hits = sum(1 for t in qterms if t in name_low)
+                    raw_syms.append((q_hits, -abs(idx - focus_line), f"{name}:L{idx}"))
                 break
-        if len(found) >= limit:
-            break
-    return found
+    raw_syms.sort(key=lambda item: (-item[0], -item[1]))
+    return [sym for _, _, sym in raw_syms[:limit]]
 
 
 def extract_focused_snippet(
@@ -207,7 +227,8 @@ def extract_focused_snippet(
     *,
     max_lines: int = 24,
 ) -> Tuple[int, int, str, List[str], List[str]]:
-    """Return `(start_line, end_line, cleaned_text, symbols, flags)` centered on best term match."""
+    """Return `(start_line, end_line, cleaned_text, symbols, flags)` centered on IDF-weighted best match."""
+    import math
     try:
         raw = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -215,20 +236,49 @@ def extract_focused_snippet(
     lines = raw.splitlines()
     if not lines:
         return 1, 1, "", [], []
-    symbols = extract_symbols(lines)
-    terms = _query_terms(task)
+    # Drop the target filename itself from query terms so generic words in the filename don't drown domain terms.
+    stripped_task = (task or "").replace(path.name, " ").replace(path.stem, " ")
+    terms = _query_terms(stripped_task)
+    # Include rare path-segment terms (e.g. `jobs` from `.agents/jobs/`) with boosted weight.
+    boosted_terms: set = set()
+    for seg in re.findall(r"\.agents/([A-Za-z0-9_-]+)/?", task or ""):
+        s_low = seg.lower()
+        if s_low:
+            boosted_terms.add(s_low)
+            if s_low not in terms:
+                terms.append(s_low)
     best_idx = 0
-    best_score = -1
-    # Prefer lines matching the exact `--flag` or domain keyword over generic boilerplate.
+    best_score = -1.0
     if terms:
-        for idx, line in enumerate(lines):
-            low = line.lower()
-            is_comment = low.lstrip().startswith(("#", "//", "/*", "*"))
-            hits = sum(1 for t in terms if t in low)
-            score = hits * 10 - (4 if is_comment else 0)
-            if hits > 0 and score > best_score:
-                best_score = score
-                best_idx = idx
+        total_lines = max(1, len(lines))
+        low_lines = [ln.lower() for ln in lines]
+        df: Dict[str, int] = {t: sum(1 for ll in low_lines if t in ll) for t in terms}
+        line_scores: List[float] = []
+        for low in low_lines:
+            stripped = low.lstrip()
+            if not stripped:
+                line_scores.append(0.0)
+                continue
+            is_comment = stripped.startswith(("#", "//", "/*", "*"))
+            s = 0.0
+            for t in terms:
+                if t in low and df[t] > 0:
+                    w = math.log(1.0 + total_lines / df[t])
+                    if t in boosted_terms:
+                        w *= 2.5
+                    s += w
+            if s > 0 and is_comment:
+                s *= 0.45
+            line_scores.append(s)
+        # Score 5-line sliding windows so clustered domain logic (`sha_jobs` + `DEPLOYED_JOBS`)
+        # beats an isolated English word (`missing`) elsewhere in the file.
+        win = 5
+        for idx in range(len(line_scores)):
+            w_end = min(len(line_scores), idx + win)
+            w_score = sum(line_scores[idx:w_end])
+            if w_score > best_score:
+                best_score = w_score
+                best_idx = idx + (w_end - idx) // 2
     if best_score > 0:
         half = max_lines // 2
         start_idx = max(0, best_idx - half)
@@ -238,6 +288,7 @@ def extract_focused_snippet(
         start_idx = 0
         end_idx = min(len(lines), max_lines)
 
+    symbols = extract_symbols(lines, focus_line=best_idx + 1, query_terms=terms)
     snippet = "\n".join(lines[start_idx:end_idx])
     cleaned, flags = scrub_untrusted_excerpt(snippet)
     return start_idx + 1, max(start_idx + 1, end_idx), cleaned, symbols, flags
@@ -303,17 +354,29 @@ def discover_related_files(
     # 2. Scan code/test files once for reverse references to target filenames/stems.
     token_map: Dict[str, List[str]] = {t: _derive_search_tokens(t) for t in targets}
     target_set = set(targets)
-    # Track sibling test files in the same domain (e.g. `federation_pqc` for `machine_sync.sh`).
-    extra_tokens: List[str] = []
+    # Track sibling test files in the same domain ONLY for test discovery, never as callers.
+    test_extra_tokens: List[str] = []
     for t in targets:
         low = t.lower()
         if "machine_sync" in low:
-            extra_tokens.extend(["test-machine-sync", "federation_pqc"])
+            test_extra_tokens.extend(["test-machine-sync", "federation_pqc"])
         if "deploy_opsec_ci" in low:
-            extra_tokens.extend(["opsec-ci.test", "opsec-gate"])
+            test_extra_tokens.extend(["opsec-ci.test", "opsec-gate"])
         if "ainish-coder" in low:
-            extra_tokens.extend(["test-pqc-dist"])
-    all_scan_tokens = list(dict.fromkeys([tok for toks in token_map.values() for tok in toks] + extra_tokens))
+            test_extra_tokens.extend(["test-pqc-dist"])
+    caller_tokens = list(dict.fromkeys(tok for t in targets if not _is_test_file(t) for tok in token_map[t]))
+    test_tokens = list(dict.fromkeys([tok for toks in token_map.values() for tok in toks] + test_extra_tokens))
+    all_scan_tokens = list(dict.fromkeys(test_tokens + caller_tokens))
+
+    # Real call-site patterns for callers (avoid prose/comment/string-list false positives).
+    caller_res = [
+        re.compile(
+            rf"(?im)^\s*(?:source\s+|\.\s+|bash\s+|sh\s+|python3?\s+|node\s+|import\s+|from\s+)"
+            rf"[^\n]*{re.escape(tok)}\b",
+        )
+        for tok in caller_tokens
+        if len(tok) >= 4
+    ]
 
     code_exts = {".py", ".sh", ".mjs", ".js", ".ts", ".tsx", ".rs", ".go", ".cmd", ".ps1"}
     tests: List[str] = []
@@ -342,13 +405,11 @@ def discover_related_files(
         except OSError:
             continue
         rel_low = rel.lower()
-        matched = any(tok in body_low or tok in rel_low for tok in all_scan_tokens)
-        if not matched:
-            continue
         if _is_test_file(rel):
-            if rel not in tests:
-                tests.append(rel)
-        else:
+            if any(tok in body_low or tok in rel_low for tok in test_tokens):
+                if rel not in tests:
+                    tests.append(rel)
+        elif caller_res and any(rx.search(body_low) for rx in caller_res):
             if rel not in callers:
                 callers.append(rel)
 

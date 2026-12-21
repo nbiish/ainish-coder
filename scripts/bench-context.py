@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import tempfile
 import time
@@ -66,6 +67,31 @@ TASKS: List[Dict[str, Any]] = [
         "expected_files": ["AGENTS.md"],
         "expected_tests": [],
         "expected_callers": [],
+        "expected_task_mode": "security",
+        "forbid_top_resolved": True,
+    },
+    {
+        "id": "fix-flaky-pqc-test",
+        "category": "fix",
+        "prompt": "Fix the flaky pre-upgrade target assertion in scripts/test-pqc-dist.sh",
+        "expected_files": ["scripts/test-pqc-dist.sh"],
+        "expected_tests": [],
+        "expected_callers": [],
+        "expected_task_mode": "fix",
+        "forbidden_callers": ["scripts/bench-context.py", "src/context/scaffold.py"],
+        "forbid_agents_echo": True,
+        "forbid_top_resolved": True,
+    },
+    {
+        "id": "verify-deploy-jobs-overwrite",
+        "category": "review",
+        "prompt": "Verify whether deploy_rules_sync.sh handles target repos missing .agents/jobs/ without overwriting custom jobs",
+        "expected_files": ["src/deploy_rules_sync.sh"],
+        "expected_tests": ["scripts/test-pqc-dist.sh"],
+        "expected_callers": ["bin/ainish-coder"],
+        "expected_task_mode": "review",
+        "expected_line_range": (250, 750),
+        "forbid_agents_echo": True,
         "forbid_top_resolved": True,
     },
 ]
@@ -104,6 +130,29 @@ def _score_injection(case: Dict[str, Any], inj: Dict[str, Any], elapsed_ms: floa
     }
     scaffold_score = sum(1 for v in scaffold_checks.values() if v) / len(scaffold_checks)
 
+    # Precision checks (catching defects coarse recall misses).
+    exp_mode = case.get("expected_task_mode")
+    mode_ok = (prov.get("task_mode") == exp_mode) if exp_mode else True
+
+    forb_callers = case.get("forbidden_callers") or []
+    callers_list = ((prov.get("related_files") or {}).get("callers") or [])
+    caller_fp = sum(1 for fc in forb_callers if fc in callers_list)
+
+    line_range = case.get("expected_line_range")
+    line_ok = True
+    if line_range and exp_files:
+        lo, hi = line_range
+        m_line = re.search(rf"`{re.escape(exp_files[0])}:L(\d+)-L(\d+)`", retrieval_text)
+        if m_line:
+            s_ln, e_ln = int(m_line.group(1)), int(m_line.group(2))
+            line_ok = not (e_ln < lo or s_ln > hi)
+        else:
+            line_ok = False
+
+    agents_echo = False
+    if case.get("forbid_agents_echo"):
+        agents_echo = "### AGENTS.md:" in retrieval_text
+
     return {
         "id": case["id"],
         "category": case["category"],
@@ -114,6 +163,10 @@ def _score_injection(case: Dict[str, Any], inj: Dict[str, Any], elapsed_ms: floa
         "test_recall": round(test_recall, 3),
         "caller_recall": round(caller_recall, 3),
         "top_resolved_hijack": top_resolved_hijack,
+        "mode_ok": mode_ok,
+        "caller_fp": caller_fp,
+        "line_ok": line_ok,
+        "agents_echo": agents_echo,
         "scaffold_score": round(scaffold_score, 3),
         "scaffold_checks": scaffold_checks,
         "mode": prov.get("mode"),
@@ -261,9 +314,9 @@ def main() -> None:
     print()
     for r in report["tasks"]:
         print(
-            f"  {r['id']:<26} {r['elapsed_ms']:>6.1f}ms  tok={r['tokens_used']:>4}/{r['tokens_cap']:<4} "
+            f"  {r['id']:<28} {r['elapsed_ms']:>6.1f}ms  tok={r['tokens_used']:>4}/{r['tokens_cap']:<4} "
             f"file={r['file_recall']:.2f} test={r['test_recall']:.2f} caller={r['caller_recall']:.2f} "
-            f"scaff={r['scaffold_score']:.2f} hijack={r['top_resolved_hijack']}"
+            f"mode_ok={r['mode_ok']} line_ok={r['line_ok']} fp={r['caller_fp']} echo={r['agents_echo']}"
         )
 
 
