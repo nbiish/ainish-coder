@@ -40,6 +40,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import context_harness  # noqa: E402
 import scaffold  # noqa: E402
 from scaffold import scrub_untrusted_excerpt  # noqa: E402
+import invariants  # noqa: E402
 
 # Embedding constants (DEFAULT_EMBED_DIM, DEFAULT_SERVER_PORT) were removed with the vector
 # subsystem on 2026-11-12; nothing in the engine names a model dimension or a server port now.
@@ -1605,7 +1606,9 @@ Codebase components in `{repo_name}` communicate across well-defined interfaces 
 - **One-Call Orientation:** `ainish-coder --context "<task>"` returns deterministic orientation (`AGENTS.md` digest, git branch/worktree/status, COMMS, federation CoD, newest task/plan, folder census), a task-conditioned `scaffold` (`mode`, branch guard, DOX chain, callers, owning tests, exact verify commands, checklist), and graph-first retrieval pointers with zero LLM or network calls (`offline_ready: true`).
 - **Model-Floor Scaffolding (`src/context/scaffold.py`):** Raises lower-capability and offline local fallback models by resolving extensionless and extensioned repo paths, centering snippets on term-dense code lines with symbol outlines, discovering reverse callers and owning tests, neutralizing bidi/zero-width/override injection cues in retrieved text, and stamping every envelope with a reproducible `context_sha256` digest.
 - **Deterministic Rollup:** `ainish-coder --context-consolidate` parses aged coordination records (beyond the 3 newest per folder) into `consolidates.<period>.md` with exact `sources:` provenance and fail-closed verification before removing originals.
-- **Empirical Evaluation (`scripts/bench-context.py`):** Measures target-file recall, test/caller blast-radius recall, resolved-noise hijacks, scaffold completeness, p50/p95 latency, and prompt-injection neutralization rate offline with zero LLM calls.
+- **Guarded Workflow Transitions & Commitment-Conflict Monitor (`src/context/invariants.py`):** Grounded in **SOTERIA** (He, Desai, Malik, Gupta — Princeton & Snowflake, Nov 2026) and **OutfitterBench** (Huang, Hong, Chen, Jiao, Liu, Ye — HIT, PKU, USTC, Nov 2026). Computes `ALLOWED` vs `BLOCKED` workflow transitions (`read`, `plan`, `edit`, `commit`, `pr_merge`) with explicit recovery commands, cross-checks active `.agents/tasks/`, today's `.agents/comms/`, and peer `.agents/federation/` WIP (after `</PROTOCOL>`) for overlapping commitments ("double-booking" prevention), and exposes `ainish-context context-check --action edit --paths ...`.
+- **Methodological Distinction (Compliance ≠ Utility):** Per SOTERIA Table 2 (100% guard compliance vs 18.6% hard-task success) and OutfitterBench (+76% business value from fixed deterministic rules over Opus 5.5), guard compliance is **necessary for safety, never sufficient for correctness or value**. `scripts/bench-context.py` therefore tracks Compliance/Safety, Retrieval Utility, and Token Efficiency as separate orthogonal axes.
+- **Empirical Evaluation (`scripts/bench-context.py`):** Measures target-file recall, test/caller blast-radius recall, resolved-noise hijacks, scaffold completeness, GTS guard/conflict detection, token efficiency, p50/p95 latency, and prompt-injection neutralization rate offline with zero LLM calls.
 """,
         "06-marketing-and-positioning.md": f"""# 06. Marketing & Positioning — {repo_name}
 
@@ -6972,7 +6975,14 @@ def run_context_command(
         dirty_count_cur = len([ln for ln in dirty_out.splitlines() if ln.strip()])
     except Exception:
         dirty_count_cur = 0
-    scaffold_cap = max(120, int(effective_budget * 0.20))
+    scaffold_cap = max(140, int(effective_budget * 0.24))
+    gts = invariants.evaluate_gts_state(
+        repo_root,
+        branch=branch_cur,
+        head_commit=commit,
+        dirty_count=dirty_count_cur,
+        target_paths=direct_paths,
+    )
     scaffold_text = scaffold.build_execution_scaffold(
         repo_root,
         task,
@@ -6983,12 +6993,15 @@ def run_context_command(
         related_files,
         token_cap=scaffold_cap,
     )
+    inv_lines = invariants.render_invariants_lines(gts)
+    if inv_lines:
+        scaffold_text = (scaffold_text + "\n" if scaffold_text else "") + "\n".join(inv_lines)
     if scaffold_text:
         sections.append(
             {
                 "source": "scaffold",
                 "text": scaffold_text,
-                "reason": f"deterministic execution rails for mode `{task_mode}` (callers, tests, verify commands, checklist)",
+                "reason": f"deterministic execution rails + GTS guards for mode `{task_mode}`",
                 "driver": None,
             }
         )
@@ -7042,6 +7055,12 @@ def run_context_command(
             "engine": "ainish-context/python",
             "related_files": related_files,
             "injection_flags": injection_flags,
+            "gts": {
+                "state": gts["state"],
+                "allowed": gts["allowed"],
+                "blocked": gts["blocked"],
+            },
+            "conflicts": gts["conflicts"],
             "folders": census_info,
         },
         degraded=degraded,
@@ -9031,6 +9050,20 @@ def main():
     digest_p.add_argument("--dry-run", action="store_true", help="Preview check/uncheck/prune changes without writing files")
     digest_p.add_argument("--json", action="store_true", help="Emit ainish-coder/context-digest/v1 JSON")
 
+    check_p = sub.add_parser(
+        "context-check",
+        help="SOTERIA-style pre-action Spec Monitor checking GTS guards and commitment conflicts",
+    )
+    check_p.add_argument(
+        "--action", default="edit", choices=["read", "plan", "edit", "commit", "pr_merge"],
+        help="Workflow action to validate (default: edit)",
+    )
+    check_p.add_argument(
+        "--paths", nargs="*", default=[],
+        help="Repo-relative target path(s) to check for active task/COMMS/peer WIP overlaps",
+    )
+    check_p.add_argument("--json", action="store_true", help="Emit ainish-coder/context-check/v1 JSON")
+
     wiki_rev_p = sub.add_parser(
         "context-wiki-review",
         help="Deterministically regenerate .agents/wiki/ (preserving ledger.md/ledger.sig) and recompile the wiki graph",
@@ -9234,6 +9267,39 @@ def main():
             json_out=bool(getattr(args, "json", False)),
         )
         if not result.get("ok"):
+            sys.exit(1)
+
+    elif args.subcommand == "context-check":
+        work_root = _learned_root(repo_root)
+        b_cur, c_cur = git_head_info(work_root)
+        try:
+            d_out = subprocess.run(
+                ["git", "status", "--porcelain"], cwd=str(work_root),
+                capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=5,
+            ).stdout
+            d_cnt = len([ln for ln in d_out.splitlines() if ln.strip()])
+        except Exception:
+            d_cnt = 0
+        verdict = invariants.check_action_consistency(
+            work_root,
+            action=str(getattr(args, "action", "edit") or "edit"),
+            branch=b_cur,
+            head_commit=c_cur,
+            dirty_count=d_cnt,
+            target_paths=list(getattr(args, "paths", None) or []),
+        )
+        if getattr(args, "json", False):
+            print(json.dumps(verdict, indent=2))
+        else:
+            print(f"context-check [{verdict['action']}]: {verdict['verdict'].upper()}")
+            if verdict["blocker"]:
+                b = verdict["blocker"]
+                print(f"  guard:    {b['guard']} ({b['reason']})")
+                print(f"  recovery: {b['recovery']}")
+            for c in verdict["gts"].get("conflicts") or []:
+                print(f"  conflict: {c['kind']} on {c['path']} via {c['source']}")
+            print(f"  note:     {verdict['note']}")
+        if verdict["verdict"] == "block":
             sys.exit(1)
 
     elif args.subcommand == "context-wiki-review":

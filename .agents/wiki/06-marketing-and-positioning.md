@@ -3,8 +3,8 @@ title: Marketing & Positioning
 aliases: ["marketing", "positioning", "value"]
 tags: [ainish/wiki/marketing, ainish/wiki/generated]
 up: "[[README]]"
-generated: 2026-12-21T01:50:33.660429+00:00
-source_commit: 7cf480c
+generated: 2026-12-21T18:11:24.737763+00:00
+source_commit: 305ff9e
 decision_source: structural
 ---
 # 06. Marketing & Positioning — ainish-coder
