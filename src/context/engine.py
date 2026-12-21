@@ -38,6 +38,8 @@ import uuid
 # contract: `context_harness.py` has no third-party imports of its own.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import context_harness  # noqa: E402
+import scaffold  # noqa: E402
+from scaffold import scrub_untrusted_excerpt  # noqa: E402
 
 # Embedding constants (DEFAULT_EMBED_DIM, DEFAULT_SERVER_PORT) were removed with the vector
 # subsystem on 2026-11-12; nothing in the engine names a model dimension or a server port now.
@@ -1599,9 +1601,11 @@ Codebase components in `{repo_name}` communicate across well-defined interfaces 
 - **Graph-First Corpus:** `.agents/wiki/*.md`, `AGENTS.md`, `llms.txt`, `.agents/{{comms,federation,memories,plans,suggestions,tasks}}`, `.agents/templates/`, `research/`, and staged learned skills.
 - **No Vector Store:** The EmbeddingGemma-2 / LanceDB subsystem was retired and deleted on 2026-11-12; retrieval runs deterministically on the compiled wiki knowledge graph.
 
-## 2. Single-Agent Deterministic Context & Consolidation
-- **One-Call Orientation:** `ainish-coder --context "<task>"` returns deterministic orientation (`AGENTS.md` digest, git branch/worktree/status, COMMS, federation CoD, newest task/plan, folder census) plus graph-first retrieval pointers with zero LLM calls.
+## 2. Single-Agent Deterministic Context, Model-Floor Scaffolding & Benchmark
+- **One-Call Orientation:** `ainish-coder --context "<task>"` returns deterministic orientation (`AGENTS.md` digest, git branch/worktree/status, COMMS, federation CoD, newest task/plan, folder census), a task-conditioned `scaffold` (`mode`, branch guard, DOX chain, callers, owning tests, exact verify commands, checklist), and graph-first retrieval pointers with zero LLM or network calls (`offline_ready: true`).
+- **Model-Floor Scaffolding (`src/context/scaffold.py`):** Raises lower-capability and offline local fallback models by resolving extensionless and extensioned repo paths, centering snippets on term-dense code lines with symbol outlines, discovering reverse callers and owning tests, neutralizing bidi/zero-width/override injection cues in retrieved text, and stamping every envelope with a reproducible `context_sha256` digest.
 - **Deterministic Rollup:** `ainish-coder --context-consolidate` parses aged coordination records (beyond the 3 newest per folder) into `consolidates.<period>.md` with exact `sources:` provenance and fail-closed verification before removing originals.
+- **Empirical Evaluation (`scripts/bench-context.py`):** Measures target-file recall, test/caller blast-radius recall, resolved-noise hijacks, scaffold completeness, p50/p95 latency, and prompt-injection neutralization rate offline with zero LLM calls.
 """,
         "06-marketing-and-positioning.md": f"""# 06. Marketing & Positioning — {repo_name}
 
@@ -4406,6 +4410,13 @@ def graph_retrieve(
             and not any(w in task.lower() for w in ("market", "position", "pitch", "value prop"))
         ):
             weight *= 0.45
+        # Demote resolved/superseded/retired coordination records so they never drown active work.
+        node_text_low = str(node.get("text") or "")[:400].lower()
+        if str(node.get("kind") or "") in ("suggestions", "tasks", "plans") and re.search(
+            r"(?m)^(?:- )?status:\s*(?:resolved|superseded|retired|abandoned)\b",
+            node_text_low,
+        ):
+            weight *= 0.40
         # The caller named this layer, so it answers the question rather than merely sharing words.
         if intent:
             weight *= float(intent.get(str(node.get("kind") or ""), 1.0))
@@ -4482,58 +4493,66 @@ def retrieve_context(
     graph = graph_retrieve(repo_root, task, want=max(6, want), settings=settings)
     literal_hits: List[Dict[str, Any]] = []
     seen_paths: set = set()
-    # Direct filename lookup: when the prompt names a real source file (e.g. `deploy_opsec_ci.sh`),
-    # surface it immediately rather than leaving it out of the markdown-only graph.
-    named_files = re.findall(
-        r"\b([A-Za-z0-9_./-]+\.(?:py|sh|mjs|js|ts|tsx|rs|go|toml|json|ya?ml))\b",
-        task,
-    )
-    for token in named_files[:4]:
-        base = Path(token).name
-        if not base or ".." in token:
+    injection_flags: List[str] = []
+    # Direct path lookup (extensioned AND extensionless like `bin/ainish-coder`) with term-density
+    # centered code windows, symbol outlines, and indirect prompt-injection scrubbing.
+    direct_candidates = scaffold.extract_path_tokens(task, repo_root, max_tokens=4)
+    rules_mode = scaffold.classify_task_mode(task) == "rules"
+    if rules_mode and (repo_root / "AGENTS.md").is_file() and "AGENTS.md" not in direct_candidates:
+        direct_candidates.insert(0, "AGENTS.md")
+    for rel in direct_candidates:
+        if rel in seen_paths:
             continue
-        direct = repo_root / token
-        matches: List[Path] = [direct] if direct.is_file() else []
-        if not matches:
-            for cand in repo_root.rglob(base):
-                if any(part in {".git", "node_modules", "target", ".scrolls", ".scrolls-ceremony", ".scrolls-prayer"} for part in cand.parts):
-                    continue
-                if cand.is_file():
-                    matches.append(cand)
-                    if len(matches) >= 2:
-                        break
-        for m in matches:
-            try:
-                rel = m.resolve().relative_to(repo_root.resolve()).as_posix()
-            except (OSError, ValueError):
-                continue
-            if rel in seen_paths:
-                continue
-            seen_paths.add(rel)
-            try:
-                snippet_lines = m.read_text(encoding="utf-8", errors="replace").splitlines()[:24]
-            except OSError:
-                continue
-            literal_hits.append({
-                "path": rel,
-                "start_line": 1,
-                "end_line": max(1, len(snippet_lines)),
-                "title": f"Direct file match: {rel}",
-                "content": "\n".join(snippet_lines),
-                "score": 1.0,
-                "decision_score": 1.0,
-                "decision_role": "direct_file",
-                "noul_band": "yes",
-                "decision_utility": 3.0,
-            })
+        target_file = repo_root / rel
+        if not target_file.is_file():
+            continue
+        seen_paths.add(rel)
+        s_line, e_line, cleaned_snippet, symbols, flags = scaffold.extract_focused_snippet(
+            target_file, task, max_lines=24
+        )
+        injection_flags.extend(flags)
+        if not cleaned_snippet:
+            continue
+        sym_suffix = f" | symbols: {', '.join(symbols)}" if symbols else ""
+        literal_hits.append({
+            "path": rel,
+            "start_line": s_line,
+            "end_line": e_line,
+            "title": f"Direct file match: {rel}{sym_suffix}",
+            "content": cleaned_snippet,
+            "score": 1.0,
+            "decision_score": 1.0,
+            "decision_role": "direct_file",
+            "noul_band": "yes",
+            "decision_utility": 3.0,
+        })
 
-    combined_hits = literal_hits + [h for h in graph["hits"] if h.get("path") not in seen_paths]
+    # Scrub graph hit excerpts too so weaker/local models never ingest unguarded injection cues.
+    cleaned_graph_hits: List[Dict[str, Any]] = []
+    for h in graph["hits"]:
+        if h.get("path") in seen_paths and not (rules_mode and h.get("path") == "AGENTS.md"):
+            continue
+        item = dict(h)
+        cleaned_c, gflags = scaffold.scrub_untrusted_excerpt(str(item.get("content") or ""))
+        if gflags:
+            injection_flags.extend(gflags)
+            item["content"] = cleaned_c
+        cleaned_graph_hits.append(item)
+
+    if rules_mode:
+        agents_g = [h for h in cleaned_graph_hits if h.get("path") == "AGENTS.md"]
+        other_g = [h for h in cleaned_graph_hits if h.get("path") != "AGENTS.md"]
+        combined_hits = agents_g + literal_hits + other_g
+    else:
+        combined_hits = literal_hits + cleaned_graph_hits
     if combined_hits:
         return {
             "hits": combined_hits[: max(6, want)],
             "mode": (f"direct_file+{graph['mode']}" if literal_hits else graph["mode"]),
             "sufficiency": evaluate_context_sufficiency(combined_hits),
             "corrective_terms": [],
+            "direct_paths": list(seen_paths),
+            "injection_flags": list(dict.fromkeys(injection_flags)),
         }
 
     # Graph-only. The vault and the `.agents` folders ARE the corpus, so a miss means the curated
@@ -4673,7 +4692,10 @@ def render_retrieval_section(
             continue
         seen_ptrs.add(key)
         score = float(hit.get("decision_score") or hit.get("score") or 0.0)
-        gist = _cod_gist(str(hit.get("content") or ""))
+        if hit.get("decision_role") == "direct_file" and hit.get("title"):
+            gist = str(hit["title"])[:110]
+        else:
+            gist = _cod_gist(str(hit.get("content") or ""))
         line = f"- `{path}:L{start}-L{end}` ({score:.2f}) -> {gist}"
         cost = estimate_tokens(line)
         if ptr_used + cost > ptr_budget and pointer_lines:
@@ -5221,6 +5243,10 @@ def render_injection_text(injection: Dict[str, Any]) -> str:
         f"mode={prov.get('mode') or 'deterministic'}",
         f"degraded={str(bool(injection.get('degraded'))).lower()}",
     ]
+    if prov.get("task_mode"):
+        meta_bits.append(f"task={prov['task_mode']}")
+    if prov.get("context_sha256"):
+        meta_bits.append(f"sha={prov['context_sha256']}")
     if prov.get("route_note"):
         meta_bits.append(f"route={prov['route_note']}")
 
@@ -6908,7 +6934,12 @@ def run_context_command(
             degrade_notes.append(wiki_note)
             degraded = True
 
+    task_mode = scaffold.classify_task_mode(task)
     retrieved = retrieve_context(repo_root, task, client, store, route_decision)
+    direct_paths = list(retrieved.get("direct_paths") or [])
+    injection_flags = list(retrieved.get("injection_flags") or [])
+    related_files = scaffold.discover_related_files(repo_root, direct_paths)
+
     retrieval_text = render_retrieval_section(retrieved["hits"], repo_root, caps["retrieval"], task=task)
     if not retrieval_text and retrieved["mode"] != "skipped_by_route":
         retrieval_text = render_file_fallback_section(repo_root, task, caps["retrieval"])
@@ -6917,7 +6948,7 @@ def run_context_command(
             degraded = True
 
     sections: List[Dict[str, Any]] = []
-    orientation_cap = max(140, int(effective_budget * 0.30))
+    orientation_cap = max(140, int(effective_budget * 0.28))
     orientation_text = render_orientation_section(repo_root, orientation_cap)
     if orientation_text:
         sections.append(
@@ -6925,6 +6956,39 @@ def run_context_command(
                 "source": "orientation",
                 "text": orientation_text,
                 "reason": "branch/worktree/status, rules digest, COMMS, federation CoD, newest task/plan, folder census",
+                "driver": None,
+            }
+        )
+
+    # Emit compact executable scaffold rails right after orientation so lower-capability and
+    # offline fallback models see branch guards, DOX chain, blast radius, and verify commands
+    # before reading raw excerpts.
+    branch_cur, commit = git_head_info(repo_root)
+    try:
+        dirty_out = subprocess.run(
+            ["git", "status", "--porcelain"], cwd=str(Path.cwd()),
+            capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=5,
+        ).stdout
+        dirty_count_cur = len([ln for ln in dirty_out.splitlines() if ln.strip()])
+    except Exception:
+        dirty_count_cur = 0
+    scaffold_cap = max(120, int(effective_budget * 0.20))
+    scaffold_text = scaffold.build_execution_scaffold(
+        repo_root,
+        task,
+        task_mode,
+        branch_cur,
+        dirty_count_cur,
+        direct_paths,
+        related_files,
+        token_cap=scaffold_cap,
+    )
+    if scaffold_text:
+        sections.append(
+            {
+                "source": "scaffold",
+                "text": scaffold_text,
+                "reason": f"deterministic execution rails for mode `{task_mode}` (callers, tests, verify commands, checklist)",
                 "driver": None,
             }
         )
@@ -6949,7 +7013,17 @@ def run_context_command(
         else ""
     )
     census_info = collect_folder_census(repo_root)
-    branch, commit = git_head_info(repo_root)
+    branch = branch_cur
+    contract_file = repo_root / "AGENTS.md"
+    rules_digest = ""
+    if contract_file.is_file():
+        try:
+            rules_digest = hashlib.sha256(contract_file.read_bytes()).hexdigest()[:12]
+        except OSError:
+            rules_digest = ""
+    context_sha256 = scaffold.compute_context_digest(commit, rules_digest, task, sections)
+    if injection_flags:
+        degrade_notes.append(f"untrusted text neutralized: {', '.join(injection_flags)}")
     injection = assemble_injection(
         task=task,
         sections=sections,
@@ -6958,11 +7032,16 @@ def run_context_command(
             "commit": commit,
             "branch": branch,
             "mode": "deterministic",
+            "task_mode": task_mode,
+            "offline_ready": True,
+            "context_sha256": context_sha256,
             "route": route_decision.get("source"),
             "strategy": strategy,
             "route_note": route_note or None,
             "wiki": wiki_note,
             "engine": "ainish-context/python",
+            "related_files": related_files,
+            "injection_flags": injection_flags,
             "folders": census_info,
         },
         degraded=degraded,

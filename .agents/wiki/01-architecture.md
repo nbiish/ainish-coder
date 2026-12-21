@@ -3,8 +3,8 @@ title: System Architecture
 aliases: ["architecture", "arch", "layout"]
 tags: [ainish/wiki/architecture, ainish/wiki/generated]
 up: "[[README]]"
-generated: 2026-12-19T23:27:55.666638+00:00
-source_commit: 21afd30
+generated: 2026-12-21T01:50:33.659989+00:00
+source_commit: 7cf480c
 decision_source: structural
 ---
 # 01. System Architecture — ainish-coder
@@ -13,9 +13,9 @@ decision_source: structural
 `ainish-coder` is engineered with modular boundaries, strict separation of concerns, and reproducible deployment artifacts.
 
 ## 2. Repository Asset Distribution
-- **Total Tracked Files:** 487
-- **Source Code Files:** 133
-- **Documentation & Notes:** 264
+- **Total Tracked Files:** 493
+- **Source Code Files:** 136
+- **Documentation & Notes:** 266
 - **Image Assets:** 3
 
 ## 3. Communication & State
