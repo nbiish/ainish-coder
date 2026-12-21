@@ -4670,7 +4670,7 @@ def render_retrieval_section(
     if not hits or token_cap <= 0:
         return ""
 
-    task_l = task.lower()
+    task_l = scaffold.strip_paths_for_intent(task).lower()
     wants_contract = any(
         k in task_l for k in ("agents.md", "contract", "rule", "non-negotiable", "co-author", "worktree")
     )
@@ -4696,7 +4696,18 @@ def render_retrieval_section(
         seen_ptrs.add(key)
         score = float(hit.get("decision_score") or hit.get("score") or 0.0)
         if hit.get("decision_role") == "direct_file" and hit.get("title"):
-            gist = str(hit["title"])[:110]
+            title = str(hit["title"])
+            if len(title) > 120 and " | symbols: " in title:
+                prefix, syms_raw = title.split(" | symbols: ", 1)
+                kept_syms: List[str] = []
+                for sym in syms_raw.split(", "):
+                    cand = f"{prefix} | symbols: " + ", ".join(kept_syms + [sym])
+                    if len(cand) > 120 and kept_syms:
+                        break
+                    kept_syms.append(sym)
+                gist = f"{prefix} | symbols: " + ", ".join(kept_syms) if kept_syms else prefix
+            else:
+                gist = title[:120]
         else:
             gist = _cod_gist(str(hit.get("content") or ""))
         line = f"- `{path}:L{start}-L{end}` ({score:.2f}) -> {gist}"
