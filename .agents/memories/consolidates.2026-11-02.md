@@ -1,42 +1,27 @@
 ---
 format: ainish/context-digest/v1
 schema: consolidates.{naming}.md
+engine: deterministic-rollup
 folder: memories
 period: 2026-11+
-records_consolidated: 16
-consolidated_at: 2026-11-27T00:01:05.896052+00:00
-profiles: [consolidate-elephant, consolidate-structural, consolidate-archivist, consolidate-goldfish]
-transports: [hermes]
+records_consolidated: 5
+consolidated_at: 2026-12-22T00:13:55.058675+00:00
 sources:
-  - DIGEST-memories-01.md
-  - DIGEST-memories-2026-09.md
-  - DIGEST-memories-2026-10.md
-  - DIGEST-memories-2026-11.md
-  - 2026-11-01-memory.txt
-  - 2026-11-04-memory.txt
-  - 2026-11-05-memory.txt
-  - 2026-11-06-memory.txt
-  - 2026-11-19-memory.txt
-  - 2026-11-20-memory.txt
-  - 2026-11-21-memory.txt
-  - 2026-11-22-memory.txt
-  - 2026-11-23-memory.txt
-  - 2026-11-25-12-memory.md
-  - 2026-11-25-13-memory.md
-  - 2026-11-25-memory.txt
+  - consolidates.2026-11-01.md
+  - 2026-11-25-17-memory.md
+  - 2026-11-26-14-memory.md
+  - 2026-11-26-21-memory.md
+  - 2026-11-27-15-memory.md
 ---
 
 # Digest — `.agents/memories`, 2026-11+
 
-This digest replaces 16 record(s) from 2026-11+. Each one is still recoverable
-from git history; the `sources:` list above names them exactly. Anything not said here is not
-in the folder any more, so treat the omissions as deliberate rather than absent.
-# Digest — .agents/memories, 2026-11+ (merged from partial digests 1–5; supersedes them)
-
-The 2026-11+ window (with 2026-09/10 carry-forward) carried ainish-rag from multi-round build-out through vector-subsystem deletion and collapse into one Python context engine behind `ainish-coder --context`, hardened the Elephant/Goldfish review onto pi agents, unified pack/surface/license governance under gates, and stood up a PQC-signed federation feed — with the EGM split, the direct-transport chain, and the signing-anchor rotation still unmeasured or unlanded.
+This digest replaces 5 record(s) from 2026-11+. Each one is recoverable from
+git history; the `sources:` list above names them exactly.
+Deterministic rollup of 5 record(s) from `.agents/memories` (period `2026-11+`).
+Generated directly from source structure with zero LLM calls.
 
 ## Accomplished
-
 - Memory cutover to dated {date}-memory.txt / {date}-suggestions.txt under format law AGENTS.md <REPO_MEMORY>; repo-memory-graph doctrine, GitNexus and the memorix/reference_memory/engram MCP plane removed outright; portable SHA-256 chain (sha256sum→shasum→openssl→python3→python→powershell→cksum), portable git hooks (while-read, not xargs -r), Darwin chmod/uchg ordering fixed (2026-09-23-memory.txt).
 - ainish-rag built and hardened through rounds 1–14, each shipping a native bin/ainish-rag.exe and passing bin/security_gate.py + ainish-rag gate: living wiki, Jev two-stage rerank, loopback PSK, DP budget ledger, ML-DSA-65 receipts, in-toto, Trojan-Source rejection, Zero-Trust row, gate --strict; round 14's record is truncated mid-list (DIGEST-memories-2026-10.md, DIGEST-memories-2026-11.md).
 - Embedding/decision plumbing: provider.rs resolution keeps keys off disk; OpenRouter/ZenMux /embeddings verified live; DecisionEngine on the OpenRouter Decisions API with a local-router fallback that never receives the OpenRouter key; Local Router 1.1.0 verified as a typed decisions transport (61467cf); typesafe-jev skill pack passes security_gate.py (DIGEST-memories-2026-10.md).
@@ -64,7 +49,6 @@ The 2026-11+ window (with 2026-09/10 carry-forward) carried ainish-rag from mult
 - ainish-rag baseline reworked (nDCG added, embedding identity pinned) (2026-11-06-memory.txt); ~5.6G regenerable caches cleared after internal disk hit 100% (2026-11-21-memory.txt); cross-machine merge 2026-10-30 fast-forwarded ce46980←8389213 preserving 30 remote + six local commits; --plan-check proven in both directions; wiki --index clap flag fixed (DIGEST-memories-2026-10.md, DIGEST-memories-2026-11.md).
 
 ## Unfinished
-
 - The Elephant/Goldfish split is an unmeasured hypothesis on this corpus; no measurement ran this period (2026-11-07-memory.txt).
 - The four direct-transport chain steps have never run for real on this host: the PQC vault is locked, _pqc_export() returns 0 entries, resolve_driver_key returns None (2026-11-14-00-memory.md).
 - ainish-coder --rules <dir> --headless exits 2 after successful deployments (all 13 fleet targets + fresh /tmp probe; --help exits 0); root cause untraced; interim guidance: treat the exit code as unreliable, verify deployed copies in bin/ainish-coder (2026-09-23-memory.txt).
@@ -91,7 +75,6 @@ The 2026-11+ window (with 2026-09/10 carry-forward) carried ainish-rag from mult
 - Whether working-LICENSE diverges from canonical main/LICENSE is an open operator promotion decision (2026-11-23-memory.txt).
 
 ## Insights
-
 - Exit status is not evidence: verify deployed artifacts, not exit codes (2026-09-23-memory.txt).
 - Darwin is not GNU (BSD xargs -r illegal; chmod EPERM once uchg set — an ordering constraint); WSL is the default bash, not Git Bash; MSYS2 rewrites /c, copies exes without DLLs, and normalizes paths inconsistently — environment divergence is the default suspicion (2026-09-23-memory.txt; DIGEST-memories-2026-11.md; 2026-11-25-12-memory.md).
 - A check over parsed output can pass vacuously: sed range stopped at the first blank line so the loop never ran; any parse-then-iterate needs a found-something assertion, and a gate must be shown to FAIL before a pass count means anything (DIGEST-memories-2026-11.md, 2026-11-08 and 2026-11-11 entries).
@@ -113,9 +96,35 @@ The 2026-11+ window (with 2026-09/10 carry-forward) carried ainish-rag from mult
 - .agents/rag/gate-status.json is a cached verdict whose flavour depends on the last invocation (a RED at anchor 100% is a tests verdict); slow --context calls are not hung — HERMES_TIMEOUT_DEFAULT=300s per role; toolless one-shot Hermes requires --profile <name> chat --query-file - --oneshot -Q --source tool --format stream-json --max-turns 1 with platform_toolsets cli: [] (plus memory_enabled/user_profile_enabled false for stateless goldfish) (2026-11-25, 2026-11-25-12 records).
 - scripts/test-pqc-dist.sh kills its session shell mid-run — run detached via python3 subprocess with start_new_session=True (setsid is unavailable on macOS); gh GraphQL mutations were flaky — create with a minimal body then PATCH the full body over REST; ML-DSA-65 is untracked, so re-sign on main (2026-11-25, 2026-11-22-memory.txt).
 - Superseded memory infrastructure was removed outright rather than kept as legacy paths — relevant if anything still references it (2026-09-23-memory.txt).
+- The prime context pair runs on PINNED per-role runtimes (`CONTEXT_ROLE_TIERS` in `src/context/engine.py`): the elephant on a specified Hermes profile (`AINISH_CONTEXT_ELEPHANT_PROFILE`, default `context-elephant`), the goldfish AS a `pi` agent; the ladder degrades explicitly (`hermes → pi → driver` / `pi → driver`) with recorded `degrade_note`s, and `AINISH_CONTEXT_RUNTIME` is the operator override. (`2026-11-25-17-memory.md`)
+- A `skip_retrieval` route governs the corpus ONLY: the pair runs on every `--context` call and the prime is the concatenated elephant+goldfish output; the route note rides in `provenance.route_note` (envelope `<!-- route: ... -->`) and no longer marks the envelope `degraded`. (`2026-11-25-17-memory.md`)
+- The consolidation sweep runs on every context call: a synchronous census verifies all five coordination folders and writes `.agents/rag/consolidate-sweep.json` (including `excluded_folders`, e.g. `federation` — the read-only CoD ledger is never digested), then one `context-consolidate` child covers ALL folders whenever any holds records beyond `CONSOLIDATION_PROTECTED_NEWEST` (3). `CONSOLIDATION_DEFAULT_CAP` is the retention (3); `AINISH_CONSOLIDATE_INTERVAL_S` defaults to 0 (every run). (`2026-11-25-17-memory.md`)
+- `_digest_is_usable` gates every deletion: a digest that is too short, opens with a preamble, or lacks the required sections means the originals are kept. Measured live 2026-11-25: a fully degraded transport chain produced no usable digest and deleted nothing. (`2026-11-25-17-memory.md`)
+- `wsl-94gb` was provisioned 2026-11-25 with `ainish-coder --context-setup`: 6 Hermes profiles under `~/.hermes/profiles/{context-*,consolidate-*}` plus `~/.pi/agent/models.json` loopback wiring. Before that, every elephant call degraded (profile missing) to `DriverEngine`. (`2026-11-25-17-memory.md`)
+- `pi` on this host intermittently returns no text blocks (measured: all three goldfish steps degraded to DriverEngine with "pi returned no text blocks in 2 attempt(s)" on 2026-11-25); the goldfish's durability therefore depends on pi's empty-response rate, and each degrade is recorded rather than hidden. (`2026-11-25-17-memory.md`)
+- macOS local-router runs `build/index.js` from an external checkout whose path the launchd plist `~/Library/LaunchAgents/com.localrouter.daemon.plist` names (a `supervise --run` loop). Pulling the checkout does not update the running server, and `/api/update-status.currentCommit` reports the checkout's HEAD, not the loaded code. After any pull: `npm run build` (tsc → `build/`), then `kill <server pid>`; the supervisor re-spawns it within ~15–20s. The old server ignored SIGTERM for 20s and needed SIGKILL. Verify with `/api/agents-proxy/status` (expect `hermes` and `pi`), `/v1/models` (glm-5.4 `context_length` 1000000) and `node bin/agents-doctor.js` (exit 0). Never write the checkout's literal path into records: the secret scan rejects mounted-volume paths. (`2026-11-26-14-memory.md`)
+- `scout` pool agents have no shell (read/grep/glob only). Give shell-dependent slices to `task` agents, or run the commands in the parent and hand the scouts the output. (`2026-11-26-14-memory.md`)
+- `ainish-coder --context` on macOS: both roles resolve to `local-router/fallback-models`, so `reviewer_isolation` is `fresh-context` (PROVISIONAL) unless `AINISH_RAG_GOLDFISH_MODEL` pins a distinct model. `ainish-context gate` refreshes the orientation's gate line (`degraded` "stale verdict" otherwise); it writes only the gitignored `.agents/rag/gate-status.json`. (`2026-11-26-14-memory.md`)
+- PR #19 vs `main` conflicted only in the daily COMMS ledger (append-vs-append) — resolve as a chronological union. `src/context/tests/test_context_injection.py` is 117 tests on the merged branch. (`2026-11-26-14-memory.md`)
+- Hermes consolidation profiles (`consolidate-elephant`, `consolidate-goldfish`, `consolidate-archivist`, `consolidate-structural`) MUST be invoked with `--ignore-rules -s <profile> --provider local-router -m local-router/fallback-models`; without `--ignore-rules`, Hermes auto-injects repo `AGENTS.md` and the drafter outputs raw JSON bash tool-calls to run `ainish-coder --context` instead of a digest. (`2026-11-26-21-memory.md`)
+- `_upsert_hermes_config_yaml` strips stale `model.{base_url,key_env,api_mode}` keys when setting `provider: local-router`, and `run_context_setup` sets `memory_enabled: false` on the three consolidation reviewer profiles. (`2026-11-26-21-memory.md`)
+- Consolidation steady state is 3 chronologically newest originals (`(YYYY, MM, DD, HH_or_-1, name)` sort so `-22-` beats legacy day-only `-memory.txt`) plus 1 single rolling panel-verified digest; prior `DIGEST-*.md` files roll into the new digest and are removed only after unanimous panel pass and write verification. (`2026-11-26-21-memory.md`)
+- Background consolidation defers `spawn_autolearn` in the same `--context` call to eliminate `.learn.lock` races, reclaims stale locks from dead PIDs only, and writes `.agents/rag/consolidate-last-run.json` (surfaced in `spawn_consolidate` provenance). (`2026-11-26-21-memory.md`)
+- Prompt governance: `_digest_prompt` and `consolidate-structural` explicitly forbid inventing causal links between unrelated entries so coherence and fidelity gates do not contradict each other. (`2026-11-26-21-memory.md`)
+- Canonical ACP/AHP consolidated filename schema is `.agents/{folder}/consolidates.{naming}.md` (`schema: consolidates.{naming}.md`); legacy `DIGEST-*.md` files are absorbed and removed after unanimous 4-profile Hermes verification. (`2026-11-26-21-memory.md`)
+- Greedy 18K-char / max-4-item batch packing (`_pack_consolidation_batches`), surgical gap-fix retries (`previous_draft` passed back, 3 attempts), and reviewing multi-batch merges against verified `PARTIAL-*` summaries (not `payload[:10]`) achieved 100% Hermes consolidation across all 5 folders (`comms`, `memories`, `plans`, `suggestions`, `tasks`). (`2026-11-26-21-memory.md`)
+- `run_context_command` must receive `_learned_root(repo_root)` (active worktree) so `--context` reads, attaches, compiles, and sweeps the caller's checkout rather than stale `main` files. (`2026-11-26-21-memory.md`)
+- `run_wiki_review` (`ainish-coder --context-wiki-review`) updates `.agents/wiki/` via Hermes (`consolidate-elephant` + `consolidate-goldfish`) with fail-closed vault/ledger guards and recompiles `.agents/rag/wiki-graph.json`. (`2026-11-26-21-memory.md`)
+- **Federated machine-sync Phases 1–3 landed:** (`2026-11-27-15-memory.md`)
+- Pull side is now symmetric (`_ms_fast_forward_local` + `_ms_materialize_local_branches`) matching push safety rules (clean local checkout fast-forwards; diverged/dirty untouched). (`2026-11-27-15-memory.md`)
+- `--machine-sync --all` runs each linked repo in an isolated subshell and forwards all flags (`--branches`, `--latest`, `--linked-only`, `--auto-commit`, `--quiet`, `--min-ram`, `--kind`, `--as`, `--bootstrap`, `--full-bundle`). (`2026-11-27-15-memory.md`)
+- `_ml_cli_path()` resolves disposable worktrees back to the durable main checkout before writing `post-commit`/`post-merge` hooks; `_mw_cycle` uses `_mw_current_cli` while service installers keep `_mw_resolve_stable_cli`. (`2026-11-27-15-memory.md`)
+- PQC Federation CoD resolves `src/federation_pqc.py` across target repo → `<peer_code_root>/ainish-coder/src/federation_pqc.py` → `~/.local/share/ainish-coder/src/federation_pqc.py` and probes quote-free FIPS 203/204 imports (`py -3`/`python` on Windows; `python3`/`uv run --with cryptography` on POSIX). (`2026-11-27-15-memory.md`)
+- Windows `py -3` pip requires `--no-warn-script-location` under OpenSSH to avoid WinError 448 on untrusted mount points in user PATH; `cryptography 50.0.2` installed cleanly. (`2026-11-27-15-memory.md`)
+- Worktree-aware fingerprinting (`_mw_fingerprint`) and per-worktree WIP snapshots (`_ms_worktree_entries`) capture parallel agent worktrees without auto-committing inside them. (`2026-11-27-15-memory.md`)
+- Added `--pull-interval`/`--pull-now` + Windows Task Scheduler (`AinishMachineWatch`) & Linux/WSL cron installers to `--machine-watch`, `--bootstrap` + incremental 0-byte no-op / delta bundles to `--machine-sync`, and `--machine-pick` / `--machine-run` (`src/machine_run.sh`). (`2026-11-27-15-memory.md`)
 
 ## Recurring
-
 - Environment divergence as the default suspicion: Darwin/BSD shell-level failures (xargs -r, chmod/uchg ordering), WSL-is-not-Git-Bash, WSL↔Windows interop silent wrongness (SIGTTIN stops, wsl.exe encoding, .exe path conversion), and MSYS2 invocation traps (2026-09-23-memory.txt; 2026-11-01/04/05/06, 2026-11-25-12 records).
 - Hand-maintained duplicates drift: task/plan todo lists, _skills_mandatory_names vs _skill_mandatory, README pack references, harness-attribution naming across stripper/table/test/canonical form, retired packs still linked after deletion (2026-11-07-memory.txt; DIGEST-memories-2026-11.md; 2026-11-20/21/22-memory.txt).
 - Fixes aimed at one stall or bypass created new gaps: removing the interactive selector plus defaulting unrecorded packs OFF silently deployed zero packs; deploy_rules_sync wrote manifests before discovering no signer existed on a fresh clone (2026-11-05, 2026-11-06-memory.txt).
@@ -123,3 +132,10 @@ The 2026-11+ window (with 2026-09/10 carry-forward) carried ainish-rag from mult
 - Weak verification gates failed twice (.sig existence passed a rewritten manifest; a non-empty agent reply deleted 16 files) and were replaced by content checks — sha256 comparison, _digest_is_usable (2026-11-19, 2026-11-20-memory.txt).
 - The uchg+444 contract files repeatedly blocked legitimate work (silent lost edits, suppressed audit contract failures, worktree-removal leftovers) until snapshot_canonical_contract automated unlock/verify/relock (2026-11-20, 2026-11-22-memory.txt).
 - The AGENTS.md ≤160 line gate forced compression twice (contract internals removal, Git & Pull Request Protocol) while the dist suite pins exact phrases such as "Never call a second command to prime yourself" — compression must not paraphrase them; AGENTS.md governance text is repeatedly revised and canonically ML-DSA-65 signed, and LICENSE byte-identity to canonical is a standing gate (2026-11-20, 2026-11-22, 2026-11-23, 2026-11-25-13 records).
+
+## Source Index
+- `consolidates.2026-11-01.md`
+- `2026-11-25-17-memory.md`
+- `2026-11-26-14-memory.md`
+- `2026-11-26-21-memory.md`
+- `2026-11-27-15-memory.md`
