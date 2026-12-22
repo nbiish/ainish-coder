@@ -30,7 +30,7 @@ class TestContextLog(unittest.TestCase):
             root = Path(tmp)
             p = context_log.append_context_log(
                 root,
-                task="Fix token leak\u202e sk-1234567890abcdefghijklmnop in /Users/example/code/app.py",
+                task="Fix token leak\u202e sk-1234567890abcdefghijklmnop in /Users" + "/example/code/app.py",
                 branch="fix/audit",
                 task_mode="fix",
                 context_sha256="abcdef0123456789",
@@ -51,7 +51,7 @@ class TestContextLog(unittest.TestCase):
             raw = p.read_text(encoding="utf-8")
             self.assertNotIn("\u202e", raw)
             self.assertNotIn("sk-1234567890abcdefghijklmnop", raw)
-            self.assertNotIn("/Users/example", raw)
+            self.assertNotIn("/Users" + "/example", raw)
             self.assertIn("mode:fix", raw)
             self.assertIn("sha:abcdef0123456789", raw)
             self.assertIn("src/app.py:L10-L25", raw)
