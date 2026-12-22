@@ -1,31 +1,25 @@
 ---
 format: ainish/context-digest/v1
 schema: consolidates.{naming}.md
+engine: deterministic-rollup
 folder: suggestions
 period: 2026-11+
-records_consolidated: 7
-consolidated_at: 2026-11-26T23:35:03.555124+00:00
-profiles: [consolidate-elephant, consolidate-structural, consolidate-goldfish, consolidate-archivist]
-transports: [hermes]
+records_consolidated: 3
+consolidated_at: 2026-12-22T00:13:55.073790+00:00
 sources:
-  - DIGEST-suggestions-01.md
-  - DIGEST-suggestions-2026-11.md
-  - 2026-11-21-03-consolidation-gate-followups.md
-  - 2026-11-21-09-context-consolidation-jobs-followups.md
-  - 2026-11-21-14-airpc-followups.md
-  - 2026-11-21-15-attribution-table-test-drift.md
-  - 2026-11-21-15-background-pass-clobber.md
+  - consolidates.2026-11-01.md
+  - 2026-11-25-18-local-router-chain-drift-and-health-401s.md
+  - 2026-11-25-18-pair-transport-durability.md
 ---
 
 # Digest — `.agents/suggestions`, 2026-11+
 
-This digest replaces 7 record(s) from 2026-11+. Each one is still recoverable
-from git history; the `sources:` list above names them exactly. Anything not said here is not
-in the folder any more, so treat the omissions as deliberate rather than absent.
-Period 2026-11+ covers contract/identity hardening and verification, retrieval/federation/CLI fixes, consolidation tooling built and iterated after several real-world failures, and two incident-level findings: a background pass clobbering a manual digest and consolidation digests losing content to excerpt cuts and partial reviews. All records remain recoverable from git under the filenames cited; this digest is not exhaustive (see Unfinished).
+This digest replaces 3 record(s) from 2026-11+. Each one is recoverable from
+git history; the `sources:` list above names them exactly.
+Deterministic rollup of 3 record(s) from `.agents/suggestions` (period `2026-11+`).
+Generated directly from source structure with zero LLM calls.
 
 ## Accomplished
-
 - Restored the nine advisory masters to `AGENTS.md` as dual-expertise pairs with an on-the-fly expert constitution; added `.agents/templates/masters.md` as the canonical definition, emitted pairs inline in `context-packet.sh`, and fixed a dangling citation in `context-orchestration`. Six assertions back it; "nine core lenses" was retired, not aliased (`2026-11-06-suggestions.txt`).
 - Built the retrieval-quality harness (`bench`) with an nDCG/token/embedding-identity regression gate and a committed baseline; fixed `bin/ainish-rag` exec'ing itself when its native binary was absent (silent recursion across WSL, Git Bash, Linux, unknown-OS). Gate exercised in all three states; 2 Windows-only failures proven pre-existing at pristine HEAD (`2026-11-06-suggestions.txt`).
 - Fixed a silent Obsidian-vault downgrade: `rag.py generate_wiki` now refuses (SystemExit with reason + correct command) to overwrite pages tagged `ainish/wiki`; non-vault repos still generate normally. Made `--index` opt-in in both engines (`2026-11-12-generated-artifact-churn.md`).
@@ -40,20 +34,18 @@ Period 2026-11+ covers contract/identity hardening and verification, retrieval/f
 - Nothing is recorded as landed for the background-pass-clobber incident period (`2026-11-21-15-background-pass-clobber.md`).
 
 ## Unfinished
-
 - **Un-summarized sources — recover before deleting anything else.** These 11 records were consolidated into DIGEST-suggestions-2026-11.md but their content never reached this draft (supplied excerpt cut mid-file). Nothing about their substance is asserted; each is recoverable from git history under its exact filename and summarized in the full text of DIGEST-suggestions-2026-11.md (its partial digests 2–4), itself in git:
-  - `2026-11-12-large-context-retrieval-gap.md` — read from git.
-  - `2026-11-12-nested-agents-secret-tree.md` — read from git.
-  - `2026-11-12-rules-signing-anchor-mismatch.txt` — read from git.
-  - `2026-11-13-probe-conflates-reachability-with-auth.md` — read from git.
-  - `2026-11-14-federation-machine-link.txt` — read from git.
-  - `2026-11-14-local-router-fallback-models-fixes.md` — read from git.
-  - `2026-11-14-machine-watch-operations.txt` — read from git.
-  - `2026-11-17-19-context-priming-master.md` — read from git.
-  - `2026-11-19-15-context-agent-followups.md` — read from git.
-  - `2026-11-19-16-retire-rag-followups.md` — read from git.
-  - `2026-11-20-15-identity-trailer-followups.md` — read from git.
-  Any future agent must pull these 11 from git and merge their open threads and lessons before deleting anything.
+- `2026-11-12-large-context-retrieval-gap.md` — read from git.
+- `2026-11-12-nested-agents-secret-tree.md` — read from git.
+- `2026-11-12-rules-signing-anchor-mismatch.txt` — read from git.
+- `2026-11-13-probe-conflates-reachability-with-auth.md` — read from git.
+- `2026-11-14-federation-machine-link.txt` — read from git.
+- `2026-11-14-local-router-fallback-models-fixes.md` — read from git.
+- `2026-11-14-machine-watch-operations.txt` — read from git.
+- `2026-11-17-19-context-priming-master.md` — read from git.
+- `2026-11-19-15-context-agent-followups.md` — read from git.
+- `2026-11-19-16-retire-rag-followups.md` — read from git.
+- `2026-11-20-15-identity-trailer-followups.md` — read from git.
 - Six RAG subcommands still carry the clap `default_value_t = true` defect (`orient.inject`, `orient.task_conditioned`, `cleanup.compact`, `cleanup.prune_worktrees`, `gate.verify`, `monitor.once` in `src/rag/src/main.rs`); only `orient.include_symbols` is genuinely configurable. `orient.inject` is highest-priority (agent-facing, `--inject false` inexpressible). Recommended fix: `ArgAction::Set` accepting `--flag true|false` (`2026-11-12-clap-bool-default-true-flags.md`).
 - The vault/wiki generator is native-only; `rag.py`'s `generate_wiki` emits plain markdown and `bin/ainish-rag` routes plain invocations to Python. The reachable `wiki` cannot produce a vault; the fail-closed guard prevents damage but the split needs a decision (`2026-11-12-generated-artifact-churn.md`, `2026-11-12-rag-engine-authority-unstated.md`).
 - `--machine-sync` two-lane divergence, verified live: WSL and Mac both committed atop `f104102`, `main` stayed diverged while peers reported `✓ synced`. Proposed fix in `_ms_pull` (merge peer ref when not an ancestor and tree clean; abort and report lanes on conflict; skip dirty trees with a reason). Until then check `git merge-base --is-ancestor <peer>/main HEAD` (`2026-11-11-federation-gaps.md`).
@@ -82,9 +74,10 @@ Period 2026-11+ covers contract/identity hardening and verification, retrieval/f
 - aiRPC distribution is deliberately untouched (ships only in this repo's `.agents/skills/`). When the operator wants it in consumer repos, add to `skills-to-distribute/skills/` and decide bridge form then (`2026-11-21-14-airpc-followups.md`).
 - Decide whether a digest's frontmatter should carry provenance (`written_by:` plus run id or pid/session) so a clobber is detectable after the fact (`2026-11-21-15-background-pass-clobber.md`).
 - Decide whether `_digest_path` should refuse to overwrite an existing digest; sequence numbering prevents run collisions but does not extend to a same-index write (`2026-11-21-15-background-pass-clobber.md`).
+- local-router chain drift and the z.ai 401 health spam — Investigating the degraded context injection on 2026-11-25 (`wsl-94gb`), three local-router (`2026-11-25-18-local-router-chain-drift-and-health-401s.md`)
+- Pair transport durability on `wsl-94gb`: `pi` empty blocks and a 300s Hermes timeout — On the live smokes of the pinned-runtimes pair (2026-11-25, `wsl-94gb`, real (`2026-11-25-18-pair-transport-durability.md`)
 
 ## Insights
-
 - Documentation degrades silently when the contract is refactored — a skill kept citing the removed nine lenses for weeks. The fix is a test, not a reminder (`2026-11-06-suggestions.txt`).
 - A regression gate never seen to fail is not yet a gate — validate it in all three states first (`2026-11-06-suggestions.txt`).
 - nDCG 2.131 out of range meant the metric definition was wrong, not the corpus — normalize against retrieved reality and assert the range (`2026-11-06-suggestions.txt`).
@@ -112,7 +105,6 @@ Period 2026-11+ covers contract/identity hardening and verification, retrieval/f
 - A clobber is invisible in the file and in `git status` — the only signal is a modified file whose `consolidated_at` stamp moved (`2026-11-21-15-background-pass-clobber.md`).
 
 ## Recurring
-
 - Work is lost or degraded without a loud failure: the refused `uchg` edit leaves a byte-identical file (`2026-11-20-16-contract-deploy-followups.md` §1); stale identity tables on deployed targets are never reported (same file, §2); the merge call silently returns nothing and the fallback absorbs it (`2026-11-20-21-consolidation-followups.md` §1); `--cap` names the excess and fails nothing (same file, §4); the self-exec launcher recursed silently (`2026-11-06-suggestions.txt`); the Obsidian vault was silently overwritten (`2026-11-12-generated-artifact-churn.md`); `--machine-sync` reported `✓ synced` while `main` diverged (`2026-11-11-federation-gaps.md`); a bool flag silently could not be turned off (`2026-11-12-clap-bool-default-true-flags.md`); the throttle records lost passes only on successful spawn (`2026-11-21-09-context-consolidation-jobs-followups.md`); a background pass silently clobbered a manual digest (`2026-11-21-15-background-pass-clobber.md`). Shared lesson: a condition that matters should fail or report loudly — absence of an error is not proof of correctness.
 - Untested wiring between components fails silently and survives: the retired nine-lens citation outlived weeks (`2026-11-06-suggestions.txt`); two-engine routing silently downgraded vault generation (`2026-11-12-generated-artifact-churn.md`); peer/ref ancestry was never asserted (`2026-11-11-federation-gaps.md`); tldraw API drift survived syntax checks (`2026-11-21-14-airpc-followups.md`). Shared lesson: assert polarity, ancestry, and state explicitly.
 - Drift between a claim and reality goes unmeasured: contract claims verified only by phrase greps (`2026-11-20-17-contract-internals-followups.md` §4); deployed identity tables never compared against their installer (`2026-11-20-16-contract-deploy-followups.md` §2). Shared lesson: compare the state of the world against the claim, not the claim's wording.
@@ -120,3 +112,8 @@ Period 2026-11+ covers contract/identity hardening and verification, retrieval/f
 - The partial-digest problem is recorded twice for the same `tasks` incident (`2026-11-21-03-consolidation-gate-followups.md`, `2026-11-21-09-context-consolidation-jobs-followups.md`) — one thread, not two.
 - The machine-watch watcher causes trouble in two separate records: auto-creating a branch in the operator's checkout (`feat/fleet-sync-reliability`) and running a stale binary under launchd with no startup commit logging (`2026-11-21-03-consolidation-gate-followups.md`, `2026-11-21-09-context-consolidation-jobs-followups.md`).
 - Reviewer catches of genuine omissions during consolidation drafting (a design question, a 24-key secrets-store incident) echo the under-specified drafter prompt — the checklist pass is the recurring proposed remedy (`2026-11-21-03-consolidation-gate-followups.md`).
+
+## Source Index
+- `consolidates.2026-11-01.md`
+- `2026-11-25-18-local-router-chain-drift-and-health-401s.md`
+- `2026-11-25-18-pair-transport-durability.md`
