@@ -41,6 +41,7 @@ import context_harness  # noqa: E402
 import scaffold  # noqa: E402
 from scaffold import scrub_untrusted_excerpt  # noqa: E402
 import invariants  # noqa: E402
+import context_log  # noqa: E402
 
 # Embedding constants (DEFAULT_EMBED_DIM, DEFAULT_SERVER_PORT) were removed with the vector
 # subsystem on 2026-11-12; nothing in the engine names a model dimension or a server port now.
@@ -6900,6 +6901,7 @@ def run_context_command(
                    newest task record, newest plan, and .agents/ folder census
       retrieval    wiki knowledge-graph pointers + bounded excerpts over .agents/ artifacts
     """
+    _ctx_t0 = time.monotonic()
     dec = DecisionEngine()
     route_decision = dec.route_local(task)
     strategy = str(route_decision.get("retrieval_strategy") or "hybrid_rerank")
@@ -7076,6 +7078,26 @@ def run_context_command(
         },
         degraded=degraded,
         degrade_notes=degrade_notes,
+    )
+
+    # Best-effort, scrubbed daily audit trail in gitignored `.agents/context-log/{YYYY-MM-DD}.md`.
+    context_log.append_context_log(
+        repo_root,
+        task=task,
+        branch=branch,
+        task_mode=task_mode,
+        context_sha256=context_sha256,
+        tokens_used=(injection.get("budget") or {}).get("tokens_used", 0),
+        tokens_cap=(injection.get("budget") or {}).get("cap", effective_budget),
+        elapsed_ms=(time.monotonic() - _ctx_t0) * 1000.0,
+        hits=retrieved.get("hits") or (),
+        gts=gts,
+        conflicts=gts.get("conflicts") or (),
+        injection_flags=injection_flags,
+        degraded=degraded,
+        scrub_secrets=scrub_sensitive_content,
+        redact_paths=redact_local_user_paths,
+        scrub_untrusted=scaffold.scrub_untrusted_excerpt,
     )
 
     if json_out:
@@ -9075,6 +9097,16 @@ def main():
     )
     check_p.add_argument("--json", action="store_true", help="Emit ainish-coder/context-check/v1 JSON")
 
+    ctxlog_p = sub.add_parser(
+        "context-log",
+        help="Review or prune gitignored daily `.agents/context-log/{YYYY-MM-DD}.md` audit entries",
+    )
+    ctxlog_p.add_argument("--tail", type=int, default=10, help="Show the newest N entries (default: 10)")
+    ctxlog_p.add_argument("--date", default=None, help="Specific UTC date (YYYY-MM-DD); default: newest")
+    ctxlog_p.add_argument("--prune", action="store_true", help="Delete daily log files older than --days")
+    ctxlog_p.add_argument("--days", type=int, default=context_log.DEFAULT_RETENTION_DAYS, help="Retention window in days (default: 14)")
+    ctxlog_p.add_argument("--json", action="store_true", help="Emit ainish-coder/context-log/v1 JSON")
+
     wiki_rev_p = sub.add_parser(
         "context-wiki-review",
         help="Deterministically regenerate .agents/wiki/ (preserving ledger.md/ledger.sig) and recompile the wiki graph",
@@ -9312,6 +9344,33 @@ def main():
             print(f"  note:     {verdict['note']}")
         if verdict["verdict"] == "block":
             sys.exit(1)
+
+    elif args.subcommand == "context-log":
+        work_root = _learned_root(repo_root)
+        if getattr(args, "prune", False):
+            res = context_log.prune_context_logs(work_root, days=int(getattr(args, "days", context_log.DEFAULT_RETENTION_DAYS)))
+            if getattr(args, "json", False):
+                print(json.dumps(res, indent=2))
+            else:
+                print(f"context-log prune: removed {len(res['removed'])} file(s), kept {res['kept']} (>{res['days']}d)")
+        else:
+            res = context_log.read_context_log(
+                work_root,
+                date=getattr(args, "date", None),
+                tail=int(getattr(args, "tail", 10) or 10),
+            )
+            if getattr(args, "json", False):
+                print(json.dumps(res, indent=2))
+            elif res.get("error"):
+                print(f"context-log: {res['error']}", file=sys.stderr)
+                sys.exit(1)
+            elif not res["entries"]:
+                print("context-log: no entries yet")
+            else:
+                print(f"context-log: {res['file']} (showing {len(res['entries'])}/{res['total']})")
+                for item in res["entries"]:
+                    print(item["raw"])
+                    print()
 
     elif args.subcommand == "context-wiki-review":
         result = run_wiki_review(
