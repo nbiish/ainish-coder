@@ -172,6 +172,8 @@ audit.log.*
 # Transferred and union-merged directly across connected machines by `ainish-coder --machine-sync`
 # (and `--machine-watch`). `.agents/federation/llms.txt` stays tracked as the DOX contract.
 .agents/federation/*.md
+# Daily local audit log of `ainish-coder --context` calls (`.agents/context-log/llms.txt` stays tracked).
+.agents/context-log/*.md
 
 # Multimodal RAG local vector store and runtime process PID.
 # Ignored as directory *contents* rather than as a directory, so the benchmark baseline below can

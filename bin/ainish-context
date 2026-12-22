@@ -68,7 +68,7 @@ esac
 
 # Fast path: pure-stdlib context verbs avoid uv's ~1.4s launcher startup overhead.
 case "$_subcmd" in
-    context|context-check|context-consolidate|context-digest|context-wiki-review|context-status)
+    context|context-check|context-log|context-consolidate|context-digest|context-wiki-review|context-status)
         if command -v python3 >/dev/null 2>&1; then
             exec python3 "$PY_ENGINE" "$@"
         fi

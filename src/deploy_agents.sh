@@ -117,8 +117,11 @@ deploy_agents() {
     # Install/refresh the warn-only AGENTS.md pre-commit guard in the target repo
     install_agents_pre_commit_guard "$target_dir" 2>/dev/null || true
 
-    # Ensure rag, audit, wiki, plans, and federation directories exist in target
-    mkdir -p "$target_dir/.agents/rag" "$target_dir/.agents/audit" "$target_dir/.agents/wiki" "$target_dir/.agents/plans" "$target_dir/.agents/federation" 2>/dev/null || true
+    # Ensure rag, audit, wiki, plans, federation, and context-log directories exist in target
+    mkdir -p "$target_dir/.agents/rag" "$target_dir/.agents/audit" "$target_dir/.agents/wiki" "$target_dir/.agents/plans" "$target_dir/.agents/federation" "$target_dir/.agents/context-log" 2>/dev/null || true
+    if [[ -f "${REPO_DIR}/.agents/context-log/llms.txt" && ! -L "$target_dir/.agents/context-log/llms.txt" ]]; then
+        cp -f "${REPO_DIR}/.agents/context-log/llms.txt" "$target_dir/.agents/context-log/llms.txt" 2>/dev/null || true
+    fi
 
     # Keep the canonical snapshot current (restore path); root stays writable
     snapshot_canonical_contract "$source" 2>/dev/null || true
