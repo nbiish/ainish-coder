@@ -2,7 +2,7 @@
 plan_format: ainish/plan/v1
 slug: consolidate-and-gate-refresh
 date: 2026-12-22
-status: implementing
+status: done
 branch: chore/consolidate-and-gate-refresh
 worktree: ../ainish-coder-wt-consolidate
 task_record: .agents/tasks/2026-12-22-00-consolidate-and-gate-refresh.md
@@ -34,9 +34,9 @@ operator: operator
 
 ## 5. Todos
 
-- [ ] **T1** Run deterministic `./bin/ainish-coder --context-consolidate`.
-- [ ] **T2** Inspect digests, verify OpSec gate and Python unit tests.
-- [ ] **T3** Commit, push, open PR, merge, sync `windows-128gb`, and refresh `gate-status.json`.
+- [x] **T1** Run deterministic `./bin/ainish-coder --context-consolidate`.
+- [x] **T2** Inspect digests, verify OpSec gate and Python unit tests.
+- [x] **T3** Commit, push, open PR, merge, sync `windows-128gb`, and refresh `gate-status.json`.
 
 ## 6. Verification
 

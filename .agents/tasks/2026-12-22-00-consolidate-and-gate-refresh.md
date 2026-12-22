@@ -1,6 +1,7 @@
 # Task: Deterministic consolidation sweep and gate refresh
 
-- status: in_progress
+- status: done
+- verification: 5/5 folders rolled up in 0.744s (49 old files -> 5 digests, 3 newest originals protected in every folder); 119/119 Python tests passed; OpSec clean after scrubbing 2 legacy wt:/ paths in consolidates.2026-11-03.md
 - lane: housekeeping
 - branch: chore/consolidate-and-gate-refresh
 - worktree: ../ainish-coder-wt-consolidate
