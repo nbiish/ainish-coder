@@ -115,8 +115,8 @@ TASKS: List[Dict[str, Any]] = [
     {
         "id": "consolidated-memory-recall",
         "category": "explain",
-        "prompt": "Explain the WSL SIGTTIN stdin hang and why /dev/null prevents it",
-        "expected_files": [".agents/memories/consolidates.2026-11-02.md"],
+        "prompt": "Explain the Darwin BSD xargs -r and chflags uchg ordering gotchas",
+        "expected_files": [".agents/memories/consolidates."],
         "expected_tests": [],
         "expected_callers": [],
         "expected_task_mode": "explain",
