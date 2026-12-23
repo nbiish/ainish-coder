@@ -3,8 +3,8 @@ title: System Architecture
 aliases: ["architecture", "arch", "layout"]
 tags: [ainish/wiki/architecture, ainish/wiki/generated]
 up: "[[README]]"
-generated: 2026-12-21T18:11:24.737383+00:00
-source_commit: 305ff9e
+generated: 2026-12-23T02:54:11.882414+00:00
+source_commit: f4e50fe
 decision_source: structural
 ---
 # 01. System Architecture — ainish-coder
@@ -13,9 +13,9 @@ decision_source: structural
 `ainish-coder` is engineered with modular boundaries, strict separation of concerns, and reproducible deployment artifacts.
 
 ## 2. Repository Asset Distribution
-- **Total Tracked Files:** 496
-- **Source Code Files:** 138
-- **Documentation & Notes:** 268
+- **Total Tracked Files:** 470
+- **Source Code Files:** 143
+- **Documentation & Notes:** 234
 - **Image Assets:** 3
 
 ## 3. Communication & State
@@ -42,22 +42,25 @@ flowchart TB
   end
 
   subgraph pipeline [Context Assembly Pipeline]
-    ROUTE["DecisionEngine.route() (strategy + budget)"]
+    ROUTE["DecisionEngine.route_local() (strategy + profile budget)"]
+    IDX["index.py: SQLite FTS5 BM25 + AST/Regex Symbol Graph (.agents/rag/context-index.db)"]
     ORIENT["render_orientation_section()"]
-    GRAPH["retrieve_context() over wiki-graph.json"]
-    CENSUS["collect_folder_census() (sync fs scan)"]
+    SCAF["scaffold.py + invariants.py: File-less Discovery + GTS + Conflicts"]
+    INV["render_invariants_section(): Live Memory Gotchas + Staged Skills"]
     ASM["assemble_injection() + render_injection_text()"]
     ENG --> ROUTE
-    ENG --> CENSUS
+    ENG --> IDX
     ROUTE --> ORIENT
-    ROUTE --> GRAPH
+    IDX --> SCAF
+    IDX --> INV
     ORIENT --> ASM
-    GRAPH --> ASM
-    CENSUS --> ASM
+    SCAF --> ASM
+    INV --> ASM
   end
 
-  subgraph output [Advisory Envelope]
-    ENV["CONTEXT_INJECTION (mode=deterministic)"]
+  subgraph output [Advisory Envelope and Goldfish Verification]
+    ENV["CONTEXT_INJECTION v2 (orientation 15% | scaffold 25% | invariants 15% | retrieval 45%)"]
+    VER["verify.py: --context-verify (plan anchors, diff scope, tests, DOX, gotchas) + --context-review-packet"]
   end
 
   subgraph agent [Single-Agent Working Loop]
@@ -78,11 +81,11 @@ flowchart TB
   WORK -->|"direct read/write"| RW
   WORK -->|"read-only"| FED
   WORK -->|"on-demand"| SKILLS
-  RW --> GRAPH
+  RW --> IDX
   FED --> ORIENT
-  WIKI --> GRAPH
-  CACHE --> GRAPH
-  CENSUS --> RW
+  WIKI --> IDX
+  CACHE --> IDX
+  IDX --> VER
 ```
 
 ## 5. Deterministic Maintenance & Consolidation Flow

@@ -79,7 +79,7 @@ _SYMBOL_PATTERNS: Tuple[re.Pattern[str], ...] = (
 
 
 _PATH_LIKE_RE = re.compile(
-    r"(?:(?:bin|src|scripts|config|\.agents|\.github)/[A-Za-z0-9_./-]+|\b[A-Za-z0-9_.-]+\.(?:py|sh|mjs|js|ts|tsx|rs|go|toml|json|ya?ml|md)\b)"
+    r"(?:(?<![A-Za-z0-9_.-])[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+|\b[A-Za-z0-9_.-]+\.(?:py|sh|mjs|cjs|js|ts|tsx|jsx|rs|go|rb|java|kt|c|h|cpp|toml|json|ya?ml|md)\b)"
 )
 
 
@@ -150,14 +150,20 @@ def _is_skipped_path(path: Path) -> bool:
     return False
 
 
-def extract_path_tokens(task: str, repo_root: Path, *, max_tokens: int = 4) -> List[str]:
-    """Return real repo-relative paths named in `task`, including extensionless paths (`bin/ainish-coder`)."""
+def extract_path_tokens(
+    task: str,
+    repo_root: Path,
+    *,
+    max_tokens: int = 4,
+    known_paths: Optional[Sequence[str]] = None,
+) -> List[str]:
+    """Return real repo-relative paths named in `task` across any repo layout (including extensionless binaries)."""
     root = repo_root.resolve()
     candidates: List[str] = []
-    # Match explicit slash paths (extensioned or extensionless) and bare source filenames.
+    # Match any repo-relative slash path (extensioned or extensionless) and bare source filenames.
     patterns = (
-        r"(?<![A-Za-z0-9_.-])((?:bin|src|scripts|config|\.agents|\.github)/[A-Za-z0-9_./-]+)",
-        r"\b([A-Za-z0-9_.-]+\.(?:py|sh|mjs|js|ts|tsx|rs|go|toml|json|ya?ml|md))\b",
+        r"(?<![A-Za-z0-9_.:/-])([A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+)",
+        r"\b([A-Za-z0-9_.-]+\.(?:py|sh|mjs|cjs|js|ts|tsx|jsx|rs|go|rb|java|kt|c|h|cpp|toml|json|ya?ml|md))\b",
     )
     seen_raw: set = set()
     for pat in patterns:
@@ -165,8 +171,15 @@ def extract_path_tokens(task: str, repo_root: Path, *, max_tokens: int = 4) -> L
             tok = m.group(1).rstrip(".,:;)`'\"")
             if not tok or ".." in tok or tok.startswith("/") or tok in seen_raw:
                 continue
+            if tok.startswith(("http:", "https:")):
+                continue
             seen_raw.add(tok)
             candidates.append(tok)
+
+    by_name: Dict[str, List[str]] = {}
+    if known_paths is not None:
+        for kp in known_paths:
+            by_name.setdefault(Path(kp).name, []).append(kp)
 
     resolved: List[str] = []
     seen_rel: set = set()
@@ -175,12 +188,18 @@ def extract_path_tokens(task: str, repo_root: Path, *, max_tokens: int = 4) -> L
         matches: List[Path] = [direct] if direct.is_file() and not _is_skipped_path(direct) else []
         if not matches and "/" not in tok:
             base = Path(tok).name
-            for cand in root.rglob(base):
-                if _is_skipped_path(cand) or not cand.is_file():
-                    continue
-                matches.append(cand)
-                if len(matches) >= 2:
-                    break
+            if known_paths is not None:
+                for rel_hit in by_name.get(base, [])[:2]:
+                    cand = root / rel_hit
+                    if cand.is_file() and not _is_skipped_path(cand):
+                        matches.append(cand)
+            else:
+                for cand in root.rglob(base):
+                    if _is_skipped_path(cand) or not cand.is_file():
+                        continue
+                    matches.append(cand)
+                    if len(matches) >= 2:
+                        break
         for p in matches:
             try:
                 rel = p.resolve().relative_to(root).as_posix()
@@ -328,12 +347,21 @@ def discover_related_files(
     max_callers: int = 4,
     max_tests: int = 6,
     max_scan_files: int = 600,
+    ctx_idx: Optional[Any] = None,
 ) -> Dict[str, List[str]]:
-    """Find callers/importers, owning tests, and nearest `llms.txt` DOX chain deterministically."""
+    """Find callers/importers, owning tests, and nearest `llms.txt` DOX chain deterministically.
+
+    When `ctx_idx` (`ContextIndex`) is provided, queries indexed AST/regex code edges directly
+    with no 600-file cap and zero hardcoded repository names. Falls back to a repo-agnostic scan
+    when invoked standalone without an index.
+    """
     root = repo_root.resolve()
     targets = [t for t in target_rel_paths if t]
     if not targets:
         return {"tests": [], "callers": [], "dox": []}
+
+    if ctx_idx is not None and hasattr(ctx_idx, "related_for_paths"):
+        return ctx_idx.related_for_paths(targets, max_callers=max_callers, max_tests=max_tests)
 
     # 1. Nearest `llms.txt` chain walking root -> target.
     dox: List[str] = []
@@ -351,21 +379,11 @@ def discover_related_files(
             if item not in dox:
                 dox.append(item)
 
-    # 2. Scan code/test files once for reverse references to target filenames/stems.
+    # 2. Scan code/test files once for reverse references to target filenames/stems (repo-agnostic).
     token_map: Dict[str, List[str]] = {t: _derive_search_tokens(t) for t in targets}
     target_set = set(targets)
-    # Track sibling test files in the same domain ONLY for test discovery, never as callers.
-    test_extra_tokens: List[str] = []
-    for t in targets:
-        low = t.lower()
-        if "machine_sync" in low:
-            test_extra_tokens.extend(["test-machine-sync", "federation_pqc"])
-        if "deploy_opsec_ci" in low:
-            test_extra_tokens.extend(["opsec-ci.test", "opsec-gate"])
-        if "ainish-coder" in low:
-            test_extra_tokens.extend(["test-pqc-dist"])
     caller_tokens = list(dict.fromkeys(tok for t in targets if not _is_test_file(t) for tok in token_map[t]))
-    test_tokens = list(dict.fromkeys([tok for toks in token_map.values() for tok in toks] + test_extra_tokens))
+    test_tokens = list(dict.fromkeys(tok for toks in token_map.values() for tok in toks))
     all_scan_tokens = list(dict.fromkeys(test_tokens + caller_tokens))
 
     # Real call-site patterns for callers (avoid prose/comment/string-list false positives).
@@ -433,10 +451,15 @@ def _verify_command_for(path_rel: str) -> Optional[str]:
     low = path_rel.lower()
     if low.endswith(".py"):
         return f"python3 -m unittest {path_rel}" if _is_test_file(low) else f"python3 -m py_compile {path_rel}"
-    if low.endswith(".sh") or Path(low).parent.name == "bin" and "." not in Path(low).name:
+    if low.endswith(".sh") or (Path(low).parent.name == "bin" and "." not in Path(low).name):
         return f"bash {path_rel}" if _is_test_file(low) else f"bash -n {path_rel}"
-    if low.endswith(".test.mjs") or low.endswith(".test.js"):
+    if low.endswith((".test.mjs", ".test.js", ".spec.mjs", ".spec.js")):
         return f"node --test {path_rel}"
+    if low.endswith("_test.go"):
+        pkg = Path(path_rel).parent.as_posix()
+        return f"go test ./{pkg}" if pkg not in ("", ".") else "go test ./..."
+    if low.endswith(".rs") and _is_test_file(low):
+        return "cargo test"
     return None
 
 
@@ -450,6 +473,8 @@ def build_execution_scaffold(
     related: Dict[str, List[str]],
     *,
     token_cap: int = 240,
+    inferred_paths: Sequence[str] = (),
+    inferred_symbols: Sequence[str] = (),
 ) -> str:
     """Render a compact, executable rail so weaker/offline models match frontier discipline."""
     if token_cap <= 0:
@@ -462,7 +487,12 @@ def build_execution_scaffold(
     if related.get("dox"):
         lines.append("- dox_chain: " + ", ".join(f"`{p}`" for p in related["dox"]))
     if target_paths:
-        lines.append("- primary_files: " + ", ".join(f"`{p}`" for p in target_paths[:4]))
+        inferred_set = set(inferred_paths)
+        all_inferred = bool(inferred_set) and all(p in inferred_set for p in target_paths)
+        label = "primary_files (inferred)" if all_inferred else "primary_files"
+        lines.append(f"- {label}: " + ", ".join(f"`{p}`" for p in target_paths[:4]))
+    if inferred_symbols:
+        lines.append("- focus_symbols: " + ", ".join(f"`{s}`" for s in inferred_symbols[:5]))
     if related.get("callers"):
         lines.append("- callers: " + ", ".join(f"`{p}`" for p in related["callers"][:4]))
     if related.get("tests"):

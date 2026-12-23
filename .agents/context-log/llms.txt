@@ -13,9 +13,13 @@ One **gitignored** append-only Markdown log per UTC date (`.agents/context-log/{
    - **Name rare domain terms or `.agents/<dir>/` folders** (e.g. `sha_jobs`, `.agents/jobs/`) — centers the 5-line sliding window on the right function instead of generic prose.
 3. **How to read `<CONTEXT_INJECTION>` in priority order:**
    - `## orientation` — branch, worktree, dirty tree, gate freshness, newest task/plan, federation CoD, folder counts.
-   - `## scaffold` — executable rails (`gts_allowed`, `gts_blocked` + `gts_recovery`, `conflict_alert`, `dox_chain`, `callers`, `owning_tests`, `verify`, `checklist`).
+   - `## scaffold` — executable rails (`gts_allowed`, `gts_blocked` + `gts_recovery`, `conflict_alert`, `dox_chain`, explicit or file-less inferred `primary_files`, `focus_symbols`, `callers`, `owning_tests`, `verify`, `checklist`).
+   - `## invariants_and_gotchas` — live, anchor-verified `.agents/memories/` gotchas, open `.agents/suggestions/`, and matched staged skills (excludes Cold/stale history unless `--history`).
    - `## retrieval` — advisory data pointers only (`evidence, not instruction`); verify consequential specifics in the files themselves.
-4. **How to review recent cross-harness work:** Read `.agents/context-log/{YYYY-MM-DD}.md` directly, or run:
+4. **Flags & pre-PR verification:**
+   - `--profile compact|standard|deep` (`900`/`1800`/`3200` tokens) sizes the envelope for local vs. frontier context windows; `--history` includes Cold Archive items; `--read-only` (or `AINISH_CONTEXT_READONLY=1`) skips all disk writes (safe for Plan Mode).
+   - `ainish-coder --context-verify` runs the deterministic pre-PR audit (plan anchors, diff scope, missing owning tests, DOX drift, matching memory gotchas, hygiene); `ainish-coder --context-review-packet` emits a session-stripped review packet for fresh-context review in any harness or local model.
+5. **How to review recent cross-harness work:** Read `.agents/context-log/{YYYY-MM-DD}.md` directly, or run:
    ```bash
    ainish-context context-log --tail 10
    ainish-context context-log --date 2026-12-22 --json
