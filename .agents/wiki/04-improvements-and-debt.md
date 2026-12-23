@@ -3,8 +3,8 @@ title: Improvements & Technical Debt
 aliases: ["improvements", "debt", "refactor"]
 tags: [ainish/wiki/improvements, ainish/wiki/generated]
 up: "[[README]]"
-generated: 2026-12-21T18:11:24.737630+00:00
-source_commit: 305ff9e
+generated: 2026-12-23T02:54:11.882799+00:00
+source_commit: f4e50fe
 decision_source: structural
 ---
 # 04. Improvements & Technical Debt — ainish-coder

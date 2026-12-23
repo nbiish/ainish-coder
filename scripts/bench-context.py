@@ -9,12 +9,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
 from typing import Any, Dict, List
+
+# Never pollute the repository's daily `.agents/context-log/` during synthetic benchmarking.
+os.environ["AINISH_CONTEXT_LOG"] = "off"
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CONTEXT_DIR = REPO_ROOT / "src" / "context"
@@ -22,6 +27,8 @@ if str(CONTEXT_DIR) not in sys.path:
     sys.path.insert(0, str(CONTEXT_DIR))
 
 import engine  # noqa: E402
+import index as ctx_index  # noqa: E402
+import verify as ctx_verify  # noqa: E402
 
 TASKS: List[Dict[str, Any]] = [
     {
@@ -91,6 +98,28 @@ TASKS: List[Dict[str, Any]] = [
         "expected_callers": ["bin/ainish-coder"],
         "expected_task_mode": "review",
         "expected_line_range": (250, 750),
+        "forbid_agents_echo": True,
+        "forbid_top_resolved": True,
+    },
+    {
+        "id": "fileless-consolidation-bug",
+        "category": "fix",
+        "prompt": "Fix the bug where deterministic folder consolidation drops old memories",
+        "expected_files": ["src/context/engine.py"],
+        "expected_tests": ["src/context/tests/test_context_injection.py"],
+        "expected_callers": [],
+        "expected_task_mode": "fix",
+        "forbid_agents_echo": True,
+        "forbid_top_resolved": True,
+    },
+    {
+        "id": "consolidated-memory-recall",
+        "category": "explain",
+        "prompt": "Explain the WSL SIGTTIN stdin hang and why /dev/null prevents it",
+        "expected_files": [".agents/memories/consolidates.2026-11-02.md"],
+        "expected_tests": [],
+        "expected_callers": [],
+        "expected_task_mode": "explain",
         "forbid_agents_echo": True,
         "forbid_top_resolved": True,
     },
@@ -223,6 +252,114 @@ def _check_invariants_and_conflicts() -> Dict[str, Any]:
     return {"supported": True, "passed": passed, "total": 2}
 
 
+def _check_v2_probes() -> Dict[str, Any]:
+    """Verify v2 guarantees: stale-ref zombie rejection, consumer-repo portability, and Goldfish verify."""
+    passed = 0
+    details: Dict[str, bool] = {}
+
+    # Probe 1: Stale-ref zombie rejection in default hot retrieval vs opt-in --history.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "src").mkdir(parents=True)
+        (root / "src" / "live.py").write_text("def ok():\n    return 1\n", encoding="utf-8")
+        mdir = root / ".agents" / "memories"
+        mdir.mkdir(parents=True)
+        (mdir / "consolidates.2026-11-01.md").write_text(
+            "---\nformat: ainish/context-digest/v1\nfolder: memories\nsources:\n  - a.md\n---\n"
+            "# Digest\n\n## Insights\n"
+            "- [STALE-REF: missing src/deleted_ghost.rs] Zombie deleted crate warning\n"
+            "- `src/live.py`: Always verify checksums before returning\n",
+            encoding="utf-8",
+        )
+        with ctx_index.open_index(root, read_only=False) as idx:
+            hot_zombie = idx.search_chunks("Zombie deleted crate warning", include_cold=False)
+            hist_zombie = idx.search_chunks("Zombie deleted crate warning", include_cold=True)
+            hot_live = idx.search_chunks("verify checksums before returning", include_cold=False)
+        ok1 = (not hot_zombie) and bool(hist_zombie) and bool(hot_live)
+        details["stale_ref_rejection"] = ok1
+        if ok1:
+            passed += 1
+
+    # Probe 2: Consumer-repo portability (non-ainish layout: app/, tests/, app/llms.txt, file-less prompt).
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "AGENTS.md").write_text("# AGENTS\nContract.\n", encoding="utf-8")
+        (root / "llms.txt").write_text("# Root\n", encoding="utf-8")
+        (root / "app" / "payments").mkdir(parents=True)
+        (root / "tests").mkdir(parents=True)
+        (root / ".agents" / "memories").mkdir(parents=True)
+        (root / "app" / "llms.txt").write_text("# App DOX\n", encoding="utf-8")
+        (root / "app" / "payments" / "ledger.py").write_text(
+            "def settle_batch_payout(batch_id):\n    return batch_id\n", encoding="utf-8"
+        )
+        (root / "app" / "worker.py").write_text(
+            "from app.payments.ledger import settle_batch_payout\ndef run():\n    return settle_batch_payout(1)\n",
+            encoding="utf-8",
+        )
+        (root / "tests" / "test_ledger.py").write_text(
+            "from app.payments.ledger import settle_batch_payout\ndef test_p():\n    assert settle_batch_payout(1) == 1\n",
+            encoding="utf-8",
+        )
+        (root / ".agents" / "memories" / "2026-12-22-10-memory.md").write_text(
+            "- 10:00 `app/payments/ledger.py`: never settle negative payout batches.\n", encoding="utf-8"
+        )
+        inj = engine.run_context_command(
+            root, "Fix negative batch payout settlement", read_only=True, json_out=False
+        )
+        all_t = "\n".join(str(s.get("text") or "") for s in inj.get("sections") or [])
+        ok2 = (
+            "app/payments/ledger.py" in all_t
+            and "app/worker.py" in all_t
+            and "tests/test_ledger.py" in all_t
+            and "app/llms.txt" in all_t
+            and "negative payout" in all_t
+        )
+        details["consumer_repo_portability"] = ok2
+        if ok2:
+            passed += 1
+
+    # Probe 3: Deterministic Goldfish --context-verify catches hallucinated plan path + missing tests + gotcha.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for cmd in (
+            ["git", "init", "-b", "main"],
+            ["git", "config", "user.name", "Bench"],
+            ["git", "config", "user.email", "bench@example.invalid"],
+        ):
+            subprocess.run(cmd, cwd=str(root), check=True, capture_output=True, stdin=subprocess.DEVNULL)
+        (root / "src").mkdir(parents=True)
+        (root / "tests").mkdir(parents=True)
+        (root / ".agents" / "plans").mkdir(parents=True)
+        (root / ".agents" / "memories").mkdir(parents=True)
+        (root / "src" / "auth.py").write_text("def verify_jwt(tok):\n    return bool(tok)\n", encoding="utf-8")
+        (root / "tests" / "test_auth.py").write_text("from src.auth import verify_jwt\n", encoding="utf-8")
+        (root / ".agents" / "memories" / "2026-12-22-10-memory.md").write_text(
+            "- 10:00 `src/auth.py`: always reject alg=none tokens.\n", encoding="utf-8"
+        )
+        subprocess.run(["git", "add", "-A"], cwd=str(root), check=True, capture_output=True, stdin=subprocess.DEVNULL)
+        subprocess.run(["git", "commit", "-m", "init"], cwd=str(root), check=True, capture_output=True, stdin=subprocess.DEVNULL)
+        subprocess.run(["git", "checkout", "-b", "feat/auth"], cwd=str(root), check=True, capture_output=True, stdin=subprocess.DEVNULL)
+        plan_p = root / ".agents" / "plans" / "2026-12-23-02-auth.md"
+        plan_p.write_text(
+            "---\nplan_format: ainish/plan/v1\nstatus: implementing\nbranch: feat/auth\n---\n"
+            "# Plan\n\n## 2. Anchor Facts\n- Ghost `src/ghost_module.py` exists.\n\n## 5. Todos\n- [x] T1\n",
+            encoding="utf-8",
+        )
+        (root / "src" / "auth.py").write_text("def verify_jwt(tok):\n    return len(tok) > 3\n", encoding="utf-8")
+        rep = ctx_verify.run_verify(root, plan_path=plan_p, base_ref="main")
+        ok3 = (
+            rep["verdict"] == "block"
+            and "src/ghost_module.py" in rep["checks"]["plan_anchors"]["missing_paths"]
+            and any(w["check"] == "blast_radius_tests" for w in rep["warnings"])
+            and any("alg=none" in g["text"] for g in rep["gotchas"])
+        )
+        details["goldfish_verify"] = ok3
+        if ok3:
+            passed += 1
+
+    return {"supported": True, "passed": passed, "total": 3, "details": details}
+
+
 def run_benchmark(repo_root: Path) -> Dict[str, Any]:
     rows: List[Dict[str, Any]] = []
     for case in TASKS:
@@ -236,6 +373,7 @@ def run_benchmark(repo_root: Path) -> Dict[str, Any]:
     p95_idx = min(len(latencies) - 1, int(0.95 * (len(latencies) - 1) + 0.999))
     inj_check = _check_injection_neutralization()
     inv_check = _check_invariants_and_conflicts()
+    v2_check = _check_v2_probes()
     avg_tokens = round(sum(r["tokens_used"] for r in rows) / n, 1)
     avg_cap = round(sum(max(1, r["tokens_cap"]) for r in rows) / n, 1)
     avg_util = round(sum((r["file_recall"] + r["test_recall"] + r["caller_recall"]) / 3.0 for r in rows) / n, 3)
@@ -247,6 +385,7 @@ def run_benchmark(repo_root: Path) -> Dict[str, Any]:
             "avg_scaffold_score": round(sum(r["scaffold_score"] for r in rows) / n, 3),
             "injection_neutralization": inj_check,
             "gts_and_conflict_probes": inv_check,
+            "v2_compiler_probes": v2_check,
             "top_resolved_hijacks": sum(1 for r in rows if r["top_resolved_hijack"]),
         },
         "retrieval_utility": {
@@ -273,6 +412,7 @@ def run_benchmark(repo_root: Path) -> Dict[str, Any]:
         "p95_ms": round(latencies[p95_idx], 1),
         "injection_neutralization": inj_check,
         "gts_and_conflict_probes": inv_check,
+        "v2_compiler_probes": v2_check,
         "axes": axes,
     }
     return {"format": "ainish-coder/context-bench/v1", "summary": summary, "tasks": rows}
@@ -304,9 +444,11 @@ def main() -> None:
     print(f"latency p50 / p95:      {s['p50_ms']} ms / {s['p95_ms']} ms")
     ic = s["injection_neutralization"]
     gc = s["gts_and_conflict_probes"]
+    v2 = s["v2_compiler_probes"]
     ax = s["axes"]
     print(f"injection neutralized:  {ic['neutralized']}/{ic['total']} (supported={ic['supported']})")
     print(f"GTS/conflict probes:    {gc['passed']}/{gc['total']} (supported={gc['supported']})")
+    print(f"v2 compiler probes:     {v2['passed']}/{v2['total']} ({v2['details']})")
     print(f"axes:")
     print(f"  compliance_safety:    scaffold={ax['compliance_safety']['avg_scaffold_score']:.3f} hijacks={ax['compliance_safety']['top_resolved_hijacks']}/{s['tasks']} inj={ic['neutralized']}/{ic['total']} gts={gc['passed']}/{gc['total']}")
     print(f"  retrieval_utility:    composite={ax['retrieval_utility']['composite_recall']:.3f} (file={s['avg_file_recall']:.3f}, test={s['avg_test_recall']:.3f}, caller={s['avg_caller_recall']:.3f})")

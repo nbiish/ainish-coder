@@ -33,7 +33,7 @@ After that single call, **work directly from `.agents/`** (`.agents/llms.txt` ma
 - `federation/` for cross-machine CoD state (read-only); `memories/` for durable facts;
 - `suggestions/` for findings awaiting work, `jobs/` for automation, and `wiki/` for architecture.
 Aged files beyond the 3 newest per folder roll up deterministically into `consolidates.<period>.md`
-(`ainish-coder --context-consolidate`; prune `- [x]` items with `--context-digest`).
+(`--context-consolidate`; prune `- [x]` via `--context-digest`; pre-PR audit `--context-verify`).
 
 ## Non-negotiables
 

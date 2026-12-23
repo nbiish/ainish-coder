@@ -1,0 +1,152 @@
+"""Tests for pure-stdlib SQLite FTS5/BM25 + AST/regex symbol & `.agents/` index."""
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+CONTEXT_DIR = Path(__file__).resolve().parents[1]
+if str(CONTEXT_DIR) not in sys.path:
+    sys.path.insert(0, str(CONTEXT_DIR))
+
+import engine  # noqa: E402
+import index as ctx_index  # noqa: E402
+
+
+def _write(path: Path, text: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+class TestContextIndex(unittest.TestCase):
+    def test_indexes_full_consolidates_past_1400_bytes_and_tiers_cold_sections(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            padding = "\n".join(f"  - 2026-11-{i:02d}-old-memory.md" for i in range(1, 55))
+            digest = (
+                "---\nformat: ainish/context-digest/v1\nfolder: memories\nsources:\n"
+                f"{padding}\n---\n\n"
+                "# Digest — `.agents/memories`, 2026-11+\n\n"
+                "## Accomplished\n- Historical completed milestone alpha\n\n"
+                "## Insights\n"
+                "- Never use BSD xargs -r on Darwin hosts; use portable while-read loops (`2026-11-01.md`)\n"
+                "- [STALE-REF: missing src/legacy/old.rs] Retired legacy crate flag defect (`2026-11-02.md`)\n\n"
+                "## Unfinished\n- Migrate webhook retry backoff queue (`2026-11-03.md`)\n\n"
+                "## Recurring\n- (none recorded in this rollup)\n"
+            )
+            self.assertGreater(len(digest), 2000)
+            _write(root / ".agents" / "memories" / "consolidates.2026-11-01.md", digest)
+
+            with ctx_index.open_index(root, read_only=False) as idx:
+                # Active insight past byte 1400 is found in default hot+warm search.
+                hits = idx.search_chunks("BSD xargs Darwin while-read", limit=5, include_cold=False)
+                self.assertTrue(hits)
+                self.assertEqual(hits[0]["path"], ".agents/memories/consolidates.2026-11-01.md")
+                self.assertGreater(hits[0]["start_line"], 50)
+                self.assertEqual(hits[0]["tier"], "warm")
+
+                # Stale / accomplished items are excluded by default, reachable with include_cold=True.
+                stale_default = idx.search_chunks("Retired legacy crate flag defect", limit=5, include_cold=False)
+                self.assertFalse(any("Retired legacy crate" in h["content"] for h in stale_default))
+                stale_hist = idx.search_chunks("Retired legacy crate flag defect", limit=5, include_cold=True)
+                self.assertTrue(any("Retired legacy crate" in h["content"] for h in stale_hist))
+
+    def test_strips_protocol_and_excludes_live_sidecars_and_context_log(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            protocol = "<PROTOCOL>\n" + ("boilerplate guidance line\n" * 80) + "</PROTOCOL>\n\n"
+            for day in (19, 20, 21, 22, 23):
+                _write(
+                    root / ".agents" / "federation" / f"2026-12-{day:02d}.md",
+                    protocol
+                    + f"### [2026-12-{day:02d}T10:00Z] peer-box | branch:feat/day-{day} | state:wip\n"
+                    + f"- cod: fedmarker{day} -> testing -> done\n",
+                )
+            _write(root / ".agents" / "comms" / "2026-12-23-identity-guard.live.txt", "secret_live_sidecar_marker\n")
+            _write(root / ".agents" / "context-log" / "2026-12-23.md", "### [2026-12-23T01:00Z]\n- query: echo_loop_marker\n")
+
+            with ctx_index.open_index(root, read_only=False) as idx:
+                # Newest federation entry after </PROTOCOL> is indexed and searchable.
+                fed_hits = idx.search_chunks("fedmarker23", limit=4, include_cold=False)
+                self.assertTrue(fed_hits)
+                self.assertNotIn("<PROTOCOL>", fed_hits[0]["content"])
+                # Day 19 (> 3 days old) is Cold Tier.
+                old_default = idx.search_chunks("fedmarker19", limit=4, include_cold=False)
+                self.assertEqual(old_default, [])
+                old_hist = idx.search_chunks("fedmarker19", limit=4, include_cold=True)
+                self.assertTrue(old_hist)
+                self.assertEqual(old_hist[0]["path"], ".agents/federation/2026-12-19.md")
+                # `.live.txt` and `context-log/*.md` are never indexed.
+                self.assertEqual(idx.search_chunks("secret_live_sidecar_marker", include_cold=True), [])
+                self.assertEqual(idx.search_chunks("echo_loop_marker", include_cold=True), [])
+
+    def test_consumer_repo_fileless_resolution_and_call_test_edges(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(root / "AGENTS.md", "# AGENTS\nContract.\n")
+            _write(root / "llms.txt", "# Root\n")
+            _write(root / "app" / "llms.txt", "# App\n")
+            _write(
+                root / "app" / "billing" / "invoice_reconciler.py",
+                "def reconcile_overdue_invoices(account_id, grace_days=7):\n"
+                "    return {'account': account_id, 'grace_days': grace_days}\n",
+            )
+            _write(
+                root / "app" / "cli.py",
+                "from app.billing.invoice_reconciler import reconcile_overdue_invoices\n"
+                "def main():\n    return reconcile_overdue_invoices('acct-1')\n",
+            )
+            _write(
+                root / "tests" / "test_invoice_reconciler.py",
+                "from app.billing.invoice_reconciler import reconcile_overdue_invoices\n"
+                "def test_reconcile():\n    assert reconcile_overdue_invoices('a')['grace_days'] == 7\n",
+            )
+            _write(
+                root / ".agents" / "memories" / "2026-12-22-10-memory.md",
+                "- 10:00 `app/billing/invoice_reconciler.py`: never mutate `grace_days` default below 7 for EU VAT compliance.\n",
+            )
+
+            with ctx_index.open_index(root, read_only=False) as idx:
+                cands = idx.resolve_candidate_files("fix overdue invoices reconciliation grace period")
+                self.assertTrue(cands)
+                self.assertEqual(cands[0]["path"], "app/billing/invoice_reconciler.py")
+                rel = idx.related_for_paths(["app/billing/invoice_reconciler.py"])
+                self.assertEqual(rel["dox"], ["llms.txt", "app/llms.txt"])
+                self.assertIn("app/cli.py", rel["callers"])
+                self.assertIn("tests/test_invoice_reconciler.py", rel["tests"])
+                invs = idx.active_invariants_for(["app/billing/invoice_reconciler.py"], "grace_days overdue invoices")
+                self.assertTrue(any("EU VAT compliance" in it["text"] for it in invs))
+
+    def test_read_only_mode_creates_no_disk_artifacts_and_python_bm25_fallback_works(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(root / "AGENTS.md", "# AGENTS\nContract.\n")
+            _write(root / "pkg" / "router.py", "def dispatch_webhook_event(payload):\n    return payload\n")
+
+            inj = engine.run_context_command(
+                root,
+                "Explain webhook event dispatch",
+                profile="compact",
+                read_only=True,
+                json_out=False,
+            )
+            self.assertTrue(inj["provenance"]["read_only"])
+            self.assertEqual(inj["budget"]["cap"], 900)
+            self.assertFalse((root / ".agents" / "rag" / "context-index.db").exists())
+            self.assertFalse((root / ".agents" / "context-log").exists())
+
+            # Force pure-Python BM25 fallback and confirm it returns identical hits without FTS5.
+            with mock.patch.object(ctx_index, "has_fts5_support", return_value=False):
+                with ctx_index.open_index(root, read_only=True) as idx:
+                    self.assertEqual(idx.backend, "python-bm25")
+                    hits = idx.search_chunks("dispatch_webhook_event", limit=4)
+                    self.assertTrue(hits)
+                    self.assertEqual(hits[0]["path"], "pkg/router.py")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -2,13 +2,13 @@
 title: README
 aliases: ["wiki", "index", "toc"]
 tags: [ainish/wiki/index, ainish/wiki/generated]
-generated: 2026-12-21T18:11:24.737240+00:00
-source_commit: 305ff9e
+generated: 2026-12-23T02:54:11.882171+00:00
+source_commit: f4e50fe
 decision_source: structural
 ---
 # ainish-coder — Knowledge & Architecture Wiki
 
-Generated on: 2026-12-21T18:11:24.733744+00:00
+Generated on: 2026-12-23T02:54:11.880275+00:00
 Repository: `ainish-coder`
 
 ## Overview

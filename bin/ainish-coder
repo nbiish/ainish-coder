@@ -1149,8 +1149,8 @@ main() {
             exit 0
             ;;
 
-        # Context maintenance flags forwarded 1:1 to `ainish-context`.
-        --context-seed|--context-status|--context-learn|--context-rollback|--context-promote|--context-consolidate|--context-digest|--context-wiki-review)
+        # Context maintenance & verification flags forwarded 1:1 to `ainish-context`.
+        --context-seed|--context-status|--context-learn|--context-rollback|--context-promote|--context-consolidate|--context-digest|--context-wiki-review|--context-verify|--context-review-packet|--context-check|--context-log)
             _TRACK_DETAIL="context-${command#--context-}"
             "${AINISH_BIN_DIR}/ainish-context" "context-${command#--context-}" "$@"
             ;;
@@ -1183,6 +1183,14 @@ main() {
                         if [[ $_ctx_i -lt $_ctx_n ]]; then
                             _ctx_pos=$((_ctx_i + 1))
                             _ctx_task="${!_ctx_pos}"
+                            _ctx_i=$((_ctx_i + 1))
+                        fi
+                        ;;
+                    --profile|--budget|--session|--elephant-model|--goldfish-model)
+                        _ctx_args+=("$_ctx_a")
+                        if [[ $_ctx_i -lt $_ctx_n ]]; then
+                            _ctx_pos=$((_ctx_i + 1))
+                            _ctx_args+=("${!_ctx_pos}")
                             _ctx_i=$((_ctx_i + 1))
                         fi
                         ;;
