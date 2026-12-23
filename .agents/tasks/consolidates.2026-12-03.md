@@ -3,37 +3,22 @@ format: ainish/context-digest/v1
 schema: consolidates.{naming}.md
 engine: deterministic-rollup
 folder: tasks
-period: 2026-11+
-records_consolidated: 19
-consolidated_at: 2026-12-22T00:13:55.070103+00:00
+period: 2026-12+
+records_consolidated: 4
+consolidated_at: 2026-12-23T22:45:26.221200+00:00
 sources:
-  - consolidates.2026-11-01.md
-  - 2026-11-25-17-egm-pair-runtimes-and-consolidation-sweep.md
-  - 2026-11-26-14-context-pipeline-verify.md
-  - 2026-11-26-21-context-hermes-consolidation-fix.md
-  - 2026-11-26-22-context-wiki-consolidation.md
-  - 2026-11-27-15-federated-machine-sync.md
-  - 2026-11-27-16-computer-use-browser-use-skills.md
-  - 2026-11-27-16-rules-computer-browser-skills.md
-  - 2026-11-27-17-windows-watch-hidden.md
-  - 2026-11-27-20-rules-mandatory-skills-sync.md
-  - 2026-11-28-14-selectable-browser-computer-skills.md
-  - 2026-11-28-15-context-cod-and-digest-review.md
-  - 2026-11-28-15-wiki-tooling-focus.md
-  - 2026-11-29-02-federation-automation-enum.md
-  - 2026-12-16-20-distribute-opsec-pr-ci-and-pqc-rekey.md
-  - 2026-12-17-21-pqc-status-vault-bootstrap.md
-  - 2026-12-19-02-deterministic-context.md
-  - 2026-12-19-19-wiki-architecture-diagrams.md
-  - 2026-12-21-01-context-scaffold-and-benchmark.md
+  - consolidates.2026-11-02.md
+  - 2026-12-21-18-context-tooling-field-review.md
+  - 2026-12-21-18-gts-invariants-and-conflicts.md
+  - 2026-12-22-00-consolidate-and-gate-refresh.md
 ---
 
-# Digest — `.agents/tasks`, 2026-11+
+# Digest — `.agents/tasks`, 2026-12+
 
-This digest replaces 19 record(s) from 2026-11+. Each one is recoverable from
+This digest replaces 4 record(s) from 2026-12+. Each one is recoverable from
 git history; the `sources:` list above names them exactly.
-Deterministic rollup of 19 record(s) from `.agents/tasks` (period `2026-11+`).
-Generated directly from source structure with zero LLM calls.
+Deterministic rollup of 4 record(s) from `.agents/tasks` (period `2026-12+`).
+Generated directly from source structure with zero LLM calls; demoted 5 stale-anchor item(s) to Cold Archive.
 
 ## Accomplished
 - R7: AGENTS.md now integrates the ainish-rag context-injection system — an agent reads the contract, makes one tool call, and receives an engineered injection combining Elephant (session-aware) and Goldfish (stateless) additions, with a real model chain and a genuine offline floor; a follow-up pinned the chain explicitly, carried by ainish-rag rather than local-router's shared fallback content.
@@ -134,13 +119,13 @@ Generated directly from source structure with zero LLM calls.
 - Task: Replace Hermes context tooling with deterministic rollup | status: done | branch: refactor/deterministic-context | plan: .agents/plans/2026-12-19-02-deterministic-context.md | objective: Replace the Hermes/pi multi-agent context stack and 4-profile consolidation panel with a zero-LLM deterministic rollup engine and single-agent AGENTS.md guidanc (`2026-12-19-02-deterministic-context.md`)
 - Task: Add factual context architecture diagrams and agent diagramming guide to `.agents/wiki/` | status: done | branch: docs/wiki-architecture-diagrams | plan: .agents/plans/2026-12-19-19-wiki-architecture-diagrams.md | objective: Embed the three Mermaid architecture diagrams, CLI/RPC interface table, and agent diagram-authoring instructions in generate_wiki(), then regenerate .agents/wik (`2026-12-19-19-wiki-architecture-diagrams.md`)
 - Task: Deterministic model-floor context scaffold, blast-radius discovery, injection scrubber, and benchmark | status: done | branch: feat/context-scaffold-and-benchmark | plan: .agents/plans/2026-12-21-01-context-scaffold-and-benchmark.md | objective: Close the frontier-vs-local/offline model capability gap via zero-LLM deterministic scaffolding, focused snippets, caller/test discovery, prompt-injection neutr (`2026-12-21-01-context-scaffold-and-benchmark.md`)
+- Task: Field Review of `AGENTS.md`, `ainish-coder --context`, and `context-check` on Live Tasks | status: done | branch: fix/context-field-review | plan: .agents/plans/2026-12-21-18-context-field-review.md | objective: Empirically test the merged deterministic context tooling (`6abf3f3f3`) twice on realistic tasks plus `context-check`, separate real-world utility from syntheti (`2026-12-21-18-context-tooling-field-review.md`)
+- Task: Implement SOTERIA-style GTS transitions and OutfitterBench commitment-conflict monitor | status: done | branch: feat/gts-invariants-and-conflicts | plan: .agents/plans/2026-12-21-18-gts-invariants-and-conflicts.md | objective: Add deterministic guarded transitions with recovery edges, cross-agent/cross-machine commitment-conflict detection, pre-edit `context-check` CLI, and separate C (`2026-12-21-18-gts-invariants-and-conflicts.md`)
+- Task: Deterministic consolidation sweep and gate refresh | status: done | branch: chore/consolidate-and-gate-refresh | plan: .agents/plans/2026-12-22-00-consolidate-and-gate-refresh.md | objective: Run the first real deterministic `--context-consolidate` pass across all 5 `.agents/` folders, verify OpSec and digest integrity, merge, sync `windows-128gb`, a (`2026-12-22-00-consolidate-and-gate-refresh.md`)
 
 ## Unfinished
-- R7 scoped "Phase 4 + Phase 5 (partial)" of docs/rag-context-system-plan.md; Phase 5 was taken only partially, so that thread is still open.
 - R20: two items left out of scope on purpose — .agents/rag/ keeps its name in the tree, and llms.txt still documents the engine in detail; the operator scoped the work to the flagged contract section, and both items are recorded in the suggestions file.
 - Neither record reports work started and abandoned.
-- **Rust engine parity for `context`** (2026-11-07-security-consolidation-task.md). `src/rag/src/main.rs` does not implement `context` at all, so the launcher falls through to Python on hosts using the compiled binary. Pre-existing and unchanged by the security work.
-- **`--secure` signing path untested with the compiled signer** (2026-11-07-security-consolidation-task.md). The worktree had no `bin/ainish-rag.exe`, so the `--rules` run refused at the signer preflight while still deploying content; only the content path is verified.
 - **`orchestrate-subagent-masters` deletion left to the operator** (2026-11-07-security-consolidation-task.md). It showed as deleted before the task began; the retired-pack lists still name it so target copies are cleaned on their next deploy.
 - **No `plan-check.sh` gate** (2026-11-08-plans-artifact-task.md). Deliberately deferred until real plans exist and failure modes are known rather than guessed.
 - **No migration of historical `.agents/tasks/` records into plans** (2026-11-08-plans-artifact-task.md). They were written under the old contract; rewriting them would fabricate decisions nobody made.
@@ -216,7 +201,6 @@ Generated directly from source structure with zero LLM calls.
 - `local-router --config` (or `LOCAL_ROUTER_ROUTES_CONFIG`) takes the declarative shape `{"fallbackModels": {"<route>": {"models": [...]}}}`; the persisted file is `{"version":1,"routes":[...]}`. Handing it the persisted shape is silently ignored and the router then rewrites the persisted file from its own empty state — the installer "succeeds" while `fallback-models` serves `[]` (`2026-11-11-handoff-notes.md`).
 - A checkout install of local-router reads `router-settings.json` from its own repository root and takes the chain from the `fallbackModelsText` string (one model id per line, the config page's textarea format); `~/.config/local-router/fallback-models.json` is only a mirror the router rewrites from its own state — writing only the mirror changes nothing (`2026-11-11-handoff-notes.md`).
 - The router rejects the entire boot config if any route has fewer than two unique models (`Fallback route requires at least two unique model entries`); `fallback-decision` had one, so any boot config containing it failed and the installer fell back to `ensure`, dropping `--config` (`2026-11-11-handoff-notes.md`).
-- `ainish-rag.exe` beat `ainish-rag.cmd` in PATHEXT order, bypassing `PY_ONLY_SUBCOMMANDS`, so `context` reached a binary that exits 2; Git Bash resolves `ainish-rag` to the extensionless POSIX wrapper, not the `.cmd` — both paths need patching (`2026-11-11-handoff-notes.md`).
 - uv's managed interpreter under `%APPDATA%\uv` dies on this host with `untrusted mount point (os error 448)`; pass `uv run --no-managed-python` on Windows only — macOS needs the managed download for the pinned Python (`2026-11-11-handoff-notes.md`).
 - The handoff records the canonical chain as 15 models (list: cline-deepseek-deepseek-v4-flash-free, xiaomi-mimo-mimo-v2.6-pro, zai-glm-5.3-flash, antigravity-gemini-3.7-flash, cursor-deepseek-v41-flash-1017, cursor-grok-4.7, cursor-auto, github-copilot-auto, kilo-deepseek-deepseek-v4.1-flash-1017-paid, opencode-zen-glm-5.3-flash, commandcode-deepseek-v4.1-flash, pioneer-deepseek-v4-pro, cline-deepseek-deepseek-chat-paid, openrouter-deepseek-v4.1-flash-batch, zenmux-deepseek-v4.1-flash) yet elsewhere calls the repo chain "17-model"; both statements are preserved as written in `2026-11-11-handoff-notes.md`. `test-config.txt` at `D:\Code\local-router\test-config.txt` would adopt a list via `--from-text=`.
 - Verified test baselines at handoff: `bash scripts/test-machine-sync.sh` 26 assertions, `uv run python -m unittest discover -s src/rag/tests` 179 tests; after a sync, check `git merge-base --is-ancestor <peer>/main HEAD` (`2026-11-11-handoff-notes.md`).
@@ -269,7 +253,6 @@ Generated directly from source structure with zero LLM calls.
 - POSIX shell syntax in remote commands against Windows peers: `2026-11-11-federation-verify-task.md` records it as already documented in the snapshot plumbing and then reintroduced during this very work — a gate now exists because documentation alone did not prevent it.
 - Vector index/provider-space mismatch surfacing in more than one place: `2026-11-08-verify-system-wiring-task.md` (store built with `text-embedding-3-small`; mixed space gives confidently wrong neighbours) and `2026-11-11-handoff-notes.md` (Windows warns its index was built with API embeddings).
 - The router chain silently going empty: `2026-11-11-handoff-notes.md` marks the declarative-vs-persisted shape trap as a root cause learned "the hard way" that "kept going empty" across attempts, and separately notes the boot-config rejection route to the same empty state.
-- Windows entry-point resolution defeating a fix applied to only one path: `ainish-rag.exe` (PATHEXT) and the extensionless wrapper (Git Bash) each bypassed the `.cmd`, requiring both to be patched (`2026-11-11-handoff-notes.md`).
 - Host-specific tooling quirks silently corrupting tests on macOS: `jget`'s basic-regex `\|` read every assertion as empty on BSD sed (2026-11-11-skills-payload-split-task.md), and the `uchg`-locked `AGENTS.md` broke the `rm -rf` cleanup trap every run (2026-11-11-rules-sync-signing-task.md). In both cases the suite or tooling was wrong, not the code under test.
 - "Refuse rather than report integrity you don't have" recorded twice: the wiki task declines to wire decision salience before providers authorize because a structural fallback posing as a decision is the forbidden silent-downgrade mode (2026-11-11-rag-obsidian-wiki-task.md); the rules-sync deploy refuses rather than accept a signature that isn't the anchor's (2026-11-11-rules-sync-signing-task.md).
 - Local/committed trust state diverging on this host, recorded twice: `ledger.sig` carries a per-host `public_key_fingerprint` (2026-11-11-rag-obsidian-wiki-task.md) and the signer seed is machine-invented rather than the committed anchor (2026-11-11-rules-sync-signing-task.md). Both are the same underlying hazard: artifacts silently bound to a machine-local key.
@@ -318,23 +301,15 @@ Generated directly from source structure with zero LLM calls.
 - Fail-closed refusal as a design pattern recurs: PQC federation refuses on any integrity/identity mismatch, and context generation refuses to clobber a vault [2026-11-25-13-agents-federation-cod.md, 2026-11-25-15-context-cli-wiring.md].
 - Multi-machine state verified through `--machine-sync --doctor` (mac-18gb, Windows links, Hermes profiles) as the recurring health gate across these tasks [2026-11-24-21-context-hermes-and-machine-sync.md].
 
+## Archived / Stale
+- [STALE-REF: missing docs/rag-context-system-plan.md] R7 scoped "Phase 4 + Phase 5 (partial)" of docs/rag-context-system-plan.md; Phase 5 was taken only partially, so that thread is still open.
+- [STALE-REF: missing src/rag/src/main.rs] **Rust engine parity for `context`** (2026-11-07-security-consolidation-task.md). `src/rag/src/main.rs` does not implement `context` at all, so the launcher falls through to Python on hosts using the compiled binary. Pre-existing and unchanged by the security work.
+- [STALE-REF: missing bin/ainish-rag.exe] **`--secure` signing path untested with the compiled signer** (2026-11-07-security-consolidation-task.md). The worktree had no `bin/ainish-rag.exe`, so the `--rules` run refused at the signer preflight while still deploying content; only the content path is verified.
+- [STALE-REF: missing ainish-rag.exe] `ainish-rag.exe` beat `ainish-rag.cmd` in PATHEXT order, bypassing `PY_ONLY_SUBCOMMANDS`, so `context` reached a binary that exits 2; Git Bash resolves `ainish-rag` to the extensionless POSIX wrapper, not the `.cmd` — both paths need patching (`2026-11-11-handoff-notes.md`).
+- [STALE-REF: missing ainish-rag.exe] Windows entry-point resolution defeating a fix applied to only one path: `ainish-rag.exe` (PATHEXT) and the extensionless wrapper (Git Bash) each bypassed the `.cmd`, requiring both to be patched (`2026-11-11-handoff-notes.md`).
+
 ## Source Index
-- `consolidates.2026-11-01.md`
-- `2026-11-25-17-egm-pair-runtimes-and-consolidation-sweep.md`
-- `2026-11-26-14-context-pipeline-verify.md`
-- `2026-11-26-21-context-hermes-consolidation-fix.md`
-- `2026-11-26-22-context-wiki-consolidation.md`
-- `2026-11-27-15-federated-machine-sync.md`
-- `2026-11-27-16-computer-use-browser-use-skills.md`
-- `2026-11-27-16-rules-computer-browser-skills.md`
-- `2026-11-27-17-windows-watch-hidden.md`
-- `2026-11-27-20-rules-mandatory-skills-sync.md`
-- `2026-11-28-14-selectable-browser-computer-skills.md`
-- `2026-11-28-15-context-cod-and-digest-review.md`
-- `2026-11-28-15-wiki-tooling-focus.md`
-- `2026-11-29-02-federation-automation-enum.md`
-- `2026-12-16-20-distribute-opsec-pr-ci-and-pqc-rekey.md`
-- `2026-12-17-21-pqc-status-vault-bootstrap.md`
-- `2026-12-19-02-deterministic-context.md`
-- `2026-12-19-19-wiki-architecture-diagrams.md`
-- `2026-12-21-01-context-scaffold-and-benchmark.md`
+- `consolidates.2026-11-02.md`
+- `2026-12-21-18-context-tooling-field-review.md`
+- `2026-12-21-18-gts-invariants-and-conflicts.md`
+- `2026-12-22-00-consolidate-and-gate-refresh.md`

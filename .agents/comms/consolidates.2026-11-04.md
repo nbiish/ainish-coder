@@ -4,21 +4,18 @@ schema: consolidates.{naming}.md
 engine: deterministic-rollup
 folder: comms
 period: 2026-11+
-records_consolidated: 5
-consolidated_at: 2026-12-22T00:13:55.061381+00:00
+records_consolidated: 2
+consolidated_at: 2026-12-23T22:45:26.211787+00:00
 sources:
-  - consolidates.comms-02.md
-  - 2026-11-22-team.md
-  - 2026-11-25-team.md
-  - 2026-11-26-team.md
-  - 2026-11-28-team.md
+  - consolidates.2026-11-03.md
+  - 2026-11-29-team.md
 ---
 
 # Digest — `.agents/comms`, 2026-11+
 
-This digest replaces 5 record(s) from 2026-11+. Each one is recoverable from
+This digest replaces 2 record(s) from 2026-11+. Each one is recoverable from
 git history; the `sources:` list above names them exactly.
-Deterministic rollup of 5 record(s) from `.agents/comms` (period `2026-11+`).
+Deterministic rollup of 2 record(s) from `.agents/comms` (period `2026-11+`).
 Generated directly from source structure with zero LLM calls.
 
 ## Accomplished
@@ -63,6 +60,7 @@ Generated directly from source structure with zero LLM calls.
 - 2026-11-22-team.md (`2026-11-22-team.md`)
 - Agent Coordination Ledger — 2026-11-25 UTC (`2026-11-25-team.md`)
 - Agent Coordination Ledger — 2026-11-26 UTC (`2026-11-26-team.md`)
+- 2026-11-29-team.md (`2026-11-29-team.md`)
 
 ## Recurring
 - The `AGENTS.md` 160-line gate held across every merge of 2026-11-17/-18 (federation row, single-command paragraph "paid for by compression", harness work) and again in the 2026-11-20 internals removal (159 → 160, "the honest size") (2026-11-17-team.md, 2026-11-18-team.md, 2026-11-20-team.md).
@@ -72,8 +70,5 @@ Generated directly from source structure with zero LLM calls.
 - Disk-full fallout appearing in more than one record: the failed omp daemon broker during distribute and the open disk decision item trace to the same incident window (2026-11-21-team.md).
 
 ## Source Index
-- `consolidates.comms-02.md`
-- `2026-11-22-team.md`
-- `2026-11-25-team.md`
-- `2026-11-26-team.md`
-- `2026-11-28-team.md`
+- `consolidates.2026-11-03.md`
+- `2026-11-29-team.md`

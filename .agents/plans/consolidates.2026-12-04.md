@@ -3,35 +3,22 @@ format: ainish/context-digest/v1
 schema: consolidates.{naming}.md
 engine: deterministic-rollup
 folder: plans
-period: 2026-11+
-records_consolidated: 17
-consolidated_at: 2026-12-22T00:13:55.078360+00:00
+period: 2026-12+
+records_consolidated: 4
+consolidated_at: 2026-12-23T22:45:26.224828+00:00
 sources:
-  - consolidates.2026-11-02.md
-  - 2026-11-25-17-egm-pair-runtimes-and-consolidation-sweep.md
-  - 2026-11-26-21-context-hermes-consolidation-fix.md
-  - 2026-11-26-22-context-wiki-consolidation.md
-  - 2026-11-27-15-federated-machine-sync.md
-  - 2026-11-27-16-computer-use-browser-use-skills.md
-  - 2026-11-27-16-rules-computer-browser-skills.md
-  - 2026-11-27-17-windows-watch-hidden.md
-  - 2026-11-27-20-rules-mandatory-skills-sync.md
-  - 2026-11-28-14-selectable-browser-computer-skills.md
-  - 2026-11-28-15-context-cod-and-digest-review.md
-  - 2026-11-28-15-wiki-tooling-focus.md
-  - 2026-12-16-20-distribute-opsec-pr-ci-and-pqc-rekey.md
-  - 2026-12-17-21-pqc-status-vault-bootstrap.md
-  - 2026-12-19-02-deterministic-context.md
-  - 2026-12-19-19-wiki-architecture-diagrams.md
-  - 2026-12-21-01-context-scaffold-and-benchmark.md
+  - consolidates.2026-11-03.md
+  - 2026-12-21-18-context-field-review.md
+  - 2026-12-21-18-gts-invariants-and-conflicts.md
+  - 2026-12-22-00-consolidate-and-gate-refresh.md
 ---
 
-# Digest — `.agents/plans`, 2026-11+
+# Digest — `.agents/plans`, 2026-12+
 
-This digest replaces 17 record(s) from 2026-11+. Each one is recoverable from
+This digest replaces 4 record(s) from 2026-12+. Each one is recoverable from
 git history; the `sources:` list above names them exactly.
-Deterministic rollup of 17 record(s) from `.agents/plans` (period `2026-11+`).
-Generated directly from source structure with zero LLM calls.
+Deterministic rollup of 4 record(s) from `.agents/plans` (period `2026-12+`).
+Generated directly from source structure with zero LLM calls; demoted 1 stale-anchor item(s) to Cold Archive.
 
 ## Accomplished
 - Plan artifact system (consolidates.2026-11-01.md, via DIGEST-plans-2026-11.md, source 2026-11-08-plans-artifact.plan.md, status done, branch feat/agents-plans-artifact, worktree D:\Code\ainish-coder-plans): `question-me` emits `.agents/plans/{YYYY-MM-DD}-{slug}.plan.md` with 8-key frontmatter and 7 numbered sections. Landed: `read_plan_frontmatter` and `count_plan_todos` in `src/rag/rag.py`; orientation prints newest plan + todo counts (rag.py ~5382); packet section `--- plan_state ---` (bin/context-packet.sh:54); templates (`.agents/templates/plan.md`, `plans/llms.txt`, `skills/question-me/references/plan-artifacts.md`); five test cases (src/rag/tests/test_context_injection.py:639); deploy-map extensions across bin/ainish-coder:273,281, src/deploy_*.sh, src/verify_skills.sh, scripts/test-pqc-dist.sh:629. Invariants: unknown `status` reads as `designing`; rag.py stays stdlib-only.
@@ -53,11 +40,13 @@ Generated directly from source structure with zero LLM calls.
 - Plan: Replace Hermes Context Tooling with Deterministic Rollup & Single-Agent `.agents/` Guidance | status: done | todos: 6 done / 0 open | branch: `refactor/deterministic-context` | task: `.agents/tasks/2026-12-19-02-deterministic-context.md` | The Hermes/`pi` multi-agent context stack is excessive and unreliable in practice (`.agents/rag/consolidate-last-run.json`: 52 calls / 31m partial; `.agents/rag (`2026-12-19-02-deterministic-context.md`)
 - Plan: Embed Factual Context Architecture Diagrams & Authoring Guide in `.agents/wiki/` | status: done | todos: 3 done / 0 open | branch: `docs/wiki-architecture-diagrams` | task: `.agents/tasks/2026-12-19-19-wiki-architecture-diagrams.md` | The `.agents/wiki/` pages describe the deterministic context system in prose only, without Mermaid architecture diagrams, interface/RPC contract tables, or guid (`2026-12-19-19-wiki-architecture-diagrams.md`)
 - Plan: Deterministic Model-Floor Context Scaffold, Blast-Radius Map, Prompt-Injection Scrubber & Benchmark | status: done | todos: 5 done / 0 open | branch: `feat/context-scaffold-and-benchmark` | task: `.agents/tasks/2026-12-21-01-context-scaffold-and-benchmark.md` | Lower-capability, fallback-router, and offline local models fail on real engineering tasks not because of syntax, but because of five scaffolding gaps: missed i (`2026-12-21-01-context-scaffold-and-benchmark.md`)
+- Plan: Fix Real-World Context Precision Defects Found in Field Review | status: done | todos: 5 done / 0 open | branch: `fix/context-field-review` | task: `.agents/tasks/2026-12-21-18-context-tooling-field-review.md` | Live field testing of `ainish-coder --context` (`6abf3f3f3`) surfaced 5 real-world precision gaps missed by coarse recall checks: wrong snippet window (`L921` i (`2026-12-21-18-context-field-review.md`)
+- Plan: SOTERIA-Style Guarded Transitions & OutfitterBench Commitment-Conflict Monitor | status: done | todos: 5 done / 0 open | branch: `feat/gts-invariants-and-conflicts` | task: `.agents/tasks/2026-12-21-18-gts-invariants-and-conflicts.md` | Two Nov 2026 papers reviewed in operator-supplied material (Discover AI, `3wPMjytbJdM`) identify two distinct failure modes that current passive orientation/ret (`2026-12-21-18-gts-invariants-and-conflicts.md`)
+- Plan: Deterministic Consolidation Sweep & Gate Status Refresh | status: done | todos: 3 done / 0 open | branch: `chore/consolidate-and-gate-refresh` | task: `.agents/tasks/2026-12-22-00-consolidate-and-gate-refresh.md` | 41 aged coordination files across `.agents/{memories,comms,tasks,suggestions,plans}` await consolidation beyond the 3 newest originals per folder, and `.agents/ (`2026-12-22-00-consolidate-and-gate-refresh.md`)
 
 ## Unfinished
 - Fleet-sync reliability plan - 2026-11-21-00-fleet-sync-reliability.md (status ready, branch feat/fleet-sync-reliability, worktree ~/code/ainish-coder, task record .agents/tasks/2026-11-21-00-fleet-sync-reliability.md): requirements only, nothing implemented (also recorded as unstarted with 0 branch commits at 2026-11-21-05's writing; its watcher defects were folded into T6 of 2026-11-21-05, but no source states the plan is otherwise complete). Goals: per-repo scheduling so a failing repo backs off independently and every repo in links.txt is attempted each cycle; quarantine after `--quarantine-after N` consecutive failures (default 5) with a long retry interval, surfaced in `--status`; edit quiet period (skip a repo edited within the window; prove by touching a file and confirming no auto-commit that cycle); replace the real-index `git add -A` in the auto-commit path with the temp-index plumbing `_ms_wip_snapshot` so a concurrent commit cannot hit index.lock; honest watch.state (atomic write of pid, started, per-repo last_outcome + consecutive_failures); `--auto-commit` authors as `Nanoboozhoo - embodied by {machine}`. Todos T1-T4 recorded unchecked. Files: src/machine_watch.sh (cycle loop, `_mw_ssh_health`, state writer, launchd unit), src/machine_sync.sh (`--auto-commit` block ~L1095; `_ms_wip_snapshot`). Companion plan: .agents/plans/2026-11-21-00-local-router-sync.md for the repo-specific local-router failure. Non-goals: fixing ainish-coder's unrelated histories (operator decision which history to keep), sync speed, bundle transport change. Constraints: peers may run older ainish-coder; PowerShell on Windows (no `&&`, no `>/dev/null` remotely); operator identity never for machine commits; fail closed on claims. Rejected alternatives: timer restart (hides starvation), dropping local-router from links.txt (symptom not defect), disabling `--auto-commit` everywhere (loses the only unattended path for uncommitted work). Risks: quarantine hiding a recoverable repo (long-interval retry; `--status` names quarantined prominently); quiet period delaying legit sync (seconds, not minutes; next cycle catches up); identity change breaking author-matching consumers (grep author assertions before merge - contract requirement, not preference).
 - Machine-watch live install (T6) (consolidates.2026-11-01.md, source 2026-11-14-23-machine-watch-daemon.md): not proven - macOS TCC denies a launchd-spawned process read access to the repo on an external volume (`Operation not permitted`; a minimal probe agent read an internal-disk repo fine in the same process). Fixes in preference order: (1) Full Disk Access for /bin/bash, (2) move the repo to internal disk (verified working end to end), (3) run `--machine-watch --foreground` from a terminal. The installer detects this and names the fix rather than claiming success. Remaining verification: live install, save-observed-on-Windows, `--machine-watch --status` showing last cycle, empty `git log main..feat/machine-watch-daemon` after merge.
-- Obsidian-native wiki (consolidates.2026-11-01.md, source 2026-11-11-rag-obsidian-wiki.plan.md, status implementing): nothing marked done. Scope: YAML frontmatter + `[[wikilinks]]` + tags/aliases + `## Related` + one-time `.obsidian/` config across both engines (src/rag/src/wiki.rs `WikiGenerator` and rag.py's six `.agents/wiki` paths), a prerequisite teaching `build_wiki_graph` the `[[...]]` syntax, and decision-driven salience. Blockers: both decisions-capable models (openrouter/jev-1.14, zenmux/jev-1.14) return 401 "User not found" / 403 `payg` despite keys in PQC; AGENTS.md is at 118/120 lines so any new rule must reclaim space first. ledger.md/ledger.sig must remain untouched.
 - Router live reload (consolidates.2026-11-01.md, source 2026-11-11-router-live-reload.plan.md, status proposed): watch ~/.config/local-router/fallback-models.json + boot config by (path, mtime, size, sha256), ~300 ms debounce, reload through the boot function, keep last-good chain on rejection, expose lastReloadError/lastReloadAt/chainHash. Lives in the separate local-router repo. Workaround meanwhile: scripts/local-router-sync.sh (and `--capture`).
 - Goldfish readiness A/B comparison (2026-11-21-05-context-prime-consolidation-jobs.md, Risks table): the before/after prompt-rewrite comparison on three real tasks was the mitigation for prompt-regression risk but is never recorded as performed.
 - Record-folder digests (2026-11-21-05-context-prime-consolidation-jobs.md): at plan time the folders were over cap (comms 14 originals/0 digests, tasks 14/1, memories 8/3, suggestions 4/1, plans 18/1) - consolidation was wired up, but no digests of those originals are recorded as produced.
@@ -93,21 +82,11 @@ Generated directly from source structure with zero LLM calls.
 - Machine-authored commits carrying a human identity: the landed no-co-authorship contract (AGENTS.md non-negotiable #4) and the finding that injected trailers come from the client at commit time (consolidates.2026-11-01.md) versus `--auto-commit` still authoring as the operator, with the plan requiring `Nanoboozhoo - embodied by {machine}` (2026-11-21-00-fleet-sync-reliability.md).
 - The watcher's failures are launchd/lifecycle-specific: TCC denies a launchd-spawned process reads on the external-volume repo (2026-11-14-23-machine-watch-daemon.md via consolidates.2026-11-01.md); loopback ssh works interactively but "ssh cycle failed" only in the launchd context, and the running watcher kept executing pre-fix code after the fix landed on disk (2026-11-21-00-fleet-sync-reliability.md).
 
+## Archived / Stale
+- [STALE-REF: missing src/rag/src/wiki.rs] Obsidian-native wiki (consolidates.2026-11-01.md, source 2026-11-11-rag-obsidian-wiki.plan.md, status implementing): nothing marked done. Scope: YAML frontmatter + `[[wikilinks]]` + tags/aliases + `## Related` + one-time `.obsidian/` config across both engines (src/rag/src/wiki.rs `WikiGenerator` and rag.py's six `.agents/wiki` paths), a prerequisite teaching `build_wiki_graph` the `[[...]]` syntax, and decision-driven salience. Blockers: both decisions-capable models (openrouter/jev-1.14, zenmux/jev-1.14) return 401 "User not found" / 403 `payg` despite keys in PQC; AGENTS.md is at 118/120 lines so any new rule must reclaim space first. ledger.md/ledger.sig must remain untouched.
+
 ## Source Index
-- `consolidates.2026-11-02.md`
-- `2026-11-25-17-egm-pair-runtimes-and-consolidation-sweep.md`
-- `2026-11-26-21-context-hermes-consolidation-fix.md`
-- `2026-11-26-22-context-wiki-consolidation.md`
-- `2026-11-27-15-federated-machine-sync.md`
-- `2026-11-27-16-computer-use-browser-use-skills.md`
-- `2026-11-27-16-rules-computer-browser-skills.md`
-- `2026-11-27-17-windows-watch-hidden.md`
-- `2026-11-27-20-rules-mandatory-skills-sync.md`
-- `2026-11-28-14-selectable-browser-computer-skills.md`
-- `2026-11-28-15-context-cod-and-digest-review.md`
-- `2026-11-28-15-wiki-tooling-focus.md`
-- `2026-12-16-20-distribute-opsec-pr-ci-and-pqc-rekey.md`
-- `2026-12-17-21-pqc-status-vault-bootstrap.md`
-- `2026-12-19-02-deterministic-context.md`
-- `2026-12-19-19-wiki-architecture-diagrams.md`
-- `2026-12-21-01-context-scaffold-and-benchmark.md`
+- `consolidates.2026-11-03.md`
+- `2026-12-21-18-context-field-review.md`
+- `2026-12-21-18-gts-invariants-and-conflicts.md`
+- `2026-12-22-00-consolidate-and-gate-refresh.md`
