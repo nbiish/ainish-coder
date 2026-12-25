@@ -2020,7 +2020,7 @@ check "rules deploy wrote fail-closed cargo-audit checker" \
 check "rules deploy wrote 29-rule OpSec rulebook" \
     "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1])).get("rules") or []))' "${IDDEPLOY}/.github/scripts/opsec/opsec-rules.json")" "29"
 contains "distributed opsec-pr-gate pins checkout by SHA" \
-    "$(cat "${IDDEPLOY}/.github/workflows/opsec-pr-gate.yml")" "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683"
+    "$(cat "${IDDEPLOY}/.github/workflows/opsec-pr-gate.yml")" "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
 contains "distributed opsec-pr-gate runs actionlint+zizmor" \
     "$(cat "${IDDEPLOY}/.github/workflows/opsec-pr-gate.yml")" "workflow-hardening"
 contains "distributed supply-chain workflow audits Cargo.lock" \
