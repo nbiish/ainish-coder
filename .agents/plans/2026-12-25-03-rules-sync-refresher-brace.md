@@ -2,7 +2,7 @@
 plan_format: ainish/plan/v1
 slug: rules-sync-refresher-brace
 date: 2026-12-25
-status: implementing
+status: done
 branch: fix/rules-sync-refresher-brace
 worktree: ../ainish-coder-wt-refresher
 task_record: .agents/tasks/2026-12-25-03-rules-sync-refresher-brace.md
@@ -35,7 +35,7 @@ After PR #74 merged, `ainish-coder --rules-sync --all` failed every remaining en
 
 - [x] Fix the missing brace in `src/deploy_rules_sync.sh`.
 - [x] Assert `bash -n` on the `--rules` deployed refresher in `scripts/test-pqc-dist.sh`.
-- [ ] Verify fleet sync and open the PR.
+- [x] Verify fleet sync and open the PR.
 
 ## 6. Verification
 

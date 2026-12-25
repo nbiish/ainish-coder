@@ -2,7 +2,7 @@
 plan_format: ainish/plan/v1
 slug: github-actions-sha-comments
 date: 2026-12-25
-status: implementing
+status: done
 branch: chore/github-actions-sha-comments
 worktree: ../ainish-coder-wt-actions
 task_record: .agents/tasks/2026-12-25-23-github-actions-sha-comments.md
@@ -79,11 +79,11 @@ Copy the SHA updates from PR #80, then rewrite every version comment to the tag 
 
 ## 5. Todos
 
-- [ ] **T1** Apply PR #80 SHA bumps and correct every version comment.
+- [x] **T1** Apply PR #80 SHA bumps and correct every version comment.
   - from: §3 | done when: every `uses:` SHA matches its comment tag | verify: `git ls-remote` vs workflow comments
-- [ ] **T2** Update `scripts/test-pqc-dist.sh` checkout SHA assertion.
+- [x] **T2** Update `scripts/test-pqc-dist.sh` checkout SHA assertion.
   - from: §3 | done when: dist test expects `3d3c42e5aac5ba805825da76410c181273ba90b1` | verify: `rg` the assertion
-- [ ] **T3** Open PR, wait for green CI, merge, close #80, distribute.
+- [x] **T3** Open PR, wait for green CI, merge, close #80, distribute.
   - from: §3 | done when: `main` contains the new pins and fleet `--rules-status` is current | verify: `gh pr checks` and `ainish-coder --rules-status`
 
 ## 6. Verification
