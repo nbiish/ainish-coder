@@ -61,11 +61,13 @@ jobs:
           if find . -maxdepth 4 \( -name 'Dockerfile*' -o -name 'docker-compose*.yml' -o -name '*.tf' \) -not -path './.git/*' | grep -q .; then
             has_iac="true"
           fi
-          echo "npm=$has_npm" >> "$GITHUB_OUTPUT"
-          echo "python=$has_py" >> "$GITHUB_OUTPUT"
-          echo "cargo=$has_cargo" >> "$GITHUB_OUTPUT"
-          echo "go=$has_go" >> "$GITHUB_OUTPUT"
-          echo "iac=$has_iac" >> "$GITHUB_OUTPUT"
+          {
+            echo "npm=$has_npm"
+            echo "python=$has_py"
+            echo "cargo=$has_cargo"
+            echo "go=$has_go"
+            echo "iac=$has_iac"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Node.js locked dependency audit
         if: steps.detect.outputs.npm == 'true'
@@ -105,7 +107,7 @@ jobs:
             exit 1
           fi
           while IFS= read -r lock; do
-            dir="$(dirname "$lock")"
+            dir=$(dirname "$lock")
             echo "Auditing $dir"
             set +e
             ( cd "$dir" && cargo audit --json > audit-raw.json 2>audit-err.txt )
@@ -123,9 +125,10 @@ jobs:
             exit 1
           fi
           go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
-          export PATH="$(go env GOPATH)/bin:$PATH"
+          gopath=$(go env GOPATH)
+          export PATH="${gopath}/bin:$PATH"
           while IFS= read -r mod; do
-            dir="$(dirname "$mod")"
+            dir=$(dirname "$mod")
             echo "govulncheck $dir"
             ( cd "$dir" && govulncheck ./... )
           done < <(find . -maxdepth 4 -name go.mod -not -path './.git/*')

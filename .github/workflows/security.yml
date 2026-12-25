@@ -77,7 +77,6 @@ jobs:
         run: |
           set +e
           cargo audit --json > audit-raw.json 2>audit-err.txt
-          rc=$?
           set -e
           cat audit-err.txt >&2 || true
           # The decision lives in a real script, NOT an inline heredoc. The first version of this

@@ -47,13 +47,17 @@ jobs:
         id: opsec
         run: |
           if [ -f ".github/scripts/opsec/opsec-crawl-prs.mjs" ]; then
-            echo "dir=.github/scripts/opsec" >> "$GITHUB_OUTPUT"
-            echo "rules=.github/scripts/opsec/opsec-rules.json" >> "$GITHUB_OUTPUT"
-            echo "state=.github/scripts/opsec/opsec-crawl-state.json" >> "$GITHUB_OUTPUT"
+            {
+              echo "dir=.github/scripts/opsec"
+              echo "rules=.github/scripts/opsec/opsec-rules.json"
+              echo "state=.github/scripts/opsec/opsec-crawl-state.json"
+            } >> "$GITHUB_OUTPUT"
           elif [ -f "scripts/opsec/opsec-crawl-prs.mjs" ]; then
-            echo "dir=scripts/opsec" >> "$GITHUB_OUTPUT"
-            echo "rules=config/opsec-rules.json" >> "$GITHUB_OUTPUT"
-            echo "state=data/opsec-crawl-state.json" >> "$GITHUB_OUTPUT"
+            {
+              echo "dir=scripts/opsec"
+              echo "rules=config/opsec-rules.json"
+              echo "state=data/opsec-crawl-state.json"
+            } >> "$GITHUB_OUTPUT"
           else
             echo "::error::opsec-crawl-prs.mjs not found"
             exit 1
@@ -69,11 +73,11 @@ jobs:
           CRAWL_LIMIT: ${{ inputs.limit || '60' }}
           CRAWL_INCREMENTAL: ${{ inputs.incremental != false && 'true' || 'false' }}
         run: |
-          ARGS="--limit $CRAWL_LIMIT --propose-rules --rules $OPSEC_RULES --state $OPSEC_STATE --out-md $RUNNER_TEMP/opsec-crawl.md --out-json $RUNNER_TEMP/opsec-crawl.json"
+          args=(--limit "$CRAWL_LIMIT" --propose-rules --rules "$OPSEC_RULES" --state "$OPSEC_STATE" --out-md "$RUNNER_TEMP/opsec-crawl.md" --out-json "$RUNNER_TEMP/opsec-crawl.json")
           if [ "$CRAWL_INCREMENTAL" = "true" ]; then
-            ARGS="$ARGS --incremental"
+            args+=(--incremental)
           fi
-          node "$OPSEC_DIR/opsec-crawl-prs.mjs" $ARGS
+          node "$OPSEC_DIR/opsec-crawl-prs.mjs" "${args[@]}"
           if git diff --quiet "$OPSEC_RULES"; then
             echo "rules_changed=false" >> "$GITHUB_OUTPUT"
           else
