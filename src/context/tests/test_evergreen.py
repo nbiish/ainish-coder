@@ -86,6 +86,45 @@ class TestEvergreenLifecycle(unittest.TestCase):
                 zombie_hist = idx.search_chunks("dead zombie bug note", limit=5, include_cold=True)
                 self.assertTrue(any("dead zombie" in h["content"] for h in zombie_hist))
 
+    def test_symbol_liveness_auto_demotes_deleted_internal_symbols_with_zero_false_positives(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(
+                root / "src" / "worker.py",
+                "LIVE_BATCH_LIMIT = 8\n\n"
+                "def _run_live_helper():\n    return LIVE_BATCH_LIMIT\n",
+            )
+            mdir = root / ".agents" / "memories"
+            _write(
+                mdir / "2026-11-01-09-memory.md",
+                "- 09:00 `_pack_consolidation_batches` packs 4 items per Hermes call\n"
+                "- 09:02 `CONTEXT_ROLE_TIERS` pins per-role Hermes/pi runtimes\n"
+                "- 09:05 `_run_live_helper` respects `LIVE_BATCH_LIMIT` and `AINISH_CONTEXT_LOG`\n"
+                "- 09:08 Darwin BSD xargs -r is illegal; use while-read loops\n",
+            )
+            for day in (10, 11, 12):
+                _write(mdir / f"2026-11-{day:02d}-09-memory.md", f"- 09:00 keep recent day {day}\n")
+
+            res = engine.run_context_consolidate(root, folder="memories", dry_run=False)
+            self.assertTrue(res["ok"])
+            digest_text = (mdir / res["folders"]["memories"]["written"][0]).read_text(encoding="utf-8")
+            self.assertIn("[STALE-REF: missing symbol _pack_consolidation_batches]", digest_text)
+            self.assertIn("[STALE-REF: missing symbol CONTEXT_ROLE_TIERS]", digest_text)
+            # Live helper, env var, and general Darwin lesson remain in Warm ## Insights.
+            insights_sec = digest_text.split("## Insights", 1)[1].split("## Recurring", 1)[0]
+            self.assertIn("_run_live_helper", insights_sec)
+            self.assertIn("Darwin BSD xargs -r", insights_sec)
+            self.assertNotIn("_pack_consolidation_batches", insights_sec)
+            self.assertNotIn("CONTEXT_ROLE_TIERS", insights_sec)
+
+            with ctx_index.open_index(root, read_only=False) as idx:
+                hot_deleted = idx.search_chunks("_pack_consolidation_batches Hermes call", include_cold=False)
+                self.assertFalse(any("_pack_consolidation_batches" in h["content"] for h in hot_deleted))
+                hist_deleted = idx.search_chunks("_pack_consolidation_batches Hermes call", include_cold=True)
+                self.assertTrue(any("_pack_consolidation_batches" in h["content"] for h in hist_deleted))
+                hot_live = idx.search_chunks("_run_live_helper LIVE_BATCH_LIMIT", include_cold=False)
+                self.assertTrue(any("_run_live_helper" in h["content"] for h in hot_live))
+
 
 if __name__ == "__main__":
     unittest.main()

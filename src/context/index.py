@@ -24,7 +24,7 @@ import sqlite3
 import subprocess
 import time
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 import evergreen
 
@@ -512,7 +512,13 @@ def _chunk_markdown_sections(
 
 
 def _chunk_digest_file(
-    rel: str, kind: str, date_key: int, text: str, live_paths: Optional[Set[str]] = None
+    rel: str,
+    kind: str,
+    date_key: int,
+    text: str,
+    live_paths: Optional[Set[str]] = None,
+    live_symbols: Optional[Set[str]] = None,
+    code_symbol_probe: Optional[Callable[[str], bool]] = None,
 ) -> List[Dict[str, Any]]:
     """Split `consolidates.*.md` / `DIGEST-*.md` per section & bullet group with tiering."""
     _meta, body, body_start = strip_frontmatter(text)
@@ -589,7 +595,12 @@ def _chunk_digest_file(
             or re.match(r"^[-*]\s+\[[xX]\]\s+", s) is not None
         )
         if not is_stale_or_done and live_paths and current_section.lower() not in _COLD_SECTIONS:
-            if evergreen.check_entry_liveness(s[2:].strip(), live_paths)["status"] == "stale":
+            if evergreen.check_entry_liveness(
+                s[2:].strip(),
+                live_paths,
+                live_symbols=live_symbols,
+                code_symbol_probe=code_symbol_probe,
+            )["status"] == "stale":
                 is_stale_or_done = True
         if current_section.lower() in _COLD_SECTIONS or is_stale_or_done:
             cold_buf.append((ln_no, s))
@@ -733,12 +744,14 @@ _GO_ITEM_RE = re.compile(
     r"^\s*(?:func\s+(?:\([^)]*\)\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(|type\s+([A-Za-z_][A-Za-z0-9_]*)\s+(?:struct|interface))"
 )
 _PY_FALLBACK_RE = re.compile(r"^\s*(?:async\s+)?(def|class)\s+([A-Za-z_][A-Za-z0-9_]*)")
+_TOP_CONST_RE = re.compile(r"^([A-Z][A-Z0-9]+_[A-Z0-9_]+)\s*(?::[^=\n]+)?=")
 
 
 def extract_code_symbols(rel: str, text: str) -> List[Dict[str, Any]]:
     """Extract `(name, sym_kind, line, signature)` across Python (AST), Shell, JS/TS, Rust, Go."""
     suffix = Path(rel).suffix.lower()
     symbols: List[Dict[str, Any]] = []
+    seen_const: Set[str] = set()
 
     if suffix == ".py":
         try:
@@ -761,6 +774,17 @@ def extract_code_symbols(rel: str, text: str) -> List[Dict[str, Any]]:
                         "sym_kind": "class",
                         "line": int(getattr(node, "lineno", 1)),
                         "signature": f"class {node.name}",
+                    })
+            for idx, ln in enumerate(text.splitlines(), 1):
+                mc = _TOP_CONST_RE.match(ln)
+                if mc and mc.group(1) not in seen_const:
+                    seen_const.add(mc.group(1))
+                    symbols.append({
+                        "path": rel,
+                        "name": mc.group(1),
+                        "sym_kind": "const",
+                        "line": idx,
+                        "signature": ln.strip()[:140],
                     })
             symbols.sort(key=lambda s: s["line"])
             return symbols
@@ -1226,6 +1250,11 @@ class ContextIndex:
         for rel in removed:
             self._delete_file_rows(rel)
 
+        # Index code/test files FIRST so `symbols` and code chunks are fully populated before
+        # digest files run symbol-level `[STALE-REF]` liveness checks on cold builds.
+        changed.sort(key=lambda r: (0 if classified[r][0] in ("code", "test") else 1, r))
+        live_symbols_cache: Optional[Set[str]] = None
+
         for rel in changed:
             self._delete_file_rows(rel)
             kind, tier, dkey = classified[rel]
@@ -1250,7 +1279,17 @@ class ContextIndex:
                 chunks = _chunk_code_file(rel, kind, raw_text, symbols)
                 edges = _extract_code_edges(rel, kind, raw_text, all_code_paths, by_name, by_stem)
             elif kind in COORD_FOLDERS and _is_digest_name(Path(rel).name):
-                chunks = _chunk_digest_file(rel, kind, dkey, raw_text, live_paths=live_paths_set)
+                if live_symbols_cache is None:
+                    live_symbols_cache = self.all_live_symbols()
+                chunks = _chunk_digest_file(
+                    rel,
+                    kind,
+                    dkey,
+                    raw_text,
+                    live_paths=live_paths_set,
+                    live_symbols=live_symbols_cache,
+                    code_symbol_probe=self.symbol_exists_in_code,
+                )
             elif kind in ("federation", "comms"):
                 chunks = _chunk_protocol_ledger(rel, kind, tier, dkey, raw_text)
             elif kind in ("wiki", "contract", "research", "pseudoskill", "templates", "map", "jobs"):
@@ -1347,6 +1386,42 @@ class ContextIndex:
     def has_symbol(self, name: str) -> bool:
         row = self.conn.execute("SELECT 1 FROM symbols WHERE name=? LIMIT 1", (name,)).fetchone()
         return row is not None
+
+    def all_live_symbols(self) -> Set[str]:
+        """Return every indexed function, class, type, and top-level constant name."""
+        return {str(r["name"]) for r in self.conn.execute("SELECT DISTINCT name FROM symbols")}
+
+    def symbol_exists_in_code(self, name: str) -> bool:
+        """Two-stage live-code check: `symbols` table first, then tracked code/test chunks.
+
+        Eliminates false positives on constants, methods, JSON keys, or shell helpers still
+        referenced anywhere in live code while accurately flagging deleted internal symbols.
+        """
+        if not name:
+            return False
+        if self.has_symbol(name):
+            return True
+        if self.use_fts5:
+            safe = name.replace('"', "")
+            try:
+                row = self.conn.execute(
+                    """
+                    SELECT c.body FROM chunks_fts
+                    JOIN chunks c ON c.id = chunks_fts.chunk_id
+                    WHERE chunks_fts MATCH ? AND c.kind IN ('code', 'test')
+                    LIMIT 12
+                    """,
+                    (f'"{safe}"',),
+                ).fetchall()
+                if any(name in str(r["body"]) for r in row):
+                    return True
+            except sqlite3.Error:
+                pass
+        row2 = self.conn.execute(
+            "SELECT 1 FROM chunks WHERE kind IN ('code', 'test') AND instr(body, ?) > 0 LIMIT 1",
+            (name,),
+        ).fetchone()
+        return row2 is not None
 
     def find_symbol_definitions(self, names: Sequence[str], *, limit: int = 12) -> List[Dict[str, Any]]:
         clean = [n for n in names if n]
