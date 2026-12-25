@@ -8,7 +8,7 @@ aes-gcm = "0.11.1"
 argon2 = "0.6.0"
 base64 = "0.22.1"
 chrono = "0.4.44"
-fips203 = "0.4.3"
+fips203 = "0.5.0"
 getrandom = "0.4.2"
 hex = "0.4.3"
 ml-dsa = { version = "0.1.1", features = ["zeroize"] }
