@@ -2054,6 +2054,8 @@ contains "scratch --rules target security-posture reports a verdict" \
     "$(cat "${posture_json}")" '"verdict"'
 check "scratch consumer pqc-gate.py passes" \
     "$(python3 "${IDDEPLOY}/.github/scripts/opsec/pqc-gate.py" "${IDDEPLOY}" >/dev/null 2>&1; echo $?)" "0"
+check "deployed ainish-rules-sync refresher parses as POSIX sh" \
+    "$(bash -n "${IDDEPLOY}/.agents/bin/ainish-rules-sync" >/dev/null 2>&1; echo $?)" "0"
 
 if (( FAIL > 0 )); then
     echo "FAILED: ${FAIL} assertion(s), ${PASS} passed"
