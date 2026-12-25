@@ -54,7 +54,7 @@ EXCLUDED_DIRECTORIES = {
     ".signals-creepersweeper", "scrolls-lab", ".scrolls-ceremony", ".agents", ".signals", "docs", ".gitnexus", ".claude"
 }
 SCANNED_SUFFIXES = (".py", ".ts", ".js", ".toml", ".yml", ".yaml", ".json")
-EXCLUDED_FILES = {"security_gate.py", "scan_secrets.sh", "security_scan.sh", "sanitize.py", "sanitize-settings.sh", "opsec-rules.json", "gitleaks.dist.toml"}
+EXCLUDED_FILES = {"security_gate.py", "pqc-gate.py", "scan_secrets.sh", "security_scan.sh", "sanitize.py", "sanitize-settings.sh", "opsec-rules.json", "gitleaks.dist.toml"}
 
 def verify_canonical_agents_contract(directory: str = ".") -> bool:
     """Verifies AGENTS.md integrity against .agents/canonical/AGENTS.md.sha256 if present."""

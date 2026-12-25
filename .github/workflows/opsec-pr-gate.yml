@@ -1,4 +1,4 @@
-# Managed by ainish-coder (deploy_opsec_ci). Fail-closed PR OpSec, Privacy & Code-Security Gate.
+# Managed by ainish-coder (deploy_opsec_ci). Fail-closed PR OpSec, Privacy, PQC & Code-Security Gate.
 name: OpSec & PR Security Gate
 
 on:
@@ -28,12 +28,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
 
@@ -54,7 +54,7 @@ jobs:
 
       - name: Capture PR metadata safely (no shell interpolation)
         if: github.event_name == 'pull_request'
-        uses: actions/github-script@v7
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         with:
           script: |
             const fs = require('node:fs');
@@ -67,7 +67,7 @@ jobs:
               comments: []
             }), 'utf8');
 
-      - name: Run fail-closed OpSec PR diff & metadata gate
+      - name: Run fail-closed OpSec PR diff, OWASP & metadata gate
         if: github.event_name == 'pull_request'
         env:
           OPSEC_DIR: ${{ steps.opsec.outputs.dir }}
@@ -79,6 +79,7 @@ jobs:
             --base "$BASE_SHA" \
             --head "$HEAD_SHA" \
             --pr-meta-file "$RUNNER_TEMP/pr-meta.json" \
+            --sarif "$RUNNER_TEMP/opsec.sarif" \
             --out-md "$RUNNER_TEMP/opsec-summary.md"
 
       - name: Audit workflows on push/schedule
@@ -88,7 +89,16 @@ jobs:
         run: |
           node "$OPSEC_DIR/opsec-gate.mjs" \
             --paths .github/workflows \
+            --sarif "$RUNNER_TEMP/opsec.sarif" \
             --out-md "$RUNNER_TEMP/opsec-summary.md"
+
+      - name: Run distributed PQC & containment gate
+        run: |
+          if [ -f ".github/scripts/opsec/pqc-gate.py" ]; then
+            python3 ".github/scripts/opsec/pqc-gate.py" .
+          elif [ -f "bin/security_gate.py" ]; then
+            python3 "bin/security_gate.py" .
+          fi
 
       - name: Publish redacted OpSec summary
         if: always()
@@ -107,7 +117,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
 
@@ -123,7 +133,7 @@ jobs:
           fi
 
       - name: Secret scan (gitleaks)
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_CONFIG: ${{ steps.glcfg.outputs.config }}

@@ -515,6 +515,11 @@ main() {
             rules_doctor "$@"
             ;;
 
+        --security-posture)
+            _TRACK_DETAIL="security-posture"
+            python3 "${SRC_DIR}/security_posture.py" "$@"
+            ;;
+
         # Plan-first gate (AGENTS.md non-negotiable #1). Reads the `branch:` key of the
         # plan of record, so a plan is matched to its branch, never guessed by filename.
         --plan-check)

@@ -24,59 +24,7 @@ deploy_github_actions() {
     # Deploy workflow files
     echo -e "${BLUE}Deploying workflow files...${RESET}"
 
-    for workflow_to_disable in codeql.yml zap-scan.yml pqc-audit.yml; do
-        if [[ -f "${target_workflows}/${workflow_to_disable}" && ! -f "${target_workflows}/${workflow_to_disable}.disabled" ]]; then
-            mv "${target_workflows}/${workflow_to_disable}" "${target_workflows}/${workflow_to_disable}.disabled" 2>/dev/null || true
-            print_success "Disabled existing ${workflow_to_disable} (renamed to .disabled)"
-        fi
-    done
-    
-    # Auto-sanitize workflow (enabled)
-    if [[ -f "${source_workflows}/auto-sanitize.yml.disabled" ]]; then
-        cp "${source_workflows}/auto-sanitize.yml.disabled" "${target_workflows}/auto-sanitize.yml" && \
-        print_success "Deployed auto-sanitize.yml"
-    elif [[ -f "${source_workflows}/auto-sanitize.yml" ]]; then
-        cp "${source_workflows}/auto-sanitize.yml" "${target_workflows}/auto-sanitize.yml" && \
-        print_success "Deployed auto-sanitize.yml"
-    fi
-    
-    # Detect secrets workflow
-    if [[ -f "${source_workflows}/detect-secrets.yml" ]]; then
-        cp "${source_workflows}/detect-secrets.yml" "${target_workflows}/detect-secrets.yml" && \
-        print_success "Deployed detect-secrets.yml"
-    fi
-    
-    # Reusable Secret Scan workflow
-    if [[ -f "${source_workflows}/reusable-secret-scan.yml" ]]; then
-        cp "${source_workflows}/reusable-secret-scan.yml" "${target_workflows}/reusable-secret-scan.yml" && \
-        print_success "Deployed reusable-secret-scan.yml"
-    fi
-    
-    # Reusable Sanitize workflow
-    if [[ -f "${source_workflows}/reusable-sanitize.yml" ]]; then
-        cp "${source_workflows}/reusable-sanitize.yml" "${target_workflows}/reusable-sanitize.yml" && \
-        print_success "Deployed reusable-sanitize.yml"
-    fi
-    
-    # OWASP ZAP Scan workflow (disabled by default)
-    if [[ -f "${source_workflows}/zap-scan.yml" ]]; then
-        cp "${source_workflows}/zap-scan.yml" "${target_workflows}/zap-scan.yml.disabled" && \
-        print_success "Deployed zap-scan.yml.disabled"
-    fi
-
-    # PQC Audit workflow (disabled by default)
-    if [[ -f "${source_workflows}/pqc-audit.yml" ]]; then
-        cp "${source_workflows}/pqc-audit.yml" "${target_workflows}/pqc-audit.yml.disabled" && \
-        print_success "Deployed pqc-audit.yml.disabled"
-    fi
-
-    # CodeQL workflow (disabled by default)
-    if [[ -f "${source_workflows}/codeql.yml" ]]; then
-        cp "${source_workflows}/codeql.yml" "${target_workflows}/codeql.yml.disabled" && \
-        print_success "Deployed codeql.yml.disabled"
-    fi
-    
-    # Deploy modern fail-closed PR OpSec/Privacy/Code-Security suite & past-PR crawler
+    # Deploy modern fail-closed Fortune-500 PR OpSec/OWASP/PQC/Supply-Chain CI suite & worktree-safe hooks
     if declare -F deploy_opsec_ci >/dev/null 2>&1; then
         deploy_opsec_ci "$target_dir" || print_warning "OpSec PR CI deployment reported errors"
     fi
@@ -127,33 +75,19 @@ deploy_github_actions() {
         print_success "Added SECURITY_REPORT.md to .gitignore"
     fi
     
-    # Deploy pre-commit hook
-    echo -e "${BLUE}Setting up git pre-commit hook...${RESET}"
-    
-    if [[ -d "${target_dir}/.git" ]]; then
-        mkdir -p "${target_dir}/.git/hooks"
-        install_local_git_hooks "$target_dir"
-    else
-        print_warning "Not a git repository, skipping pre-commit hook"
-    fi
-    
-    # Summary
+    # Worktree-safe hooks (git-common-dir) are installed by deploy_opsec_ci above (non-mutating, fail-closed).
     echo ""
-    print_success "✅ GitHub Actions CI/CD Deployed!"
+    print_success "✅ GitHub Actions Enterprise Security CI/CD Deployed!"
     echo ""
     echo -e "${BRIGHT_CYAN}📋 What was deployed:${RESET}"
-    echo -e "  • Workflow files to .github/workflows/"
-    echo -e "  • CI scripts to .github/scripts/"
-    echo -e "  • Pre-commit & pre-push hooks (local protection layer)"
+    echo -e "  • SHA-pinned workflows to .github/workflows/ (OpSec/OWASP/PQC, Supply-Chain SCA/CodeQL/Trivy, Scorecard)"
+    echo -e "  • CI scripts to .github/scripts/opsec/ (+ pqc-gate.py)"
+    echo -e "  • Worktree-safe non-mutating pre-commit & pre-push hooks via git-common-dir"
+    echo -e "  • Merge-safe governance templates (SECURITY.md, CODEOWNERS, dependabot.yml with 7d cooldown)"
     echo ""
-    echo -e "${YELLOW}⚠️  Note: Requires GitHub repository permissions to run workflows.${RESET}"
-    echo -e "  Settings → Actions → General → Workflow permissions → Read and write"
+    echo -e "${YELLOW}⚠️  Recommended GitHub Actions least-privilege setting (CICD-SEC-5):${RESET}"
+    echo -e "  Settings → Actions → General → Workflow permissions → Read repository contents and packages permissions"
     echo ""
-    echo -e "${BRIGHT_GREEN}🛡️ Protection Layers:${RESET}"
-    echo -e "  🥇 Local: Git hooks (✓ deployed) - auto-sanitizes before commit/push"
-    echo -e "  🥈 CI: GitHub Actions (✓ deployed) - scans on push/PR"
-    echo ""
-
     echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
     echo -e "${GREEN}  Deployment Complete!${RESET}"
     echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
@@ -161,122 +95,10 @@ deploy_github_actions() {
     return 0
 }
 
+# Backwards-compatible wrapper: delegates to worktree-safe non-mutating hooks in deploy_opsec_ci.
 install_local_git_hooks() {
     local target_dir="$1"
-    local hooks_dir="${target_dir}/.git/hooks"
-    
-    echo -e "${BLUE}Installing local git hooks...${RESET}"
-    
-    if [[ ! -d "${target_dir}/.git" ]]; then
-        echo -e "${YELLOW}Not a git repository (no .git directory). Skipping hook installation.${RESET}"
-        return 0
+    if declare -F deploy_opsec_ci >/dev/null 2>&1; then
+        deploy_opsec_ci "$target_dir"
     fi
-    
-    mkdir -p "$hooks_dir"
-    
-    # Create pre-commit hook
-    cat > "${hooks_dir}/pre-commit" << 'EOF'
-#!/bin/sh
-# ainish-coder local security pre-commit hook
-
-exec 1>&2
-
-REPO_ROOT=$(git rev-parse --show-toplevel)
-cd "$REPO_ROOT"
-
-# Check both possible locations for sanitizer
-if [ -f "${REPO_ROOT}/.ainish/scripts/sanitize.py" ]; then
-    SANITIZER="${REPO_ROOT}/.ainish/scripts/sanitize.py"
-elif [ -f "${REPO_ROOT}/.github/scripts/sanitize.py" ]; then
-    SANITIZER="${REPO_ROOT}/.github/scripts/sanitize.py"
-else
-    exit 0
-fi
-
-staged_files=$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null || true)
-
-if [ -n "$staged_files" ]; then
-    echo "🧹 Running local security sanitizer on staged files..."
-    echo "$staged_files" | while IFS= read -r file || [ -n "$file" ]; do
-        [ -z "$file" ] && continue
-        case "$file" in
-            .git/*|node_modules/*|venv/*|.venv/*|target/*|dist/*|build/*|__pycache__/*|.github/scripts/*|.ainish/scripts/*) continue ;;
-            SECURITY_REPORT.md|*.bak) continue ;;
-        esac
-        [ -f "$file" ] || continue
-        [ -L "$file" ] && continue
-        
-        # Run sanitizer and check for changes
-        if python3 "$SANITIZER" "$file" >/dev/null 2>&1; then
-            # If file was modified, git add it again
-            git add "$file" 2>/dev/null || true
-        fi
-    done
-fi
-
-rm -f "${REPO_ROOT}/SECURITY_REPORT.md" 2>/dev/null || true
-exit 0
-EOF
-
-    chmod +x "${hooks_dir}/pre-commit"
-    print_success "Installed pre-commit hook"
-    
-    # Create pre-push hook
-    cat > "${hooks_dir}/pre-push" << 'EOF'
-#!/bin/sh
-# ainish-coder local security pre-push hook
-
-exec 1>&2
-
-REPO_ROOT=$(git rev-parse --show-toplevel)
-cd "$REPO_ROOT"
-
-if [ -f "${REPO_ROOT}/.ainish/scripts/sanitize.py" ]; then
-    SANITIZER="${REPO_ROOT}/.ainish/scripts/sanitize.py"
-elif [ -f "${REPO_ROOT}/.github/scripts/sanitize.py" ]; then
-    SANITIZER="${REPO_ROOT}/.github/scripts/sanitize.py"
-else
-    exit 0
-fi
-
-echo "🔒 Verifying repository security before push..."
-
-if git rev-parse --abbrev-ref --symbolic-full-name "@{u}" >/dev/null 2>&1; then
-    upstream=$(git rev-parse --abbrev-ref --symbolic-full-name "@{u}" 2>/dev/null || true)
-    changed_files=$(git diff --name-only "$upstream...HEAD" 2>/dev/null || true)
-else
-    changed_files=$(git diff --name-only HEAD~1..HEAD 2>/dev/null || git ls-files)
-fi
-
-if [ -n "$changed_files" ]; then
-    echo "$changed_files" | while IFS= read -r file || [ -n "$file" ]; do
-        [ -z "$file" ] && continue
-        case "$file" in
-            .git/*|node_modules/*|venv/*|.venv/*|target/*|dist/*|build/*|__pycache__/*|.github/scripts/*|.ainish/scripts/*) continue ;;
-            SECURITY_REPORT.md|*.bak) continue ;;
-        esac
-        [ -f "$file" ] || continue
-        [ -L "$file" ] && continue
-        
-        # Check if sanitizer WOULD modify the file
-        python3 "$SANITIZER" "$file" >/dev/null 2>&1 || true
-    done
-    
-    # Check if any tracked files are now modified
-    if ! git diff --quiet; then
-        echo "❌ SECURITY BLOCK: Secrets detected in files to be pushed!"
-        echo "   Local files have been automatically sanitized."
-        echo "   Please amend your commit to include these fixes:"
-        echo "   > git add . && git commit --amend --no-edit"
-        echo "   > git push"
-        exit 1
-    fi
-fi
-
-rm -f "${REPO_ROOT}/SECURITY_REPORT.md" 2>/dev/null || true
-exit 0
-EOF
-
-    chmod +x "${hooks_dir}/pre-push"
-    print_success "Installed pre-push hook"
 }
