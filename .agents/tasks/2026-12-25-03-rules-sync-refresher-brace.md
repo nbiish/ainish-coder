@@ -1,6 +1,7 @@
 # Task: Fix rules-sync refresher brace
 
-- status: in_progress
+- status: done
+- evidence: PR #81 merged as `579a3f33d`; later fleet sync on `056e87f87` left Mac 18 CURRENT, Windows 4 CURRENT, WSL 6 CURRENT. WSL `psionics-self-hypnosis` needed a full `--rules` rewrite because its old refresher still had the missing brace.
 - lane: security-ci
 - branch: fix/rules-sync-refresher-brace
 - worktree: ../ainish-coder-wt-refresher
