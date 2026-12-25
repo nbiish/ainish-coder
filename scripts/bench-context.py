@@ -357,7 +357,37 @@ def _check_v2_probes() -> Dict[str, Any]:
         if ok3:
             passed += 1
 
-    return {"supported": True, "passed": passed, "total": 3, "details": details}
+    # Probe 4: Symbol-level [STALE-REF] auto-demotion (deleted internal symbol vs live constant/helper).
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "src").mkdir(parents=True)
+        (root / "src" / "live_mod.py").write_text(
+            "LIVE_RATE_CAP = 5\ndef _sync_live_state():\n    return LIVE_RATE_CAP\n",
+            encoding="utf-8",
+        )
+        mdir = root / ".agents" / "memories"
+        mdir.mkdir(parents=True)
+        (mdir / "consolidates.2026-11-01.md").write_text(
+            "---\nformat: ainish/context-digest/v1\nfolder: memories\nsources:\n  - a.md\n---\n"
+            "# Digest\n\n## Insights\n"
+            "- `_retired_hermes_helper` fails when `RETIRED_MODE_TABLE` is unset\n"
+            "- `_sync_live_state` enforces `LIVE_RATE_CAP` cleanly\n",
+            encoding="utf-8",
+        )
+        with ctx_index.open_index(root, read_only=False) as idx:
+            hot_dead = idx.search_chunks("_retired_hermes_helper RETIRED_MODE_TABLE", include_cold=False)
+            hist_dead = idx.search_chunks("_retired_hermes_helper RETIRED_MODE_TABLE", include_cold=True)
+            hot_alive = idx.search_chunks("_sync_live_state LIVE_RATE_CAP", include_cold=False)
+        ok4 = (
+            not any("_retired_hermes_helper" in h["content"] for h in hot_dead)
+            and any("_retired_hermes_helper" in h["content"] for h in hist_dead)
+            and any("_sync_live_state" in h["content"] for h in hot_alive)
+        )
+        details["stale_symbol_rejection"] = ok4
+        if ok4:
+            passed += 1
+
+    return {"supported": True, "passed": passed, "total": 4, "details": details}
 
 
 def run_benchmark(repo_root: Path) -> Dict[str, Any]:

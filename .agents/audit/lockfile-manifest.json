@@ -1,15 +1,13 @@
 {
-  "status": "FAIL_DRIFT",
+  "status": "PASS",
   "lockfiles_found": 3,
   "unpinned_count": 0,
   "unpinned_files": [],
-  "drift_files": [
-    ".gitattributes"
-  ],
+  "drift_files": [],
   "files": [
     {
       "file": "src/pqc-secrets/Cargo.lock",
-      "sha256": "d84f954c89d779457f32d4afcc473313a6a8b6e474dc20fa16d1333d5ebc47a9",
+      "sha256": "016e6556e46a62ab48349bb6c0c300e7cf2794d4792404f75a2f84f26480af2f",
       "pinned": true
     },
     {
@@ -23,5 +21,5 @@
       "pinned": true
     }
   ],
-  "timestamp": "2026-11-19T16:00:05.326950+00:00"
+  "timestamp": "2026-12-25T02:10:21.048689+00:00"
 }

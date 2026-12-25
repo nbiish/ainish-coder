@@ -1,13 +1,13 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:a89e6ea4-ba8c-4641-b120-ddfb4b6f4aee",
+  "serialNumber": "urn:uuid:f2981427-4e5a-4827-8e6c-6b6092cf082b",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-19T16:00:05.352960+00:00",
+    "timestamp": "2026-12-25T02:10:21.071395+00:00",
     "component": {
       "type": "application",
-      "name": "retire-rag",
+      "name": "ainish-coder",
       "version": "0.1.0"
     },
     "tools": {
@@ -23,18 +23,18 @@
   "components": [
     {
       "type": "application",
-      "name": "retire-rag",
+      "name": "ainish-coder",
       "version": "0.1.0",
-      "description": "Repository retire-rag code tree"
+      "description": "Repository ainish-coder code tree"
     },
     {
       "type": "file",
       "name": "src/pqc-secrets/Cargo.lock",
-      "version": "d84f954c89d7",
+      "version": "016e6556e46a",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "d84f954c89d779457f32d4afcc473313a6a8b6e474dc20fa16d1333d5ebc47a9"
+          "content": "016e6556e46a62ab48349bb6c0c300e7cf2794d4792404f75a2f84f26480af2f"
         }
       ]
     },

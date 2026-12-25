@@ -6213,6 +6213,8 @@ def consolidate_folder_deterministic(
     sources: List[Tuple[str, str]],
     *,
     live_paths: Optional[set] = None,
+    live_symbols: Optional[set] = None,
+    code_symbol_probe: Optional[Any] = None,
 ) -> Tuple[str, List[str], List[str]]:
     """Deterministically roll up `(filename, content)` records into a structured evergreen digest.
 
@@ -6256,7 +6258,9 @@ def consolidate_folder_deterministic(
 
     stale_stats = {"demoted_stale": 0}
     if live_paths is not None:
-        buckets, stale_stats = evergreen.partition_evergreen_buckets(buckets, live_paths)
+        buckets, stale_stats = evergreen.partition_evergreen_buckets(
+            buckets, live_paths, live_symbols=live_symbols, code_symbol_probe=code_symbol_probe
+        )
 
     lines = [
         f"Deterministic rollup of {len(covered)} record(s) from `.agents/{folder}` (period `{period}`).",
@@ -6551,100 +6555,114 @@ def run_context_consolidate(
 
     try:
         live_paths = set(ctx_index.list_repo_files(Path(repo_root)))
-        for name in targets:
-            census = folder_census(repo_root, name)
-            prior_digests = list(census["digest_files"])
-            all_originals: List[str] = []
-            for _per, _files in sorted(census["periods"].items()):
-                all_originals.extend(_files)
-            should_compact = bool(census["needs_consolidation"])
-            protected_set = set(census["protected"])
-            all_files: List[str] = (
-                [f for f in (prior_digests + all_originals) if f not in protected_set]
-                if should_compact
-                else []
-            )
-            span = (
-                f"{min(census['periods'])}+" if census["periods"]
-                else ("rollup" if should_compact else "none")
-            )
-            entry: Dict[str, Any] = {
-                "originals": census["originals"],
-                "digests": census["digests"],
-                "protected": census["protected"],
-                "ignored": census["ignored"],
-                "would_consolidate": census["candidates"],
-                "would_compact_digests": prior_digests if should_compact else [],
-                "written": [],
-                "removed": [],
-                "skipped": [],
-            }
-            directory = Path(repo_root) / ".agents" / name
-            _index = _next_digest_index(repo_root, name)
-            digest = _digest_path(repo_root, name, span, index=_index)
+        with ctx_index.open_index(Path(repo_root), read_only=True, refresh=True) as _live_idx:
+            live_symbols = _live_idx.all_live_symbols()
+            _sym_cache: Dict[str, bool] = {}
 
-            if dry_run:
-                if all_files:
-                    entry.setdefault("planned", []).append(
-                        {"period": span, "digest": digest.name, "sources": all_files}
-                    )
-            elif all_files:
-                payload: List[Tuple[str, str]] = []
-                for fname in all_files:
-                    try:
-                        payload.append((fname, (directory / fname).read_text(encoding="utf-8", errors="replace")))
-                    except OSError as exc:
-                        entry["skipped"].append({"period": span, "reason": f"unreadable {fname}: {str(exc)[:60]}"})
-                body, covered, roll_errors = consolidate_folder_deterministic(
-                    name, span, payload, live_paths=live_paths
+            def _probe_sym(sym: str) -> bool:
+                if sym not in _sym_cache:
+                    _sym_cache[sym] = _live_idx.symbol_exists_in_code(sym)
+                return _sym_cache[sym]
+
+            for name in targets:
+                census = folder_census(repo_root, name)
+                prior_digests = list(census["digest_files"])
+                all_originals: List[str] = []
+                for _per, _files in sorted(census["periods"].items()):
+                    all_originals.extend(_files)
+                should_compact = bool(census["needs_consolidation"])
+                protected_set = set(census["protected"])
+                all_files: List[str] = (
+                    [f for f in (prior_digests + all_originals) if f not in protected_set]
+                    if should_compact
+                    else []
                 )
-                for err in roll_errors:
-                    entry["skipped"].append({"period": span, "reason": err})
-                covered_sorted = [f for f in all_files if f in covered]
-                usable, why_unusable = _digest_is_usable(body)
-                if not usable or not covered_sorted:
-                    entry["skipped"].append({
-                        "period": span,
-                        "reason": f"no usable digest for this folder: {why_unusable or 'zero sources covered'}",
-                    })
-                else:
-                    rendered = _render_digest(name, span, covered_sorted, body)
-                    verified = False
-                    try:
-                        digest.write_text(rendered, encoding="utf-8")
-                        verified, verify_err = _verify_digest_file(digest, covered_sorted)
-                        if not verified:
-                            digest.unlink(missing_ok=True)
-                            entry["skipped"].append({"period": span, "reason": f"verification failed: {verify_err}"})
-                    except OSError as exc:
-                        entry["skipped"].append({"period": span, "reason": f"write failed: {str(exc)[:80]}"})
-                    if verified:
-                        removed: List[str] = []
-                        digest_resolved = digest.resolve()
-                        for fname in covered_sorted:
-                            if fname in protected_set:
-                                continue
-                            target = directory / fname
-                            try:
-                                if target.resolve() == digest_resolved:
-                                    continue
-                            except OSError:
-                                continue
-                            if not (_is_consolidatable(target) or _is_digest_file(target)):
-                                continue
-                            try:
-                                target.unlink()
-                                removed.append(fname)
-                            except OSError:
-                                pass
-                        entry["written"].append(digest.name)
-                        entry["removed"].extend(removed)
+                span = (
+                    f"{min(census['periods'])}+" if census["periods"]
+                    else ("rollup" if should_compact else "none")
+                )
+                entry: Dict[str, Any] = {
+                    "originals": census["originals"],
+                    "digests": census["digests"],
+                    "protected": census["protected"],
+                    "ignored": census["ignored"],
+                    "would_consolidate": census["candidates"],
+                    "would_compact_digests": prior_digests if should_compact else [],
+                    "written": [],
+                    "removed": [],
+                    "skipped": [],
+                }
+                directory = Path(repo_root) / ".agents" / name
+                _index = _next_digest_index(repo_root, name)
+                digest = _digest_path(repo_root, name, span, index=_index)
 
-            removed_originals = [f for f in entry["removed"] if not _is_digest_name(f)]
-            removed_digests = [f for f in entry["removed"] if _is_digest_name(f)]
-            entry["originals_after"] = max(0, entry["originals"] - len(removed_originals))
-            entry["digests_after"] = max(0, entry["digests"] - len(removed_digests) + len(entry["written"]))
-            result["folders"][name] = entry
+                if dry_run:
+                    if all_files:
+                        entry.setdefault("planned", []).append(
+                            {"period": span, "digest": digest.name, "sources": all_files}
+                        )
+                elif all_files:
+                    payload: List[Tuple[str, str]] = []
+                    for fname in all_files:
+                        try:
+                            payload.append((fname, (directory / fname).read_text(encoding="utf-8", errors="replace")))
+                        except OSError as exc:
+                            entry["skipped"].append({"period": span, "reason": f"unreadable {fname}: {str(exc)[:60]}"})
+                    body, covered, roll_errors = consolidate_folder_deterministic(
+                        name,
+                        span,
+                        payload,
+                        live_paths=live_paths,
+                        live_symbols=live_symbols,
+                        code_symbol_probe=_probe_sym,
+                    )
+                    for err in roll_errors:
+                        entry["skipped"].append({"period": span, "reason": err})
+                    covered_sorted = [f for f in all_files if f in covered]
+                    usable, why_unusable = _digest_is_usable(body)
+                    if not usable or not covered_sorted:
+                        entry["skipped"].append({
+                            "period": span,
+                            "reason": f"no usable digest for this folder: {why_unusable or 'zero sources covered'}",
+                        })
+                    else:
+                        rendered = _render_digest(name, span, covered_sorted, body)
+                        verified = False
+                        try:
+                            digest.write_text(rendered, encoding="utf-8")
+                            verified, verify_err = _verify_digest_file(digest, covered_sorted)
+                            if not verified:
+                                digest.unlink(missing_ok=True)
+                                entry["skipped"].append({"period": span, "reason": f"verification failed: {verify_err}"})
+                        except OSError as exc:
+                            entry["skipped"].append({"period": span, "reason": f"write failed: {str(exc)[:80]}"})
+                        if verified:
+                            removed: List[str] = []
+                            digest_resolved = digest.resolve()
+                            for fname in covered_sorted:
+                                if fname in protected_set:
+                                    continue
+                                target = directory / fname
+                                try:
+                                    if target.resolve() == digest_resolved:
+                                        continue
+                                except OSError:
+                                    continue
+                                if not (_is_consolidatable(target) or _is_digest_file(target)):
+                                    continue
+                                try:
+                                    target.unlink()
+                                    removed.append(fname)
+                                except OSError:
+                                    pass
+                            entry["written"].append(digest.name)
+                            entry["removed"].extend(removed)
+
+                removed_originals = [f for f in entry["removed"] if not _is_digest_name(f)]
+                removed_digests = [f for f in entry["removed"] if _is_digest_name(f)]
+                entry["originals_after"] = max(0, entry["originals"] - len(removed_originals))
+                entry["digests_after"] = max(0, entry["digests"] - len(removed_digests) + len(entry["written"]))
+                result["folders"][name] = entry
 
         if not dry_run and review_wiki and (Path(repo_root) / ".agents" / "wiki").is_dir():
             result["wiki_review"] = run_wiki_review(repo_root, dry_run=False, json_out=False, background=True)
@@ -7896,7 +7914,11 @@ def run_audit_lock(repo_root: Path, update: bool = False) -> None:
 
 
 def generate_sbom(repo_root: Path, format_type: str = "cyclonedx") -> str:
-    repo_name = repo_root.name
+    try:
+        canon_root = resolve_canonical_repo_root(repo_root)
+        repo_name = canon_root.name if canon_root.name else repo_root.name
+    except Exception:
+        repo_name = repo_root.name
     now_iso = datetime.now(timezone.utc).isoformat()
     components = []
     components.append({

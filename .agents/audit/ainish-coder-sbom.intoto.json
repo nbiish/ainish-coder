@@ -10,7 +10,7 @@
   ],
   "materials": {
     "src/pqc-secrets/Cargo.lock": {
-      "sha256": "d84f954c89d779457f32d4afcc473313a6a8b6e474dc20fa16d1333d5ebc47a9"
+      "sha256": "016e6556e46a62ab48349bb6c0c300e7cf2794d4792404f75a2f84f26480af2f"
     },
     "src/cmd-tracker/Cargo.lock": {
       "sha256": "d13b593c1e32e44852d1733e9ddc33fa85b3dc13cab27279e1bb73a2a1db6c06"
@@ -19,16 +19,16 @@
       "sha256": "80dec44a20cf577e006a61667d0c72f4582c9cccb99da47f34eef016a3d564c7"
     },
     "AGENTS.md": {
-      "sha256": "044b895f35d13ca0ab701b4f0f273e06aa9f5999fa0581f3c726f6518acc4394"
+      "sha256": "6ed6f0caf3764c798b7e13e048b69b24862665d4e8fc6eaf92e7590907916989"
     }
   },
   "products": {
-    "retire-rag": {
+    "ainish-coder": {
       "sha256": "",
       "kind": "application"
     },
     "src/pqc-secrets/Cargo.lock": {
-      "sha256": "d84f954c89d779457f32d4afcc473313a6a8b6e474dc20fa16d1333d5ebc47a9",
+      "sha256": "016e6556e46a62ab48349bb6c0c300e7cf2794d4792404f75a2f84f26480af2f",
       "kind": "file"
     },
     "src/cmd-tracker/Cargo.lock": {
@@ -61,11 +61,11 @@
     }
   },
   "environment": {
-    "name": "retire-rag",
+    "name": "ainish-coder",
     "tool": "ainish-context 0.1.0",
     "target_os": "darwin",
     "signature_alg": "ML-DSA-65 (FIPS 204)",
-    "timestamp": "2026-11-19T16:00:05.327470+00:00"
+    "timestamp": "2026-12-25T02:10:21.049321+00:00"
   },
   "byproducts": {
     "return-value": 0,
