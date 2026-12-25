@@ -430,7 +430,7 @@ if [ -f "$SRC/AGENTS.md" ] && [ -n "$DEPLOYED_SHA" ]; then
     if [ -n "$CUR_SHA" ] && [ "$CUR_SHA" = "$DEPLOYED_SHA" ] && \
        { [ -z "$DEPLOYED_PACK" ] || { [ -n "$CUR_PACK" ] && [ "$CUR_PACK" = "$DEPLOYED_PACK" ]; }; } && \
        { [ -z "$CUR_MANDATORY" ] || { [ -n "$DEPLOYED_MANDATORY" ] && [ "$CUR_MANDATORY" = "$DEPLOYED_MANDATORY" ]; }; } && \
-       { [ -z "$DEPLOYED_JOBS" ] || { [ -n "$CUR_JOBS" ] && [ "$CUR_JOBS" = "$DEPLOYED_JOBS" ]; }; && \
+       { [ -z "$DEPLOYED_JOBS" ] || { [ -n "$CUR_JOBS" ] && [ "$CUR_JOBS" = "$DEPLOYED_JOBS" ]; }; } && \
        { [ -z "$CUR_OPSEC" ] || { [ -n "$DEPLOYED_OPSEC" ] && [ "$CUR_OPSEC" = "$DEPLOYED_OPSEC" ]; }; }; then
         UP_TO_DATE=1
     fi
