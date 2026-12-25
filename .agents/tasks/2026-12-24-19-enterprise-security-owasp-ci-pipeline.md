@@ -1,7 +1,7 @@
 # Task: Fortune-500 Enterprise OWASP Security Skill & Distributed CI/OpSec/Worktree Pipeline
 
-- status: done
-- verification: 137/137 Python tests; 6/6 opsec-ci.test.mjs; 453/453 test-pqc-dist.sh; bin/security_gate.py PASS; opsec-gate --paths .github/workflows PASS (0/29); scratch consumer deploy 4/4 --security-posture PASS + pqc-gate.py PASS
+- status: in_progress
+- verification: 137/137 Python tests; 6/6 opsec-ci.test.mjs; 468/468 test-pqc-dist.sh; bin/security_gate.py PASS; opsec-gate --pr PASS (0/29) + SARIF 2.1.0; actionlint 0; zizmor medium+ 0; scratch `--rules` deploy ships SHA-pinned workflows, pqc-gate.py, check_cargo_audit.py, 29-rule book, SECURITY.md/CODEOWNERS/dependabot; PR #74 CI pending after rebase onto license-sync main
 - lane: security-ci
 - branch: feat/enterprise-owasp-security-ci
 - worktree: ../ainish-coder-wt-sec-ci

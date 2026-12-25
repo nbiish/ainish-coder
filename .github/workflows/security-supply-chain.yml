@@ -29,6 +29,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
       - name: Dependency Review (OWASP A03:2025 / CICD-SEC-3)
         uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4
         with:
@@ -43,18 +45,30 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
 
       - name: Detect ecosystems and IaC manifests
         id: detect
         run: |
           has_npm="false"; [ -f package-lock.json ] && has_npm="true"
           has_py="false"; { [ -f requirements.txt ] || [ -f pyproject.toml ]; } && has_py="true"
+          has_cargo="false"
+          if find . -maxdepth 4 -name Cargo.lock -not -path './.git/*' -not -path './target/*' | grep -q .; then
+            has_cargo="true"
+          fi
+          has_go="false"
+          if find . -maxdepth 4 -name go.mod -not -path './.git/*' | grep -q .; then
+            has_go="true"
+          fi
           has_iac="false"
           if find . -maxdepth 4 \( -name 'Dockerfile*' -o -name 'docker-compose*.yml' -o -name '*.tf' \) -not -path './.git/*' | grep -q .; then
             has_iac="true"
           fi
           echo "npm=$has_npm" >> "$GITHUB_OUTPUT"
           echo "python=$has_py" >> "$GITHUB_OUTPUT"
+          echo "cargo=$has_cargo" >> "$GITHUB_OUTPUT"
+          echo "go=$has_go" >> "$GITHUB_OUTPUT"
           echo "iac=$has_iac" >> "$GITHUB_OUTPUT"
 
       - name: Node.js locked dependency audit
@@ -70,6 +84,55 @@ jobs:
           else
             pip-audit
           fi
+
+      - name: Rust locked dependency audit (cargo-audit)
+        if: steps.detect.outputs.cargo == 'true'
+        run: |
+          set -euo pipefail
+          if ! command -v cargo >/dev/null 2>&1; then
+            echo "::error::Cargo.lock present but cargo is not installed on this runner"
+            exit 1
+          fi
+          cargo install cargo-audit --version 0.23.0 --locked
+          rm -rf ~/.cargo/advisory-db
+          if ! git clone --depth 1 https://github.com/RustSec/advisory-db ~/.cargo/advisory-db; then
+            echo "::error::could not clone the RustSec advisory database"
+            exit 1
+          fi
+          checker=""
+          if [ -f .github/scripts/opsec/check_cargo_audit.py ]; then
+            checker=.github/scripts/opsec/check_cargo_audit.py
+          elif [ -f .github/scripts/check_cargo_audit.py ]; then
+            checker=.github/scripts/check_cargo_audit.py
+          else
+            echo "::error::check_cargo_audit.py missing; refusing to treat cargo-audit as clean"
+            exit 1
+          fi
+          while IFS= read -r lock; do
+            dir="$(dirname "$lock")"
+            echo "Auditing $dir"
+            set +e
+            ( cd "$dir" && cargo audit --json > audit-raw.json 2>audit-err.txt )
+            set -e
+            cat "$dir/audit-err.txt" >&2 || true
+            python3 "$checker" "$dir/audit-raw.json"
+          done < <(find . -maxdepth 4 -name Cargo.lock -not -path './.git/*' -not -path './target/*')
+
+      - name: Go vulnerability audit (govulncheck)
+        if: steps.detect.outputs.go == 'true'
+        run: |
+          set -euo pipefail
+          if ! command -v go >/dev/null 2>&1; then
+            echo "::error::go.mod present but go is not installed on this runner"
+            exit 1
+          fi
+          go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          while IFS= read -r mod; do
+            dir="$(dirname "$mod")"
+            echo "govulncheck $dir"
+            ( cd "$dir" && govulncheck ./... )
+          done < <(find . -maxdepth 4 -name go.mod -not -path './.git/*')
 
       - name: Trivy IaC & container misconfiguration scan
         if: steps.detect.outputs.iac == 'true'
@@ -92,6 +155,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
 
       - name: Detect CodeQL languages
         id: langs

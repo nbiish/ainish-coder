@@ -100,6 +100,12 @@ deploy_opsec_ci() {
         chmod 0755 "${dst_opsec}/pqc-gate.py" 2>/dev/null || true
     fi
     chmod 0755 "${dst_opsec}/opsec-gate.mjs" "${dst_opsec}/opsec-clean.mjs" "${dst_opsec}/opsec-crawl-prs.mjs" 2>/dev/null || true
+    if [[ -f "${ainish_root}/.github/scripts/check_cargo_audit.py" ]]; then
+        cp "${ainish_root}/.github/scripts/check_cargo_audit.py" "${dst_opsec}/check_cargo_audit.py" || return 1
+        chmod 0755 "${dst_opsec}/check_cargo_audit.py" 2>/dev/null || true
+    elif [[ -f "${src_opsec}/check_cargo_audit.py" ]]; then
+        cp "${src_opsec}/check_cargo_audit.py" "${dst_opsec}/check_cargo_audit.py" || return 1
+    fi
 
     # Merge canonical rulebook while preserving any target-repo learned rules.
     _ainish_opsec_merge_rules "$src_rules" "${dst_opsec}/opsec-rules.json" || return 1
