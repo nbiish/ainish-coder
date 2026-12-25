@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Check out repository
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2 # zizmor: ignore[artipacked] orphan gitlinks make persist-credentials:false fail checkout
       - name: Scan tracked content
         run: bash .github/scripts/scan_secrets.sh
 
@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Check out repository
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2 # zizmor: ignore[artipacked] orphan gitlinks make persist-credentials:false fail checkout
       - name: Run compliance gate
         run: python3 bin/security_gate.py .
       - name: Validate shell syntax
@@ -44,7 +44,7 @@ jobs:
         project: [src/cmd-tracker, src/pqc-secrets]
     steps:
       - name: Check out repository
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2 # zizmor: ignore[artipacked] orphan gitlinks make persist-credentials:false fail checkout
       - name: Install cargo-audit
         # Pinned, but not to a version that cannot read its own database. 0.21.2 (pinned since this
         # workflow was written) fails on the CURRENT RustSec advisory DB with "TOML parse error" on
@@ -77,7 +77,6 @@ jobs:
         run: |
           set +e
           cargo audit --json > audit-raw.json 2>audit-err.txt
-          rc=$?
           set -e
           cat audit-err.txt >&2 || true
           # The decision lives in a real script, NOT an inline heredoc. The first version of this

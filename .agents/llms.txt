@@ -38,6 +38,8 @@ The packet fields are `request`, `next_action`, `files`, `symbols`, `constraints
 
 **Deterministic Context Compiler v2 (2026-12-23).** The former `context-orchestration` skill and Hermes/`pi` multi-agent profiles are retired. `ainish-coder --context` runs offline in pure-stdlib Python with zero LLM calls, emits `## orientation`, `## scaffold`, `## invariants_and_gotchas`, and `## retrieval` over incremental SQLite FTS5/BM25 + AST/regex code symbols. `ainish-coder --context-check` enforces pre-edit GTS/conflict invariants; `ainish-coder --context-verify` runs the deterministic pre-PR audit (plan anchors, diff scope, blast-radius/tests, DOX freshness, live memory gotchas, hygiene); `ainish-coder --context-review-packet` emits a session-stripped `<GOLDFISH_REVIEW_PACKET>` for any harness or local model.
 
+**Distributed CI / OpSec (`ainish-coder --rules`).** `--rules` installs the SHA-pinned PR suite (`.github/workflows/{opsec-pr-gate,opsec-pr-crawler,security-supply-chain,security-provenance-and-posture}.yml`), the 29-rule OpSec engine, `pqc-gate.py`, and worktree-safe hooks. `ainish-coder --security-posture [--json]` is the read-only compliance verifier for this repo and every enrolled target.
+
 ## Child DOX index
 
 - [`skills/`](./skills/) — the packs this repo's agents read directly (curated subset).

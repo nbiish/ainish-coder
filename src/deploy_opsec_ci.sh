@@ -95,20 +95,43 @@ deploy_opsec_ci() {
             cp "${src_opsec}/${f}" "${dst_opsec}/${f}" || return 1
         fi
     done
+    if [[ -f "${ainish_root}/bin/security_gate.py" ]]; then
+        cp "${ainish_root}/bin/security_gate.py" "${dst_opsec}/pqc-gate.py" || return 1
+        chmod 0755 "${dst_opsec}/pqc-gate.py" 2>/dev/null || true
+    fi
     chmod 0755 "${dst_opsec}/opsec-gate.mjs" "${dst_opsec}/opsec-clean.mjs" "${dst_opsec}/opsec-crawl-prs.mjs" 2>/dev/null || true
+    if [[ -f "${ainish_root}/.github/scripts/check_cargo_audit.py" ]]; then
+        cp "${ainish_root}/.github/scripts/check_cargo_audit.py" "${dst_opsec}/check_cargo_audit.py" || return 1
+        chmod 0755 "${dst_opsec}/check_cargo_audit.py" 2>/dev/null || true
+    elif [[ -f "${src_opsec}/check_cargo_audit.py" ]]; then
+        cp "${src_opsec}/check_cargo_audit.py" "${dst_opsec}/check_cargo_audit.py" || return 1
+    fi
 
     # Merge canonical rulebook while preserving any target-repo learned rules.
     _ainish_opsec_merge_rules "$src_rules" "${dst_opsec}/opsec-rules.json" || return 1
 
-    # Deploy managed fail-closed PR gate and past-PR crawler workflows.
-    _ainish_opsec_copy_managed_file \
-        "${src_wf}/opsec-pr-gate.yml" \
-        "${dst_wf}/opsec-pr-gate.yml" \
-        "Managed by ainish-coder" || return 1
-    _ainish_opsec_copy_managed_file \
-        "${src_wf}/opsec-pr-crawler.yml" \
-        "${dst_wf}/opsec-pr-crawler.yml" \
-        "Managed by ainish-coder" || return 1
+    # Deploy managed fail-closed Fortune-500 PR gate, supply-chain SCA/SAST, posture, and crawler workflows.
+    local wf_name
+    for wf_name in opsec-pr-gate.yml opsec-pr-crawler.yml security-supply-chain.yml security-provenance-and-posture.yml; do
+        if [[ -f "${src_wf}/${wf_name}" ]]; then
+            _ainish_opsec_copy_managed_file \
+                "${src_wf}/${wf_name}" \
+                "${dst_wf}/${wf_name}" \
+                "Managed by ainish-coder" || return 1
+        fi
+    done
+
+    # Seed merge-safe repository governance templates ONLY when absent (never clobber target customizations).
+    local gov_src="${ainish_root}/src/templates/governance"
+    if [[ -f "${gov_src}/SECURITY.md" && ! -f "${target_abs}/SECURITY.md" ]]; then
+        cp "${gov_src}/SECURITY.md" "${target_abs}/SECURITY.md" 2>/dev/null || true
+    fi
+    if [[ -f "${gov_src}/CODEOWNERS" && ! -f "${target_abs}/.github/CODEOWNERS" && ! -f "${target_abs}/CODEOWNERS" ]]; then
+        cp "${gov_src}/CODEOWNERS" "${target_abs}/.github/CODEOWNERS" 2>/dev/null || true
+    fi
+    if [[ -f "${gov_src}/dependabot.yml" && ! -f "${target_abs}/.github/dependabot.yml" ]]; then
+        cp "${gov_src}/dependabot.yml" "${target_abs}/.github/dependabot.yml" 2>/dev/null || true
+    fi
 
     # Seed managed .gitleaks.toml only when the repo has none (or already uses ours).
     if [[ -f "$src_gitleaks" && ! -f "${target_abs}/gitleaks.toml" ]]; then
@@ -118,7 +141,7 @@ deploy_opsec_ci() {
             "Managed by ainish-coder" || true
     fi
 
-    # Install idempotent local staged pre-commit OpSec gate hook.
+    # Install idempotent, worktree-safe (git-common-dir), non-mutating pre-commit & pre-push hooks.
     if declare -F _ainish_rules_target_hooks_dir >/dev/null 2>&1 && declare -F _ainish_rules_install_hook_block >/dev/null 2>&1; then
         local hooks_dir
         hooks_dir="$(_ainish_rules_target_hooks_dir "$target_abs")"
@@ -126,17 +149,46 @@ deploy_opsec_ci() {
             local opsec_hook_block
             opsec_hook_block="$(cat <<'OPSEC_HOOK_EOF'
 # --- AINISH-CODER OPSEC PRE-COMMIT START ---
-# Fail-closed local OpSec, privacy, and code-security gate on staged diff.
-if [ "${AINISH_OPSEC_HOOK:-on}" != "off" ] && command -v node >/dev/null 2>&1 && [ -f ".github/scripts/opsec/opsec-gate.mjs" ]; then
-    node ".github/scripts/opsec/opsec-gate.mjs" --staged || exit 1
+# Fail-closed, non-mutating, worktree-safe local OpSec/OWASP gate on staged diff (WSL SIGTTIN safe).
+if [ "${AINISH_OPSEC_HOOK:-on}" != "off" ]; then
+    _AINISH_TOP="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+    _AINISH_GATE="${_AINISH_TOP}/.github/scripts/opsec/opsec-gate.mjs"
+    [ -f "$_AINISH_GATE" ] || _AINISH_GATE="${_AINISH_TOP}/scripts/opsec/opsec-gate.mjs"
+    if [ -f "$_AINISH_GATE" ]; then
+        if command -v node >/dev/null 2>&1; then
+            (cd "$_AINISH_TOP" && node "$_AINISH_GATE" --staged </dev/null) || exit 1
+        elif [ "${AINISH_OPSEC_HOOK:-on}" = "strict" ]; then
+            echo "ainish-opsec: node not found (strict mode refuses commit)" >&2
+            exit 1
+        fi
+    fi
 fi
 # --- AINISH-CODER OPSEC PRE-COMMIT END ---
 OPSEC_HOOK_EOF
 )"
             _ainish_rules_install_hook_block "${hooks_dir}/pre-commit" "$opsec_hook_block" || true
+
+            local prepush_hook_block
+            prepush_hook_block="$(cat <<'OPSEC_PREPUSH_EOF'
+# --- AINISH-CODER OPSEC PRE-PUSH START ---
+# Fail-closed, worktree-safe pre-push OpSec & deterministic context-verify check.
+if [ "${AINISH_OPSEC_HOOK:-on}" != "off" ]; then
+    _AINISH_TOP="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+    _AINISH_GATE="${_AINISH_TOP}/.github/scripts/opsec/opsec-gate.mjs"
+    [ -f "$_AINISH_GATE" ] || _AINISH_GATE="${_AINISH_TOP}/scripts/opsec/opsec-gate.mjs"
+    if [ -f "$_AINISH_GATE" ] && command -v node >/dev/null 2>&1; then
+        if git -C "$_AINISH_TOP" rev-parse --verify --quiet origin/main >/dev/null 2>&1; then
+            (cd "$_AINISH_TOP" && node "$_AINISH_GATE" --pr --base origin/main --head HEAD </dev/null) || exit 1
+        fi
+    fi
+fi
+# --- AINISH-CODER OPSEC PRE-PUSH END ---
+OPSEC_PREPUSH_EOF
+)"
+            _ainish_rules_install_hook_block "${hooks_dir}/pre-push" "$prepush_hook_block" || true
         fi
     fi
 
-    print_success "Deployed PR CI OpSec/privacy/code-security suite (.github/workflows/opsec-pr-*.yml + .github/scripts/opsec/)"
+    print_success "Deployed Enterprise PR CI OpSec/OWASP/PQC suite (.github/workflows/{opsec-pr-*,security-*}.yml + .github/scripts/opsec/)"
     return 0
 }

@@ -392,7 +392,7 @@ sha_opsec() {
     tmp="$(mktemp "${TMPDIR:-/tmp}/ainish-opsec.XXXXXX" 2>/dev/null)" || return 0
     (
         cd "$1" 2>/dev/null || exit 0
-        for f in config/opsec-rules.json config/gitleaks.dist.toml .github/workflows/opsec-pr-gate.yml .github/workflows/opsec-pr-crawler.yml; do
+        for f in config/opsec-rules.json config/gitleaks.dist.toml bin/security_gate.py .github/workflows/opsec-pr-gate.yml .github/workflows/opsec-pr-crawler.yml .github/workflows/security-supply-chain.yml .github/workflows/security-provenance-and-posture.yml; do
             [ -f "$f" ] && printf '%s  %s\n' "$(sha_of "$f")" "$f"
         done
         if [ -d scripts/opsec ]; then
@@ -563,7 +563,7 @@ _ainish_rules_opsec_ci_digest() {
     tmp="$(mktemp "${TMPDIR:-/tmp}/ainish-opsec.XXXXXX" 2>/dev/null)" || return 1
     (
         cd "${REPO_DIR}" || exit 1
-        for f in config/opsec-rules.json config/gitleaks.dist.toml .github/workflows/opsec-pr-gate.yml .github/workflows/opsec-pr-crawler.yml; do
+        for f in config/opsec-rules.json config/gitleaks.dist.toml bin/security_gate.py .github/workflows/opsec-pr-gate.yml .github/workflows/opsec-pr-crawler.yml .github/workflows/security-supply-chain.yml .github/workflows/security-provenance-and-posture.yml; do
             [[ -f "$f" ]] && printf '%s  %s\n' \
                 "$(_calc_sha256 "$f" 2>/dev/null | tr -d '[:space:]' | tr 'A-F' 'a-f')" \
                 "$f"
@@ -791,7 +791,7 @@ if [ "${AINISH_RULES_SYNC_ACTIVE:-0}" != "1" ] && [ -x REPO_CLI_PLACEHOLDER ]; t
     # Without this guard every commit re-signed and rewrote all registered repos, which made
     # ordinary development and every agent commit wait on the whole fleet.
     if git diff-tree --no-commit-id --name-only -r -m HEAD 2>/dev/null \
-        | grep -qE '(^|/)(AGENTS\.md|llms\.txt|\.gitignore)$|(^|/)\.agents/(skills|comms|templates|plans|bin)/|(^|/)\.agents/jobs/(_template|llms|consolidate-record|learn-harness|sync-fleet)\.(md|txt)$|(^|/)skills-to-distribute/skills/|(^|/)scripts/opsec/|(^|/)config/(opsec-rules\.json|gitleaks\.dist\.toml)$|(^|/)\.github/workflows/opsec-pr-'; then
+        | grep -qE '(^|/)(AGENTS\.md|llms\.txt|\.gitignore)$|(^|/)\.agents/(skills|comms|templates|plans|bin)/|(^|/)\.agents/jobs/(_template|llms|consolidate-record|learn-harness|sync-fleet)\.(md|txt)$|(^|/)skills-to-distribute/skills/|(^|/)scripts/opsec/|(^|/)bin/security_gate\.py$|(^|/)config/(opsec-rules\.json|gitleaks\.dist\.toml)$|(^|/)\.github/workflows/(opsec-pr-|security-)|(^|/)src/templates/governance/'; then
         AINISH_RULES_SYNC_ACTIVE=1 REPO_CLI_PLACEHOLDER --rules-sync --all --quiet >/dev/null 2>&1 || true
     fi
 fi

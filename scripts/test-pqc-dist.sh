@@ -2005,6 +2005,56 @@ mand_status_after="$(
 contains "upgraded target reports CURRENT in --rules-status" \
     "${mand_status_after}" '"status": "CURRENT"'
 
+# ── --rules distributes the enterprise CI / OpSec / PQC suite ───────────────
+echo "== --rules distributes SHA-pinned CI, OpSec, PQC, and governance =="
+check "rules deploy wrote opsec-pr-gate.yml" \
+    "$([[ -f "${IDDEPLOY}/.github/workflows/opsec-pr-gate.yml" ]] && echo yes || echo no)" "yes"
+check "rules deploy wrote security-supply-chain.yml" \
+    "$([[ -f "${IDDEPLOY}/.github/workflows/security-supply-chain.yml" ]] && echo yes || echo no)" "yes"
+check "rules deploy wrote security-provenance-and-posture.yml" \
+    "$([[ -f "${IDDEPLOY}/.github/workflows/security-provenance-and-posture.yml" ]] && echo yes || echo no)" "yes"
+check "rules deploy wrote pqc-gate.py" \
+    "$([[ -f "${IDDEPLOY}/.github/scripts/opsec/pqc-gate.py" ]] && echo yes || echo no)" "yes"
+check "rules deploy wrote fail-closed cargo-audit checker" \
+    "$([[ -f "${IDDEPLOY}/.github/scripts/opsec/check_cargo_audit.py" ]] && echo yes || echo no)" "yes"
+check "rules deploy wrote 29-rule OpSec rulebook" \
+    "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1])).get("rules") or []))' "${IDDEPLOY}/.github/scripts/opsec/opsec-rules.json")" "29"
+contains "distributed opsec-pr-gate pins checkout by SHA" \
+    "$(cat "${IDDEPLOY}/.github/workflows/opsec-pr-gate.yml")" "actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683"
+contains "distributed opsec-pr-gate runs actionlint+zizmor" \
+    "$(cat "${IDDEPLOY}/.github/workflows/opsec-pr-gate.yml")" "workflow-hardening"
+contains "distributed supply-chain workflow audits Cargo.lock" \
+    "$(cat "${IDDEPLOY}/.github/workflows/security-supply-chain.yml")" "cargo-audit"
+check "rules deploy seeded SECURITY.md" \
+    "$([[ -f "${IDDEPLOY}/SECURITY.md" ]] && echo yes || echo no)" "yes"
+check "rules deploy seeded CODEOWNERS" \
+    "$([[ -f "${IDDEPLOY}/.github/CODEOWNERS" ]] && echo yes || echo no)" "yes"
+contains "rules deploy seeded dependabot cooldown" \
+    "$(cat "${IDDEPLOY}/.github/dependabot.yml")" "default-days: 7"
+unpinned_uses=0
+for wf in "${IDDEPLOY}/.github/workflows/"*.yml; do
+    while IFS= read -r line; do
+        case "$line" in
+            *uses:*)
+                if [[ "$line" =~ @[0-9a-f]{40} ]]; then
+                    continue
+                fi
+                if [[ "$line" =~ uses:[[:space:]]*\./ ]] || [[ "$line" =~ uses:[[:space:]]*docker:// ]]; then
+                    continue
+                fi
+                unpinned_uses=$((unpinned_uses + 1))
+                ;;
+        esac
+    done < "$wf"
+done
+check "distributed workflows have zero unpinned uses:" "$unpinned_uses" "0"
+posture_json="${WORK}/rules-posture.json"
+( cd "${REPO}" && HOME="${HOME_DIR}" ./bin/ainish-coder --security-posture "${IDDEPLOY}" --json ) >"${posture_json}" 2>/dev/null || true
+contains "scratch --rules target security-posture reports a verdict" \
+    "$(cat "${posture_json}")" '"verdict"'
+check "scratch consumer pqc-gate.py passes" \
+    "$(python3 "${IDDEPLOY}/.github/scripts/opsec/pqc-gate.py" "${IDDEPLOY}" >/dev/null 2>&1; echo $?)" "0"
+
 if (( FAIL > 0 )); then
     echo "FAILED: ${FAIL} assertion(s), ${PASS} passed"
     exit 1
