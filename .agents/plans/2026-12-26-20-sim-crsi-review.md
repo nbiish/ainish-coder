@@ -121,7 +121,7 @@ Download the v2 PDF, convert it with an isolated Docling venv to DoclingDocument
   - from: §3 | done when: README and 01–05 exist and quotes match Docling markdown | verify: manual review against `sources/*.md`
 - [x] **T4** Add `src/context/sim.py`, CLI verbs, empty seed, README, and unit tests.
   - from: §3 | done when: incomplete records are refused and append preserves prior attempts | verify: `python3 -m unittest src/context/tests/test_sim.py`
-- [ ] **T5** Run gates, record evidence, and open a PR without self-merging.
+- [x] **T5** Run gates, record evidence, and open a PR without self-merging.
   - from: §3 | done when: tests pass and a PR URL exists | verify: `gh pr view`
 
 ## 6. Verification
