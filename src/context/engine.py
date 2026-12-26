@@ -37,6 +37,7 @@ import uuid
 # contract: `context_harness.py` has no third-party imports of its own.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import context_harness  # noqa: E402
+import sim as context_sim  # noqa: E402
 import scaffold  # noqa: E402
 from scaffold import scrub_untrusted_excerpt  # noqa: E402
 import invariants  # noqa: E402
@@ -5416,6 +5417,121 @@ def run_context_seed(repo_root: Path, json_out: bool = False) -> Dict[str, Any]:
     return result
 
 
+def _split_csv(value: str) -> List[str]:
+    return [part.strip() for part in (value or "").split(",") if part.strip()]
+
+
+def run_sim_status(repo_root: Path, json_out: bool = False) -> Dict[str, Any]:
+    info = context_sim.status(repo_root)
+    if json_out:
+        print(json.dumps(info, indent=2))
+        return info
+    if not info.get("present"):
+        print(f"SIM: absent ({info.get('path')})")
+        print("  seed with `ainish-context sim-append` or write an empty sim.json")
+        return info
+    if not info.get("ok"):
+        print("SIM: invalid", file=sys.stderr)
+        for err in info.get("errors") or []:
+            print(f"  {err}", file=sys.stderr)
+        return info
+    print(
+        f"SIM: {info['problems']} problem(s), {info['attempts']} attempt(s), "
+        f"next_id={info.get('next_id')}"
+    )
+    if info.get("problem_ids"):
+        print("  ids: " + ", ".join(str(x) for x in info["problem_ids"]))
+    return info
+
+
+def run_sim_validate(repo_root: Path, json_out: bool = False) -> Dict[str, Any]:
+    data, errors = context_sim.load_sim(repo_root, missing_ok=False)
+    result = {
+        "format": "ainish-rag/sim-validate/v1",
+        "ok": not errors,
+        "errors": errors,
+        "path": str(context_sim.sim_path(repo_root)),
+        "problems": 0 if data is None else len(data.get("problems") or []),
+    }
+    if json_out:
+        print(json.dumps(result, indent=2))
+    elif result["ok"]:
+        print(f"SIM valid: {result['problems']} problem(s) at {result['path']}")
+    else:
+        print("SIM invalid:", file=sys.stderr)
+        for err in errors:
+            print(f"  {err}", file=sys.stderr)
+    return result
+
+
+def run_sim_append(repo_root: Path, args: Any, json_out: bool = False) -> Dict[str, Any]:
+    if bool(getattr(args, "stdin", False)):
+        try:
+            payload = json.loads(sys.stdin.read())
+        except ValueError as exc:
+            result = {"ok": False, "errors": [f"stdin JSON invalid: {exc}"]}
+            if json_out:
+                print(json.dumps(result, indent=2))
+            else:
+                print(result["errors"][0], file=sys.stderr)
+            return result
+        if not isinstance(payload, dict):
+            result = {"ok": False, "errors": ["stdin JSON must be an object"]}
+        else:
+            result = context_sim.append_attempt(
+                repo_root,
+                name=str(payload.get("name") or ""),
+                attempt=payload.get("attempt") if isinstance(payload.get("attempt"), dict) else {},
+            )
+    else:
+        if bool(getattr(args, "accepted", False)) and bool(getattr(args, "rejected", False)):
+            result = {"ok": False, "errors": ["pass only one of --accepted or --rejected"]}
+        elif getattr(args, "sim_round", None) is None:
+            result = {"ok": False, "errors": ["--round is required unless --stdin"]}
+        elif getattr(args, "passed", None) is None or getattr(args, "total", None) is None:
+            result = {"ok": False, "errors": ["--passed and --total are required unless --stdin"]}
+        elif getattr(args, "harness_generation", None) is None:
+            result = {"ok": False, "errors": ["--harness-generation is required unless --stdin"]}
+        else:
+            recorded = getattr(args, "recorded_at", "") or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            attempt = {
+                "round": int(args.sim_round),
+                "accepted": bool(getattr(args, "accepted", False)),
+                "what": getattr(args, "what", "") or "",
+                "rationale": getattr(args, "rationale", "") or "",
+                "files": _split_csv(getattr(args, "files", "")),
+                "predicted": _split_csv(getattr(args, "predicted", "")),
+                "fixed": _split_csv(getattr(args, "fixed", "")),
+                "missed": _split_csv(getattr(args, "missed", "")),
+                "passed": int(args.passed),
+                "total": int(args.total),
+                "domain": getattr(args, "domain", "") or "",
+                "benchmark": getattr(args, "benchmark", "") or "",
+                "policy": getattr(args, "policy", "") or "",
+                "harness_generation": int(args.harness_generation),
+                "recorded_at": recorded,
+            }
+            if not bool(getattr(args, "accepted", False)) and not bool(getattr(args, "rejected", False)):
+                result = {"ok": False, "errors": ["pass --accepted or --rejected"]}
+            else:
+                result = context_sim.append_attempt(
+                    repo_root,
+                    name=getattr(args, "name", "") or "",
+                    attempt=attempt,
+                )
+    if json_out:
+        print(json.dumps(result, indent=2))
+    elif result.get("ok"):
+        print(
+            f"SIM appended {result.get('problem_id')} "
+            f"({result.get('attempts')} attempt(s), merged={result.get('merged')})"
+        )
+    else:
+        for err in result.get("errors") or ["append failed"]:
+            print(f"[sim:error] {err}", file=sys.stderr)
+    return result
+
+
 def run_context_status(repo_root: Path, json_out: bool = False) -> Dict[str, Any]:
     """Report what is live: generation, source, staged and promoted skills, history, rejections."""
     info = context_harness.status(repo_root)
@@ -9237,6 +9353,42 @@ def main():
     )
     status_p.add_argument("--json", action="store_true", help="Emit ainish-rag/context-harness-status/v1")
 
+    sim_status_p = sub.add_parser(
+        "sim-status",
+        help="Show Self-Improvement Memory: problem count, attempts, and whether sim.json is valid",
+    )
+    sim_status_p.add_argument("--json", action="store_true", help="Emit ainish-rag/sim-status/v1")
+
+    sim_validate_p = sub.add_parser(
+        "sim-validate",
+        help="Validate .agents/context-harness/sim.json and fail closed on schema errors",
+    )
+    sim_validate_p.add_argument("--json", action="store_true")
+
+    sim_append_p = sub.add_parser(
+        "sim-append",
+        help="Append one SIM attempt, merging identical root-cause names",
+    )
+    sim_append_p.add_argument("--json", action="store_true")
+    sim_append_p.add_argument("--stdin", action="store_true", help="Read {name, attempt} JSON from stdin")
+    sim_append_p.add_argument("--name", default="", help="Root-cause hypothesis")
+    sim_append_p.add_argument("--round", dest="sim_round", type=int, default=None)
+    sim_append_p.add_argument("--accepted", action="store_true")
+    sim_append_p.add_argument("--rejected", action="store_true", help="Record accepted=false")
+    sim_append_p.add_argument("--what", default="")
+    sim_append_p.add_argument("--rationale", default="")
+    sim_append_p.add_argument("--files", default="", help="Comma-separated repo-relative paths")
+    sim_append_p.add_argument("--predicted", default="", help="Comma-separated predicted fixes")
+    sim_append_p.add_argument("--fixed", default="", help="Comma-separated observed fixes")
+    sim_append_p.add_argument("--missed", default="", help="Comma-separated missed predictions")
+    sim_append_p.add_argument("--passed", type=int, default=None)
+    sim_append_p.add_argument("--total", type=int, default=None)
+    sim_append_p.add_argument("--domain", default="")
+    sim_append_p.add_argument("--benchmark", default="")
+    sim_append_p.add_argument("--policy", default="")
+    sim_append_p.add_argument("--harness-generation", dest="harness_generation", type=int, default=None)
+    sim_append_p.add_argument("--recorded-at", dest="recorded_at", default="")
+
     rollback_p = sub.add_parser(
         "context-rollback",
         help="Restore a historical context-harness generation as the live one",
@@ -9531,6 +9683,23 @@ def main():
 
     elif args.subcommand == "context-status":
         run_context_status(_learned_root(repo_root), json_out=bool(getattr(args, "json", False)))
+
+    elif args.subcommand == "sim-status":
+        run_sim_status(_learned_root(repo_root), json_out=bool(getattr(args, "json", False)))
+
+    elif args.subcommand == "sim-validate":
+        result = run_sim_validate(_learned_root(repo_root), json_out=bool(getattr(args, "json", False)))
+        if not result.get("ok"):
+            sys.exit(1)
+
+    elif args.subcommand == "sim-append":
+        result = run_sim_append(
+            _learned_root(repo_root),
+            args,
+            json_out=bool(getattr(args, "json", False)),
+        )
+        if not result.get("ok"):
+            sys.exit(1)
 
     elif args.subcommand == "context-rollback":
         result = run_context_rollback(_learned_root(repo_root), args.generation,
