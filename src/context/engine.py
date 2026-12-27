@@ -37,6 +37,7 @@ import uuid
 # contract: `context_harness.py` has no third-party imports of its own.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import context_harness  # noqa: E402
+import sim as context_sim  # noqa: E402
 import scaffold  # noqa: E402
 from scaffold import scrub_untrusted_excerpt  # noqa: E402
 import invariants  # noqa: E402
@@ -1467,7 +1468,7 @@ flowchart TB
     IDX["index.py: SQLite FTS5 BM25 + AST/Regex Symbol Graph (.agents/rag/context-index.db)"]
     ORIENT["render_orientation_section()"]
     SCAF["scaffold.py + invariants.py: File-less Discovery + GTS + Conflicts"]
-    INV["render_invariants_section(): Live Memory Gotchas + Staged Skills"]
+    INV["render_invariants_section(): Live Memory Gotchas + Matched Harness-Edit Memory + Staged Skills"]
     ASM["assemble_injection() + render_injection_text()"]
     ENG --> ROUTE
     ENG --> IDX
@@ -1610,7 +1611,7 @@ Codebase components in `{repo_name}` communicate across well-defined interfaces 
 - **No Vector Store:** The EmbeddingGemma-2 / LanceDB subsystem was retired and deleted on 2026-11-12; zero embeddings, zero daemons, zero remote LLM calls.
 
 ## 2. Deterministic Context Compiler, Model-Floor Scaffolding & Goldfish Gate
-- **One-Call Envelope v2:** `ainish-coder --context "<task>" [--profile compact|standard|deep] [--history] [--read-only]` allocates 100% of token budget across `orientation` (15%), `scaffold` (25%), `invariants_and_gotchas` (15% — live anchor-verified memory gotchas + open suggestions + matched staged skills), and `retrieval` (45%), resolving file-less conceptual queries via symbol/BM25 discovery.
+- **One-Call Envelope v2:** `ainish-coder --context "<task>" [--profile compact|standard|deep] [--history] [--read-only]` allocates 100% of token budget across `orientation` (15%), `scaffold` (25%), `invariants_and_gotchas` (15% — live anchor-verified memory gotchas + open suggestions + matched staged skills + matched `[sim]` harness-edit memory), and `retrieval` (45%), resolving file-less conceptual queries via symbol/BM25 discovery. `--context` reads SIM; it never writes it — writes go through `ainish-context sim-append` off the compiler.
 - **Model-Floor Scaffolding (`src/context/scaffold.py`):** Works across arbitrary consumer repository layouts (`git ls-files`) with 5-line IDF snippet windows, symbol outlines, reverse callers, owning tests, exact `verify:` commands, Trojan Source / prompt-injection neutralization, and reproducible `context_sha256` digests.
 - **Deterministic Goldfish Verification (`src/context/verify.py`):** Replaces fragile Hermes/LLM review loops with read-only `--context-verify` (plan anchor-fact verification, diff-vs-plan alignment, blast-radius/test coverage, DOX freshness, live memory gotchas, GTS/hygiene) plus session-stripped `--context-review-packet` carrying Google EGM's 3-step stateless rubric for any harness subagent or local model.
 - **Guarded Workflow Transitions & Commitment-Conflict Monitor (`src/context/invariants.py`):** Grounded in **SOTERIA** (He, Desai, Malik, Gupta — Princeton & Snowflake, Nov 2026) and **OutfitterBench** (Huang, Hong, Chen, Jiao, Liu, Ye — HIT, PKU, USTC, Nov 2026). Computes `ALLOWED` vs `BLOCKED` workflow transitions with executable recovery commands and catches cross-lane double-booking conflicts.
@@ -5053,6 +5054,22 @@ def count_plan_todos(text: str) -> Tuple[int, int]:
     return open_count, done_count
 
 
+def _sim_orientation_line(repo_root: Path) -> str:
+    """One `sim:` orientation token: `absent`, `invalid`, or `N problems / M attempts`."""
+    try:
+        state = context_sim.read_state(repo_root)
+    except Exception as exc:  # SIM must never break the prime.
+        return f"unreadable ({type(exc).__name__})"
+    if state["state"] == "absent":
+        return "absent"
+    if state["state"] == "invalid":
+        return "invalid"
+    data = state["data"] or {}
+    problems = len(data.get("problems") or [])
+    attempts = sum(len(p.get("attempts") or []) for p in data.get("problems") or [])
+    return f"{problems} problems / {attempts} attempts"
+
+
 def render_orientation_section(repo_root: Path, token_cap: int) -> str:
     """Gathers the mechanical orientation state a fresh agent would otherwise collect by hand.
 
@@ -5145,6 +5162,11 @@ def render_orientation_section(repo_root: Path, token_cap: int) -> str:
         parts.append(f"- working tree: {dirty_count} dirty ({dirty_list})")
     else:
         parts.append(f"- working tree: {dirty_count} modified path(s)")
+
+    # Harness-edit memory (SIM). One line so an agent knows whether past edit rationale exists
+    # before it trusts the `[sim]` lines below, or why they are missing. Never raises: a broken
+    # record is reported, not hidden and not fatal.
+    parts.append(f"- sim: {_sim_orientation_line(repo_root)}")
 
     # Today's COMMS ledger: compact single line so it never gets crowded out.
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -5315,18 +5337,37 @@ def render_invariants_section(
     target_paths: Sequence[str],
     ctx_idx: Any,
     token_cap: int,
-) -> Tuple[str, List[str], List[str], int]:
-    """Render live, anchor-verified `.agents/` gotchas, open suggestions, and matched staged skills.
+) -> Tuple[str, List[str], List[str], int, str]:
+    """Render live, anchor-verified `.agents/` gotchas, open suggestions, matched staged skills,
+    and matched harness-edit memory (`[sim]`).
 
-    Returns `(rendered_text, staged_skill_names, injection_flags, invariant_count)`.
+    Returns `(rendered_text, staged_skill_names, injection_flags, invariant_count, sim_state)`.
+    `sim_state` is `absent`, `invalid`, `ok`, or `error`: the caller turns `invalid`/`error`
+    into a degrade note, because a broken record must not pass as "no history".
     Only live (`hot`/`warm`, non-`[STALE-REF]`, non-`[RESOLVED]`) entries are surfaced.
+    `[sim]` blocks are advisory evidence and are read-only: nothing here writes `sim.json`.
     """
     if token_cap <= 0:
-        return "", [], [], 0
+        return "", [], [], 0, "absent"
     lines: List[str] = []
     flags: List[str] = []
     used = 0
     inv_count = 0
+    sim_state = "absent"
+    try:
+        sim_info = context_sim.read_state(repo_root)
+        sim_state = sim_info["state"]
+    except Exception:
+        sim_info = None
+        sim_state = "error"
+    if sim_state == "ok" and sim_info is not None:
+        sim_text = context_sim.render_matches(
+            sim_info["data"], task, token_cap, estimate=estimate_tokens
+        )
+        if sim_text:
+            lines.append(sim_text)
+            used += estimate_tokens(sim_text)
+            inv_count += sim_text.count("[sim] ")
 
     if ctx_idx is not None and hasattr(ctx_idx, "active_invariants_for"):
         items = ctx_idx.active_invariants_for(target_paths, task, limit=5)
@@ -5349,7 +5390,7 @@ def render_invariants_section(
             lines.append("")
         lines.append(skills_text)
 
-    return ("\n".join(lines).strip(), skill_names, list(dict.fromkeys(flags)), inv_count)
+    return ("\n".join(lines).strip(), skill_names, list(dict.fromkeys(flags)), inv_count, sim_state)
 
 
 def render_injection_text(injection: Dict[str, Any]) -> str:
@@ -5413,6 +5454,121 @@ def run_context_seed(repo_root: Path, json_out: bool = False) -> Dict[str, Any]:
     else:
         for err in result.get("errors") or ["unknown error"]:
             print(f"[rag:error] {err}", file=sys.stderr)
+    return result
+
+
+def _split_csv(value: str) -> List[str]:
+    return [part.strip() for part in (value or "").split(",") if part.strip()]
+
+
+def run_sim_status(repo_root: Path, json_out: bool = False) -> Dict[str, Any]:
+    info = context_sim.status(repo_root)
+    if json_out:
+        print(json.dumps(info, indent=2))
+        return info
+    if not info.get("present"):
+        print(f"SIM: absent ({info.get('path')})")
+        print("  seed with `ainish-context sim-append` or write an empty sim.json")
+        return info
+    if not info.get("ok"):
+        print("SIM: invalid", file=sys.stderr)
+        for err in info.get("errors") or []:
+            print(f"  {err}", file=sys.stderr)
+        return info
+    print(
+        f"SIM: {info['problems']} problem(s), {info['attempts']} attempt(s), "
+        f"next_id={info.get('next_id')}"
+    )
+    if info.get("problem_ids"):
+        print("  ids: " + ", ".join(str(x) for x in info["problem_ids"]))
+    return info
+
+
+def run_sim_validate(repo_root: Path, json_out: bool = False) -> Dict[str, Any]:
+    data, errors = context_sim.load_sim(repo_root, missing_ok=False)
+    result = {
+        "format": "ainish-rag/sim-validate/v1",
+        "ok": not errors,
+        "errors": errors,
+        "path": str(context_sim.sim_path(repo_root)),
+        "problems": 0 if data is None else len(data.get("problems") or []),
+    }
+    if json_out:
+        print(json.dumps(result, indent=2))
+    elif result["ok"]:
+        print(f"SIM valid: {result['problems']} problem(s) at {result['path']}")
+    else:
+        print("SIM invalid:", file=sys.stderr)
+        for err in errors:
+            print(f"  {err}", file=sys.stderr)
+    return result
+
+
+def run_sim_append(repo_root: Path, args: Any, json_out: bool = False) -> Dict[str, Any]:
+    if bool(getattr(args, "stdin", False)):
+        try:
+            payload = json.loads(sys.stdin.read())
+        except ValueError as exc:
+            result = {"ok": False, "errors": [f"stdin JSON invalid: {exc}"]}
+            if json_out:
+                print(json.dumps(result, indent=2))
+            else:
+                print(result["errors"][0], file=sys.stderr)
+            return result
+        if not isinstance(payload, dict):
+            result = {"ok": False, "errors": ["stdin JSON must be an object"]}
+        else:
+            result = context_sim.append_attempt(
+                repo_root,
+                name=str(payload.get("name") or ""),
+                attempt=payload.get("attempt") if isinstance(payload.get("attempt"), dict) else {},
+            )
+    else:
+        if bool(getattr(args, "accepted", False)) and bool(getattr(args, "rejected", False)):
+            result = {"ok": False, "errors": ["pass only one of --accepted or --rejected"]}
+        elif getattr(args, "sim_round", None) is None:
+            result = {"ok": False, "errors": ["--round is required unless --stdin"]}
+        elif getattr(args, "passed", None) is None or getattr(args, "total", None) is None:
+            result = {"ok": False, "errors": ["--passed and --total are required unless --stdin"]}
+        elif getattr(args, "harness_generation", None) is None:
+            result = {"ok": False, "errors": ["--harness-generation is required unless --stdin"]}
+        else:
+            recorded = getattr(args, "recorded_at", "") or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            attempt = {
+                "round": int(args.sim_round),
+                "accepted": bool(getattr(args, "accepted", False)),
+                "what": getattr(args, "what", "") or "",
+                "rationale": getattr(args, "rationale", "") or "",
+                "files": _split_csv(getattr(args, "files", "")),
+                "predicted": _split_csv(getattr(args, "predicted", "")),
+                "fixed": _split_csv(getattr(args, "fixed", "")),
+                "missed": _split_csv(getattr(args, "missed", "")),
+                "passed": int(args.passed),
+                "total": int(args.total),
+                "domain": getattr(args, "domain", "") or "",
+                "benchmark": getattr(args, "benchmark", "") or "",
+                "policy": getattr(args, "policy", "") or "",
+                "harness_generation": int(args.harness_generation),
+                "recorded_at": recorded,
+            }
+            if not bool(getattr(args, "accepted", False)) and not bool(getattr(args, "rejected", False)):
+                result = {"ok": False, "errors": ["pass --accepted or --rejected"]}
+            else:
+                result = context_sim.append_attempt(
+                    repo_root,
+                    name=getattr(args, "name", "") or "",
+                    attempt=attempt,
+                )
+    if json_out:
+        print(json.dumps(result, indent=2))
+    elif result.get("ok"):
+        print(
+            f"SIM appended {result.get('problem_id')} "
+            f"({result.get('attempts')} attempt(s), merged={result.get('merged')})"
+        )
+    else:
+        for err in result.get("errors") or ["append failed"]:
+            print(f"[sim:error] {err}", file=sys.stderr)
     return result
 
 
@@ -7165,11 +7321,15 @@ def run_context_command(
         )
 
         invariants_cap = max(80, caps["invariants"])
-        invariants_text, staged_skills, inv_flags, inv_count = render_invariants_section(
+        invariants_text, staged_skills, inv_flags, inv_count, sim_state = render_invariants_section(
             repo_root, task, direct_paths, ctx_idx, invariants_cap
         )
         if inv_flags:
             injection_flags = list(dict.fromkeys(injection_flags + inv_flags))
+        # A present-but-broken SIM is reported, never passed off as "no harness-edit history".
+        if sim_state in ("invalid", "error"):
+            degrade_notes.append(f"sim-{sim_state} (run `ainish-context sim-status`)")
+            degraded = True
 
     # Give retrieval any unused invariants budget so tokens are never left idle.
     retrieval_cap = caps["retrieval"] + (0 if invariants_text else caps["invariants"])
@@ -9237,6 +9397,42 @@ def main():
     )
     status_p.add_argument("--json", action="store_true", help="Emit ainish-rag/context-harness-status/v1")
 
+    sim_status_p = sub.add_parser(
+        "sim-status",
+        help="Show Self-Improvement Memory: problem count, attempts, and whether sim.json is valid",
+    )
+    sim_status_p.add_argument("--json", action="store_true", help="Emit ainish-rag/sim-status/v1")
+
+    sim_validate_p = sub.add_parser(
+        "sim-validate",
+        help="Validate .agents/context-harness/sim.json and fail closed on schema errors",
+    )
+    sim_validate_p.add_argument("--json", action="store_true")
+
+    sim_append_p = sub.add_parser(
+        "sim-append",
+        help="Append one SIM attempt, merging identical root-cause names",
+    )
+    sim_append_p.add_argument("--json", action="store_true")
+    sim_append_p.add_argument("--stdin", action="store_true", help="Read {name, attempt} JSON from stdin")
+    sim_append_p.add_argument("--name", default="", help="Root-cause hypothesis")
+    sim_append_p.add_argument("--round", dest="sim_round", type=int, default=None)
+    sim_append_p.add_argument("--accepted", action="store_true")
+    sim_append_p.add_argument("--rejected", action="store_true", help="Record accepted=false")
+    sim_append_p.add_argument("--what", default="")
+    sim_append_p.add_argument("--rationale", default="")
+    sim_append_p.add_argument("--files", default="", help="Comma-separated repo-relative paths")
+    sim_append_p.add_argument("--predicted", default="", help="Comma-separated predicted fixes")
+    sim_append_p.add_argument("--fixed", default="", help="Comma-separated observed fixes")
+    sim_append_p.add_argument("--missed", default="", help="Comma-separated missed predictions")
+    sim_append_p.add_argument("--passed", type=int, default=None)
+    sim_append_p.add_argument("--total", type=int, default=None)
+    sim_append_p.add_argument("--domain", default="")
+    sim_append_p.add_argument("--benchmark", default="")
+    sim_append_p.add_argument("--policy", default="")
+    sim_append_p.add_argument("--harness-generation", dest="harness_generation", type=int, default=None)
+    sim_append_p.add_argument("--recorded-at", dest="recorded_at", default="")
+
     rollback_p = sub.add_parser(
         "context-rollback",
         help="Restore a historical context-harness generation as the live one",
@@ -9531,6 +9727,23 @@ def main():
 
     elif args.subcommand == "context-status":
         run_context_status(_learned_root(repo_root), json_out=bool(getattr(args, "json", False)))
+
+    elif args.subcommand == "sim-status":
+        run_sim_status(_learned_root(repo_root), json_out=bool(getattr(args, "json", False)))
+
+    elif args.subcommand == "sim-validate":
+        result = run_sim_validate(_learned_root(repo_root), json_out=bool(getattr(args, "json", False)))
+        if not result.get("ok"):
+            sys.exit(1)
+
+    elif args.subcommand == "sim-append":
+        result = run_sim_append(
+            _learned_root(repo_root),
+            args,
+            json_out=bool(getattr(args, "json", False)),
+        )
+        if not result.get("ok"):
+            sys.exit(1)
 
     elif args.subcommand == "context-rollback":
         result = run_context_rollback(_learned_root(repo_root), args.generation,

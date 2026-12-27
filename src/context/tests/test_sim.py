@@ -1,0 +1,196 @@
+"""Tests for the SIM schema: fail closed, merge identical names, preserve history."""
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+CONTEXT_DIR = Path(__file__).resolve().parents[1]
+if str(CONTEXT_DIR) not in sys.path:
+    sys.path.insert(0, str(CONTEXT_DIR))
+
+import sim  # noqa: E402
+
+
+def _attempt(**overrides):
+    base = {
+        "round": 1,
+        "accepted": True,
+        "what": "Raise retrieval snippet window from 3 to 5 lines",
+        "rationale": "Short windows hid the owning test next to the failing symbol",
+        "files": ["src/context/scaffold.py"],
+        "predicted": ["scaffold-owning-test"],
+        "fixed": [],
+        "missed": ["scaffold-owning-test"],
+        "passed": 3,
+        "total": 4,
+        "domain": "context-compiler",
+        "benchmark": "bench-context.py",
+        "policy": "deterministic-v2",
+        "harness_generation": 0,
+        "recorded_at": "2026-12-26T21:00:00Z",
+    }
+    base.update(overrides)
+    return base
+
+
+class TestSimSchema(unittest.TestCase):
+    def test_empty_sim_validates(self) -> None:
+        self.assertEqual(sim.validate_sim(sim.empty_sim()), [])
+
+    def test_rejects_missing_rationale(self) -> None:
+        bad = _attempt(rationale="")
+        errors = sim.validate_attempt(bad)
+        self.assertTrue(any("rationale" in e for e in errors))
+
+    def test_rejects_non_list_predicted(self) -> None:
+        bad = _attempt(predicted="scaffold-owning-test")
+        errors = sim.validate_attempt(bad)
+        self.assertTrue(any("predicted must be a list" in e for e in errors))
+
+    def test_rejects_acceptance_marker(self) -> None:
+        bad = _attempt(rationale="Tune until win_rate clears the gate")
+        errors = sim.validate_attempt(bad)
+        self.assertTrue(any("win_rate" in e for e in errors))
+
+    def test_round_zero_is_valid(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            result = sim.append_attempt(
+                root,
+                name="baseline freeze has no outcome history",
+                attempt=_attempt(round=0, recorded_at="2026-12-26T21:00:00Z"),
+            )
+            self.assertTrue(result["ok"], result)
+            data, errors = sim.load_sim(root)
+            self.assertEqual(errors, [])
+            assert data is not None
+            self.assertEqual(data["problems"][0]["opened_round"], 0)
+
+    def test_append_creates_then_merges_identical_name(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            first = sim.append_attempt(root, name="prime omits owning tests", attempt=_attempt())
+            self.assertTrue(first["ok"], first)
+            self.assertFalse(first["merged"])
+            second = sim.append_attempt(
+                root,
+                name="prime omits owning tests",
+                attempt=_attempt(
+                    round=2,
+                    accepted=False,
+                    predicted=["scaffold-owning-test"],
+                    fixed=["scaffold-owning-test"],
+                    missed=[],
+                    passed=4,
+                    recorded_at="2026-12-26T22:00:00Z",
+                ),
+            )
+            self.assertTrue(second["ok"], second)
+            self.assertTrue(second["merged"])
+            data, errors = sim.load_sim(root)
+            self.assertEqual(errors, [])
+            assert data is not None
+            self.assertEqual(len(data["problems"]), 1)
+            attempts = data["problems"][0]["attempts"]
+            self.assertEqual(len(attempts), 2)
+            self.assertEqual(attempts[0]["missed"], ["scaffold-owning-test"])
+            self.assertEqual(attempts[1]["fixed"], ["scaffold-owning-test"])
+            md = sim.sim_md_path(root).read_text(encoding="utf-8")
+            self.assertIn("prime omits owning tests", md)
+            self.assertIn("Short windows hid the owning test", md)
+            self.assertIn("benchmark=bench-context.py", md)
+
+    def test_validate_fails_closed_on_missing_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            data, errors = sim.load_sim(Path(tmp), missing_ok=False)
+            self.assertIsNone(data)
+            self.assertTrue(errors)
+
+    def test_seed_writes_empty_valid_record(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            result = sim.seed_sim(root)
+            self.assertTrue(result["ok"], result)
+            data, errors = sim.load_sim(root)
+            self.assertEqual(errors, [])
+            assert data is not None
+            self.assertEqual(data["problems"], [])
+            raw = json.loads(sim.sim_path(root).read_text(encoding="utf-8"))
+            self.assertEqual(raw["format"], sim.SIM_FORMAT)
+
+
+class TestSimMatch(unittest.TestCase):
+    """RPA SimMatch: the deterministic `--context` read path.
+
+    Paper anchors: §3.2 (matched, budgeted hits — the full-memory read does not
+    transfer); E.4.1 (root-cause-only memory is insufficient, so rationale and
+    predicted-vs-observed travel with the hit).
+    """
+
+    def _repo_with_problem(self, root: Path) -> None:
+        sim.seed_sim(root)
+        sim.append_attempt(
+            root,
+            name="Short retrieval windows hid the owning test",
+            attempt=_attempt(),
+        )
+
+    def test_matching_task_surfaces_hit_with_rationale_and_provenance(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._repo_with_problem(root)
+            data, _ = sim.load_sim(root)
+            assert data is not None
+            text = sim.render_matches(data, "fix the scaffold retrieval window truncation", 400)
+            self.assertIn("[sim] P1", text)
+            self.assertIn("rationale:", text)
+            self.assertIn("predicted:", text)
+            self.assertIn("provenance:", text)
+            self.assertNotIn("### Attempt 2", text)  # never the full SIM.md
+
+    def test_unrelated_task_dumps_nothing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._repo_with_problem(root)
+            data, _ = sim.load_sim(root)
+            assert data is not None
+            text = sim.render_matches(data, "add a github actions badge to the readme", 400)
+            self.assertEqual(text, "")
+
+    def test_hit_cap_and_budget_clamp(self) -> None:
+        # `MATCH_MAX_HITS` is the hard cap; a tiny token budget stops the render before
+        # the cap does. Either way, nothing past the limit is ever emitted.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sim.seed_sim(root)
+            for name in (
+                "Token budget blowout in retrieval section",
+                "Token budget blowout in orientation section",
+                "Token budget blowout in scaffold section",
+                "Token budget blowout in invariants section",
+            ):
+                sim.append_attempt(root, name=name, attempt=_attempt())
+            data, _ = sim.load_sim(root)
+            assert data is not None
+            self.assertEqual(len(sim.match_problems(data, "token budget blowout retrieval orientation")), 3)
+            self.assertEqual(sim.render_matches(data, "token budget blowout retrieval orientation", 10), "")
+
+    def test_read_state_absent_invalid_ok(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(sim.read_state(root)["state"], "absent")
+            sim.sim_path(root).parent.mkdir(parents=True, exist_ok=True)
+            sim.sim_path(root).write_text('{"format": "nope"}', encoding="utf-8")
+            self.assertEqual(sim.read_state(root)["state"], "invalid")
+            # `seed_sim` is idempotent-safe: it must not clobber an invalid file either.
+            self.assertFalse(sim.seed_sim(root)["ok"])
+            sim.sim_path(root).unlink()
+            sim.seed_sim(root)
+            self.assertEqual(sim.read_state(root)["state"], "ok")
+
+
+if __name__ == "__main__":
+    unittest.main()

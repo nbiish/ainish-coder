@@ -14,6 +14,7 @@ if str(CONTEXT_DIR) not in sys.path:
 
 import engine  # noqa: E402
 import index as ctx_index  # noqa: E402
+import sim  # noqa: E402
 
 
 def _write(path: Path, text: str) -> Path:
@@ -146,6 +147,81 @@ class TestContextIndex(unittest.TestCase):
                     hits = idx.search_chunks("dispatch_webhook_event", limit=4)
                     self.assertTrue(hits)
                     self.assertEqual(hits[0]["path"], "pkg/router.py")
+
+
+class TestContextSimReadPath(unittest.TestCase):
+    """`--context` reads SIM; it never writes it, and a broken record degrades.
+
+    The hot path must not turn an invalid `sim.json` into "no harness-edit history".
+    """
+
+    _ATTEMPT = {
+        "round": 1,
+        "accepted": True,
+        "what": "Raise retrieval snippet window from 3 to 5 lines",
+        "rationale": "Short windows hid the owning test next to the failing symbol",
+        "files": ["src/context/scaffold.py"],
+        "predicted": ["scaffold-owning-test"],
+        "fixed": ["scaffold-owning-test"],
+        "missed": [],
+        "passed": 3,
+        "total": 4,
+        "domain": "context-compiler",
+        "benchmark": "bench-context.py",
+        "policy": "deterministic-v2",
+        "harness_generation": 0,
+        "recorded_at": "2026-12-26T22:00:00Z",
+    }
+
+    def _prime(self, root: Path, task: str) -> str:
+        inj = engine.run_context_command(root, task, profile="compact", read_only=True)
+        self.assertEqual(inj["provenance"]["read_only"], True)
+        return engine.render_injection_text(inj)
+
+    def test_matched_hit_reaches_envelope_without_mutating_sim(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(root / "AGENTS.md", "# AGENTS\nContract.\n")
+            sim.seed_sim(root)
+            sim.append_attempt(
+                root, name="Short retrieval windows hid the owning test", attempt=dict(self._ATTEMPT)
+            )
+            sim_file = sim.sim_path(root)
+            before = sim_file.read_bytes()
+
+            text = self._prime(root, "fix the scaffold retrieval window truncation")
+
+            self.assertIn("[sim] P1", text)
+            self.assertIn("- sim: 1 problems / 1 attempts", text)
+            self.assertNotIn("degraded=true", text)
+            self.assertEqual(sim_file.read_bytes(), before, "--context mutated sim.json")
+
+            unrelated = self._prime(root, "add a github actions badge to the readme")
+            self.assertNotIn("[sim] P", unrelated)
+
+    def test_invalid_sim_degrades_instead_of_passing_as_absent(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(root / "AGENTS.md", "# AGENTS\nContract.\n")
+            sim.sim_path(root).parent.mkdir(parents=True, exist_ok=True)
+            sim.sim_path(root).write_text('{"format": "nope"}', encoding="utf-8")
+
+            text = self._prime(root, "fix the scaffold retrieval window truncation")
+
+            self.assertIn("- sim: invalid", text)
+            self.assertIn("degraded=true", text)
+            self.assertIn("sim-invalid", text)
+            self.assertNotIn("[sim] P", text)
+
+    def test_absent_sim_is_not_a_degradation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(root / "AGENTS.md", "# AGENTS\nContract.\n")
+
+            text = self._prime(root, "anything at all")
+
+            self.assertIn("- sim: absent", text)
+            self.assertNotIn("degraded=true", text)
 
 
 if __name__ == "__main__":

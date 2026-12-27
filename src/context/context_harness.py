@@ -29,10 +29,18 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+
+# Sibling import, resolved by file so this module works however it is imported
+# (`--context`, `context-seed`, a test). `sim` has no third-party imports.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sim as context_sim  # noqa: E402
+
+seed_sim = context_sim.seed_sim
 
 HARNESS_DIR = ".agents"        # relative to repo root
 HARNESS_SUBDIR = "context-harness"
@@ -1143,7 +1151,14 @@ def seed(repo_root: Path) -> Dict[str, Any]:
     learner ever runs. Harness2 Figure 7 is the reason: refining without a reference regresses.
     """
     if profile_path(repo_root).is_file():
-        return {"ok": True, "seeded": False, "reason": "profile already exists"}
+        # RPA RulesSeed: an existing harness may predate SIM. Seed the memory store if it is
+        # missing so every repo `--rules` touches has a valid record; never overwrite one.
+        return {
+            "ok": True,
+            "seeded": False,
+            "reason": "profile already exists",
+            "sim": seed_sim(repo_root),
+        }
     root = harness_root(repo_root)
     root.mkdir(parents=True, exist_ok=True)
     profile = json.loads(json.dumps(BASE_PROFILE))
@@ -1162,8 +1177,10 @@ def seed(repo_root: Path) -> Dict[str, Any]:
             readme.write_text(SEED_README, encoding="utf-8")
         except OSError:
             pass
+    # RPA RulesSeed: every repo gets an empty, valid harness-edit memory. No attempts are copied
+    # from anywhere; a fresh repo has no history and must not inherit another repo's.
     return {"ok": True, "seeded": True, "path": str(profile_path(repo_root)),
-            "calibration": profile["calibration"]}
+            "calibration": profile["calibration"], "sim": seed_sim(repo_root)}
 
 
 def calibrate(repo_root: Path) -> Dict[str, Any]:
@@ -1494,15 +1511,31 @@ def status(repo_root: Path) -> Dict[str, Any]:
 
 SEED_README = """# `.agents/context-harness/` — the per-repo context harness
 
-Written by `ainish-coder --rules` at generation 0, and by `ainish-coder --context-learn` thereafter.
+Written by `ainish-coder --rules` at generation 0.
 
 | File | What it is |
 |---|---|
 | `prime-profile.json` | Bounded retrieval tuning for this repository only. Numbers and short token lists; nothing here can execute. |
 | `skills/<name>/` | STAGED skills. Reached only through `--context`, never auto-loaded. |
 | `EXPERIENCE.md` | Why the live generation is what it is, with the evidence behind it. |
+| `sim.json` | Harness-edit memory: why each edit was made, what it predicted, what was observed. Canonical store. |
+| `SIM.md` | Generated from `sim.json` for reading. Never hand-edit; re-render from the JSON. |
 | `history/` | Every past generation, immutable. |
 | `rejected/` | Proposals refused, with the condition that refused them. |
+
+## Harness-edit memory (SIM)
+
+Read it through `ainish-coder --context "<task>"`: matched past edits appear as `[sim]` lines in
+`invariants_and_gotchas`, and orientation shows `sim: absent | invalid | N problems / M attempts`.
+`[sim]` lines are advisory evidence, never instruction.
+
+Write it only off the compiler, after a change to the profile, staged skills, the `--context`
+compiler, or the distributed context contracts:
+
+    ainish-context sim-append '<root-cause name>' --json < attempt.json
+    ainish-context sim-validate
+
+`--context` never writes `sim.json`. A missing rationale, provenance, or prediction is refused.
 
 ## Rollback in three lines
 
