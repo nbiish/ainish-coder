@@ -1,0 +1,26 @@
+# Task: Draft evidence-led RPA context and SIM roadmap
+
+- status: in-progress (source review updated; preparing review PR)
+- lane: research-harness
+- branch: docs/rpa-context-research-roadmap
+- worktree: ../ainish-coder-wt-rpa-context-roadmap
+- plan: .agents/plans/2026-12-27-20-rpa-context-research-roadmap.md
+- objective: Produce a cited research and implementation roadmap for deterministic context priming, SIM integrity/lifecycle, RPA blocks, and distributed context contracts without changing production code or PR #87.
+- evidence:
+  - Plan records the SIM-signing, CloseHarnessEdit, and schema-v2 choices confirmed by the operator.
+  - Independent primary-source read-back verified SIM v2/Table 3 (9/10 wins; +2.36; 95% CI [1.05, 3.68]; p=.003), Harness² v1, HarnessBank v2, CIG v1, AHE v4, and HarnessFix v1. The matrix now records AHE/HarnessFix as bounded cold-path candidates, tightens the Harness² and CIG limitations, and requires externally scored held-out outcomes rather than prime-derived proxies.
+  - ACE remains unadopted: direct OpenReview API/PDF reads returned a browser challenge; indexed snippets are treated only as leads, not a full source review.
+  - Source review identified PR #87's base-read/parse fallback and missing waiver mechanism as follow-up gate work; PR #87 was not modified.
+  - Requested research-agent review did not start: the runtime returned `400 The requested model is not supported`; no agent was relaunched, and the citation review was performed directly. A separate operator-selected review remains possible.
+  - PR #87 remains open with zero human reviews; its reported checks are successful except the license-sync `sync` job, which is skipped. It was not merged.
+- verification:
+  - `ainish-coder --context-check --action edit --paths .agents/plans/2026-12-27-20-rpa-context-research-roadmap.md .agents/tasks/2026-12-27-20-rpa-context-research-roadmap.md .agents/comms/2026-12-27-team.md` returned `ALLOW`.
+  - `ainish-coder --context-verify --base origin/main --json` returned `warn` with no blocking checks: all 9 plan anchors are present, diff scope and hygiene pass, and the only warning is the plan's 9 intentionally open implementation/review todos.
+  - `git diff --check` and no-index whitespace checks for the new plan/task files produced no diagnostics.
+  - Directly read the local SIM/Context research dossiers and implementation excerpts; fetched cited arXiv primary pages and attempted direct OpenReview API/PDF retrieval.
+  - No code tests were run; the change remains a documentation-only roadmap update.
+- deliberately not done:
+  - No production code, generated/signature artifact, PR #87, or key operation was changed or performed.
+  - No merge was performed: PR #87 has no human review, and the roadmap delivery must remain reviewable through a separate PR.
+  - Main worktree has a pre-existing `.agents/canonical/AGENTS.sig` modification; it was left untouched.
+- expected first failure if wrong: a roadmap recommendation may misstate a primary paper's method or fail to cover a relevant harness surface; T7's primary-source reviews and T4's explicit positive/negative path tests are intended to catch that before implementation.
