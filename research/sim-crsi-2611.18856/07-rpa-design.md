@@ -82,4 +82,6 @@ flowchart LR
 
 Back-pressure from the live compiler, verified at `4dbb5537c`: `engine.py` imports `sim` for the three CLI verbs only; `render_invariants_section` has no SIM call yet, so `SimMatch` is the net-new block.
 
+> **Post-merge status (2026-12-27, `9be042991` + PR #85):** `SimMatch` landed. `render_invariants_section` now calls `read_state` + `render_matches` under the 15% invariants cap, renders a compact hit tier when the full evidence block does not fit, and passes SIM text through `scaffold.scrub_untrusted_excerpt`; orientation carries the `sim:` status line. `CloseHarnessEdit` is enforced by `--context-verify` and the managed PR OpSec gate as of the enforcement lane.
+
 Read next: `06-citation-ledger.md` (claim → paper anchor → local surface → transfer decision), then the plan's Implementation section.

@@ -19,7 +19,7 @@ todos:
     status: completed
   - id: verify-pr84
     content: "Run SIM, context, and dist gates; push to PR #84 without self-merging"
-    status: in_progress
+    status: completed
   - id: airpa-rename
     content: "After PR #84 merges: rename the distributed aiRPC skill to aiRPA on its own branch/PR (skills-to-distribute, docs, dist tests)"
     status: pending
@@ -32,7 +32,7 @@ isProject: false
 
 - The term is **RPA — robot process automation**, never RPC: the context-priming backend's knowledge acronym, so agents read this pipeline as academic-level process orchestration, execution, and automation in a well-organized manner. Every former "RPC blocks" / "RPC <Block>" mention below is renamed RPA.
 - The shipped **aiRPC** skill name carries the same verbiage mistake — it should have been aiRPA from the beginning. That rename is wanted work but lands on its own branch/PR after #84; do not fold it into the SIM diff.
-- The earlier `citation-ledger` todo marked completed was false: no `06-citation-ledger.md` / `07-rpa-design.md` exists on disk or in any branch, and no `07-rpc-design.md` either. Reset to pending; work from the existing Docling record.
+- The earlier `citation-ledger` todo marked completed was false at the time: no `06-citation-ledger.md` / `07-rpa-design.md` existed on disk or in any branch, and no `07-rpc-design.md` either. It was reset to pending and later genuinely completed; both files now exist on `main`.
 - The runtime mermaid stays as-is; this plan adds the full-pipeline orchestration view above it.
 
 ## Problem
@@ -40,6 +40,8 @@ isProject: false
 The last pass captured arXiv 2611.18856 with Docling and added an empty SIM schema on unmerged [PR #84](https://github.com/nbiish/ainish-coder/pull/84). That is not yet a context system. `--context` still cannot see why a harness edit was made, what it predicted, or what happened. Working agents have no required off-path write. Consumer repos seeded by `--rules` get generation-0 `prime-profile.json` and no SIM. The operator asked for high-precision research extraction, then a high-level RPA (robot process automation) design, then implementation into `.agents/`, `--context`, `llms.txt`, `AGENTS.md`, and the distributed rules/context tooling.
 
 ## Anchor facts
+
+> **Superseded (2026-12-27, `9be042991`, PR #84 merged; PR #85 fix):** the anchor facts below describe the pre-pass-2 state of `4dbb5537c`. `main` now has `src/context/sim.py`, a deterministic read path in `render_invariants_section`, `--rules` SIM seeding, and `AGENTS.md` at 160 lines. Post-merge try-out defects (hit block exceeding the 15% cap, per-field score inflation, untrusted-text scrub) were fixed in PR #85. See `.agents/plans/2026-12-27-19-sim-crsi-comprehensive-review.md` for the current roadmap.
 
 - PR #84 is open and unmerged; `main` has no `src/context/sim.py`. Worktree `../ainish-coder-wt-sim-review` is clean at `4dbb5537c` (branch `docs/sim-crsi-review`, 2 commits ahead of `origin/main`: intake+schema `0ad1a1243`, PR record `4dbb5537c`). Fold this work into that PR; continue task record `.agents/tasks/2026-12-26-20-sim-crsi-review.md`.
 - Pass 1 wired the CLI only: `engine.py` imports `sim as context_sim` (line 40) for `sim-status` / `sim-validate` / `sim-append` (≈5425–5517, 9358). **No read path exists** — `render_invariants_section` (≈5313) never calls sim. Do not trust any "completed" pass-2 todo from before 2026-12-26 23:xx UTC.
