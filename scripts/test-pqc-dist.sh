@@ -1912,8 +1912,20 @@ exit 0
 EOF
 chmod 755 "${MAND_TARGET}/.agents/bin/ainish-rules-sync"
 
+# `--rules-status` reads `$HOME/.config/ainish-coder/targets.txt`; the
+# AINISH_RULES_REGISTRY override is not honoured. Pin HOME to the sandbox and
+# enrol only MAND_TARGET for this block so the assertion tests the legacy
+# manifest instead of whatever targets happen to be on the operator's host.
+mand_targets="${HOME_DIR}/.config/ainish-coder/targets.txt"
+mand_targets_backup="${mand_targets}.mand-backup"
+[[ -f "${mand_targets}" ]] && cp "${mand_targets}" "${mand_targets_backup}"
+printf '%s\n' "${MAND_TARGET}" > "${mand_targets}"
+mand_cli_env=(HOME="${HOME_DIR}" USERPROFILE="${HOME_DIR}"
+    PQC_SECRETS_DIR="${HOME_DIR}/.config/pqc-secrets"
+    AINISH_NO_TRACKING=true AINISH_NON_INTERACTIVE=true PQC_SKIP_MANIFEST_SIGN=1)
+
 mand_status_before="$(
-    AINISH_RULES_REGISTRY="${MAND_REG}" "${REPO}/bin/ainish-coder" --rules-status --json 2>/dev/null || true
+    env "${mand_cli_env[@]}" "${REPO}/bin/ainish-coder" --rules-status --json 2>/dev/null || true
 )"
 contains "pre-upgrade target without source_mandatory_skills_sha256 is STALE" \
     "${mand_status_before}" '"status": "STALE"'
@@ -1929,10 +1941,9 @@ mand_needs_upgrade="$(
 )"
 check "pre-upgrade refresher flagged for upgrade" "${mand_needs_upgrade}" "yes"
 
-AINISH_RULES_REGISTRY="${MAND_REG}" \
+env "${mand_cli_env[@]}" \
 AINISH_SKILLS_SELECTION="${WORK}/mandatory-skills-sel.json" \
 AINISH_FEDERATION_NO_IMMUTABLE=1 \
-PQC_SKIP_MANIFEST_SIGN=1 \
 AINISH_RULES_SKIP_SIGN=1 \
     "${REPO}/bin/ainish-coder" --rules-sync "${MAND_TARGET}" >/dev/null 2>&1 || true
 
@@ -2006,10 +2017,15 @@ check "POSIX sh refresher digest matches bash mandatory skills digest" \
     "${mand_sh_digest}" "${mand_bash_digest}"
 
 mand_status_after="$(
-    AINISH_RULES_REGISTRY="${MAND_REG}" "${REPO}/bin/ainish-coder" --rules-status --json 2>/dev/null || true
+    env "${mand_cli_env[@]}" "${REPO}/bin/ainish-coder" --rules-status --json 2>/dev/null || true
 )"
 contains "upgraded target reports CURRENT in --rules-status" \
     "${mand_status_after}" '"status": "CURRENT"'
+if [[ -f "${mand_targets_backup}" ]]; then
+    mv "${mand_targets_backup}" "${mand_targets}"
+else
+    rm -f "${mand_targets}"
+fi
 
 # ── --rules distributes the enterprise CI / OpSec / PQC suite ───────────────
 echo "== --rules distributes SHA-pinned CI, OpSec, PQC, and governance =="

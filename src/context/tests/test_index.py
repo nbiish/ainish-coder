@@ -199,6 +199,47 @@ class TestContextSimReadPath(unittest.TestCase):
             unrelated = self._prime(root, "add a github actions badge to the readme")
             self.assertNotIn("[sim] P", unrelated)
 
+    def test_matched_hit_reaches_envelope_at_default_route_and_compact_profile(self) -> None:
+        # Regression: the full ~211-token hit block cannot fit the 15% invariants
+        # cap at the default route budget (1200 -> 180) or compact profile
+        # (900 -> 135). The adaptive compact tier must keep the hit visible.
+        long_attempt = dict(self._ATTEMPT)
+        long_attempt.update({
+            "what": (
+                "Add a deterministic SimMatch read path to --context (matched [sim] hits in "
+                "invariants, sim: status line in orientation, sim-invalid degradation) and "
+                "seed empty sim.json from context-seed/--rules"
+            ),
+            "rationale": "R" * 260,
+            "files": [
+                "src/context/sim.py", "src/context/engine.py",
+                "src/context/context_harness.py", "AGENTS.md", "llms.txt",
+                ".agents/llms.txt", "scripts/test-pqc-dist.sh",
+            ],
+            "predicted": ["a", "b", "c"],
+            "fixed": ["a", "b", "c"],
+            "benchmark": "unittest test_sim.py+test_index.py; scripts/test-pqc-dist.sh; --context-verify",
+        })
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(root / "AGENTS.md", "# AGENTS\nContract.\n")
+            sim.seed_sim(root)
+            sim.append_attempt(
+                root,
+                name="--context could not see past harness edits, so a fresh agent repeated or second-guessed them",
+                attempt=long_attempt,
+            )
+            task = "Fresh agent repeats harness edits because context compiler cannot see them"
+            for profile in (None, "compact", "standard", "deep"):
+                with self.subTest(profile=profile):
+                    inj = engine.run_context_command(root, task, profile=profile, read_only=True)
+                    text = engine.render_injection_text(inj)
+                    self.assertIn(
+                        "[sim] P1", text,
+                        f"hit vanished at profile={profile} (budget={inj.get('budget', {})})",
+                    )
+                    self.assertNotIn("degraded=true", text)
+
     def test_invalid_sim_degrades_instead_of_passing_as_absent(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

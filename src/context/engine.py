@@ -5362,7 +5362,12 @@ def render_invariants_section(
         sim_state = "error"
     if sim_state == "ok" and sim_info is not None:
         sim_text = context_sim.render_matches(
-            sim_info["data"], task, token_cap, estimate=estimate_tokens
+            sim_info["data"],
+            task,
+            token_cap,
+            estimate=estimate_tokens,
+            scrub=scaffold.scrub_untrusted_excerpt,
+            flag_sink=flags,
         )
         if sim_text:
             lines.append(sim_text)
