@@ -102,6 +102,31 @@ jobs:
             python3 "bin/security_gate.py" .
           fi
 
+      - name: Verify context harness SIM contract (AGENTS.md #8)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python3 src/context/engine.py sim-validate
+          python3 - <<'PY'
+          import json, os, subprocess, sys
+          run = subprocess.run(
+              ["python3", "src/context/engine.py", "context-verify",
+               "--base", os.environ["BASE_SHA"], "--json"],
+              capture_output=True, text=True,
+          )
+          # context-verify exits 1 on any blocking verdict (e.g. PLAN_EXISTS);
+          # only the SIM contract check is a gate here.
+          report = json.loads(run.stdout)
+          blocked = [b for b in report.get("blocking", [])
+                     if b.get("check") == "sim_append_required"]
+          if blocked:
+              for item in blocked:
+                  print(f"::error::{item['reason']} | {item.get('recovery', '')}")
+              sys.exit(1)
+          print("SIM contract: OK (harness edits carry a recorded SIM attempt)")
+          PY
+
       - name: Publish redacted OpSec summary
         if: always()
         run: |
