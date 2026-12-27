@@ -58,9 +58,10 @@ score = sum(max_weight(token)) for token in problem_token_weights ∩ task_token
 
 - `name` token → 3; `what` token → 2; `files` token → 1 (a token in multiple fields earns
   its highest field weight, once).
-- Threshold `MATCH_MIN_SCORE` stays 2, but with de-duplication it now means "at least one
-  substance token from `what`/`files`, or a name token + any other" — the scorer becomes
-  length-insensitive and generic-token-proof at the same time.
+- Threshold `MATCH_MIN_SCORE` rises from 2 to 4: with one vote per distinct token, the
+  strongest single-token match is a name token (3), so 4 requires at least two distinct
+  shared substance tokens. This was refined during implementation after probing showed
+  de-dup alone still let "add context menus to the gui" score 3 over threshold 2.
 - Re-score the probes and record the numbers in the task record.
 
 **Decision — residual shared-subject overlap is signal, not noise.** P1's own name

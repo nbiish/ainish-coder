@@ -10,7 +10,7 @@ Memory belongs to the harness optimizer, not the task-solving policy.
 ## P1: --context could not see past harness edits, so a fresh agent repeated or second-guessed them
 
 - opened_round: 1
-- attempts: 1
+- attempts: 2
 
 ### Attempt 1 (round 1)
 
@@ -23,3 +23,15 @@ Memory belongs to the harness optimizer, not the task-solving policy.
 - missed: (none)
 - passed/total: 3/3
 - provenance: domain=context-compiler; benchmark=unittest test_sim.py+test_index.py; scripts/test-pqc-dist.sh; policy=deterministic-v2; harness_generation=0; recorded_at=2026-12-26T21:55:00Z
+
+### Attempt 2 (round 2)
+
+- accepted: true
+- what: De-duplicate SimMatch token scoring (MATCH_MIN_SCORE 4), add a compact hit tier that fits the 15% invariants cap at default/compact budgets, and pass SIM text through the injection scrubber
+- rationale: Post-merge end-to-end verification on main @ 9be042991 found a matched 211-token hit block could never fit the 180-token default-route (1200x15%) or 135-token compact (900x15%) invariants cap, and per-field token accumulation let one generic token score up to 6 over threshold 2. Paper 3.2/E.4.1 requires budgeted hits carrying evidence; untrusted SIM prose must cross the same scrubber as sibling invariants.
+- files: src/context/sim.py, src/context/engine.py, src/context/tests/test_sim.py, src/context/tests/test_index.py, scripts/test-pqc-dist.sh
+- predicted: hit-visible-at-default-route, hit-visible-at-compact-profile, generic-single-token-no-hit, untrusted-sim-scrubbed, dist-471-pass
+- fixed: hit-visible-at-default-route, hit-visible-at-compact-profile, generic-single-token-no-hit, untrusted-sim-scrubbed, dist-471-pass
+- missed: (none)
+- passed/total: 5/5
+- provenance: domain=context-compiler; benchmark=unittest 23/23 + 156/156; scripts/test-pqc-dist.sh 471/471; end-to-end default route [sim] hit; opsec-gate [pr] PASS; policy=deterministic-v2; harness_generation=0; recorded_at=2026-12-27T19:48:00Z
