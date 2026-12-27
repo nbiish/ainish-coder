@@ -38,7 +38,10 @@ MAX_ATTEMPTS = 128
 # Read-path caps (RPA SimMatch). The paper reads all entries untruncated; this
 # compiler has a token budget, so it surfaces only the best-matching problems.
 MATCH_MAX_HITS = 3
-MATCH_MIN_SCORE = 2
+# With one vote per distinct token, the strongest single-token match is a name
+# token (3). A threshold of 4 requires at least two distinct shared substance
+# tokens, so one generic word (`context`, `engine`, `sim`) cannot surface a hit.
+MATCH_MIN_SCORE = 4
 MATCH_MIN_TOKEN_LEN = 3
 MATCH_STOPWORDS = frozenset(
     (
@@ -441,28 +444,35 @@ def _tokens(text: str) -> List[str]:
 
 
 def _match_score(task_tokens: set, problem: Dict[str, Any]) -> int:
-    """Weighted token overlap between the task and a problem.
+    """Weighted, de-duplicated token overlap between the task and a problem.
 
     A hit must come from the problem's substance, not from a stale early
     attempt: the root-cause `name` weighs most, then the latest attempt's
     `what`, then its `files`. Earlier attempts are not scored, so a problem
     that has moved on does not keep surfacing for its old symptoms.
+
+    Each distinct token counts once per problem, at the highest weight it
+    earned across fields. Accumulating once per field let a single generic
+    token (`context`, `engine`, `sim`) score up to 6 across name + what + files
+    and clear MATCH_MIN_SCORE on pure near-misses; de-duplication makes the
+    score length-insensitive and keeps repetition from manufacturing signal.
+    Shared subject tokens in the root-cause name still score legitimately.
     """
     attempts = problem.get("attempts") or []
     latest = attempts[-1] if attempts else {}
-    score = 0
+    weights: Dict[str, int] = {}
     for text, weight in (
         (str(problem.get("name") or ""), 3),
         (str(latest.get("what") or ""), 2),
     ):
         for tok in _tokens(text):
-            if tok in task_tokens:
-                score += weight
+            if tok in task_tokens and weights.get(tok, 0) < weight:
+                weights[tok] = weight
     for path in latest.get("files") or []:
         for tok in _tokens(str(path)):
-            if tok in task_tokens:
-                score += 1
-    return score
+            if tok in task_tokens and weights.get(tok, 0) < 1:
+                weights[tok] = 1
+    return sum(weights.values())
 
 
 def match_problems(
@@ -523,23 +533,63 @@ def _format_hit(problem: Dict[str, Any]) -> str:
     )
 
 
-def render_matches(data: Dict[str, Any], task: str, token_cap: int, *, estimate=None) -> str:
+def _format_hit_compact(problem: Dict[str, Any]) -> str:
+    """One-line `[sim]` hit for tight invariants budgets.
+
+    The full evidence block carries rationale and predicted-vs-observed outcome
+    (paper E.4.1); when the cap cannot hold it, this line keeps the problem
+    identity and latest action plus a pointer to the full record rather than
+    dropping the match entirely.
+    """
+    attempts = problem.get("attempts") or []
+    latest = attempts[-1] if attempts else {}
+    name = _clip(str(problem.get("name") or ""), 100)
+    what = _clip(str(latest.get("what") or ""), 80)
+    return (
+        f"[sim] {problem.get('id')} {name} (latest: {what}; "
+        f"full record: `ainish-context sim-status`)"
+    )
+
+
+def render_matches(
+    data: Dict[str, Any],
+    task: str,
+    token_cap: int,
+    *,
+    estimate=None,
+    scrub=None,
+    flag_sink: Optional[List[str]] = None,
+) -> str:
     """Budgeted `[sim]` lines for the `invariants_and_gotchas` section.
 
-    Returns "" when nothing matches, the cap is exhausted, or there are no
-    problems. Never emits `SIM.md` or the full record. `estimate` is the
-    engine's token estimator, passed in to avoid an import cycle.
+    Returns "" when nothing matches, even the compact form exceeds the cap, or
+    there are no problems. Never emits `SIM.md` or the full record. `estimate`
+    is the engine's token estimator and `scrub` its untrusted-text scrubber,
+    passed in to avoid an import cycle; `flag_sink` collects scrub flags.
     """
     if token_cap <= 0 or not (data.get("problems") or []):
         return ""
     cost_of = estimate or (lambda text: max(1, len(text) // 4))
+
+    def clean(text: str) -> str:
+        if scrub is None:
+            return text
+        cleaned, flags = scrub(text)
+        if flag_sink is not None and flags:
+            flag_sink.extend(flags)
+        return cleaned
+
     lines: List[str] = []
     used = 0
     for problem in match_problems(data, task):
-        block = _format_hit(problem)
+        block = clean(_format_hit(problem))
         cost = cost_of(block)
         if used + cost > token_cap:
-            break
+            compact = clean(_format_hit_compact(problem))
+            compact_cost = cost_of(compact)
+            if used + compact_cost > token_cap:
+                break
+            block, cost = compact, compact_cost
         lines.append(block)
         used += cost
     return "\n\n".join(lines)
