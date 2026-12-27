@@ -64,5 +64,5 @@ Human render: `.agents/context-harness/SIM.md`, generated from JSON.
 
 - Validate, merge identical names, append, render.
 - CLI: `ainish-context sim-status`, `sim-validate`, `sim-append`.
-- Empty seed. No invented history.
-- `--context` does not inject SIM.
+- Empty seed via `context-seed` / `--rules` (`seed_sim` inside `context_harness.seed()`); no invented history, no cross-repo attempt copies.
+- Read path in `--context` (RPA ContextPrime): `render_matches` surfaces top matched problems as `[sim]` lines inside the 15% invariants budget; orientation shows `sim: absent | invalid | N problems / M attempts`; a present-but-invalid record degrades the envelope (`sim-invalid`) instead of passing as empty; the hot path never writes. See [`06-citation-ledger.md`](06-citation-ledger.md) row 5 for why the paper's full-memory read does not transfer.

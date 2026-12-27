@@ -3,11 +3,16 @@
 
 Adapted from arXiv:2611.18856 Appendix D.3. This module stores why a harness edit
 was made, what it was predicted to fix, what was observed, and the evaluation
-context. It does not propose or select edits, and it is not read on the
-`--context` hot path.
+context. It does not propose or select edits.
 
-Decisions live here: schema checks, identical-name merges, and refusals are
-deterministic. A missing or invalid record is an error, never an empty success.
+Reading is split from writing. `--context` (RPA ContextPrime) surfaces matched
+past harness edits as advisory evidence through `render_matches`; it never calls
+the write path. Writes happen only through `append_attempt`
+(`ainish-context sim-append`), off the compiler.
+
+Decisions live here: schema checks, identical-name merges, matching caps, and
+refusals are deterministic. A missing or invalid record is an error, never an
+empty success.
 """
 
 from __future__ import annotations
@@ -29,6 +34,22 @@ MAX_LIST = 64
 MAX_ITEM = 240
 MAX_PROBLEMS = 256
 MAX_ATTEMPTS = 128
+
+# Read-path caps (RPA SimMatch). The paper reads all entries untruncated; this
+# compiler has a token budget, so it surfaces only the best-matching problems.
+MATCH_MAX_HITS = 3
+MATCH_MIN_SCORE = 2
+MATCH_MIN_TOKEN_LEN = 3
+MATCH_STOPWORDS = frozenset(
+    (
+        "a an and are as at be but by for from has have how in into is it its of on "
+        "or that the their this to using was were what when where which with within "
+        "without you your update updates updated add adds adding change changes changed "
+        "fix fixes fixing implement implements implementation plan plans review reviews "
+        "task tasks work works working file files repo repository agent agents make makes "
+        "need needs should must will can not no"
+    ).split()
+)
 
 # Same gate-internal names the harness already refuses in learned artefacts.
 ACCEPTANCE_MARKERS = (
@@ -391,3 +412,134 @@ def status(repo_root: Path) -> Dict[str, Any]:
         "next_id": data.get("next_id"),
         "problem_ids": [p.get("id") for p in data.get("problems") or []],
     }
+
+
+def read_state(repo_root: Path) -> Dict[str, Any]:
+    """Classify the SIM a `--context` run sees: `absent`, `invalid`, or `ok`.
+
+    The hot path must not turn a broken record into an empty success, so the
+    caller branches on `state` instead of on a missing payload. Absent is not
+    an error: a fresh repo has no harness-edit history yet.
+    """
+    if not sim_path(repo_root).is_file():
+        return {"state": "absent", "data": None, "errors": []}
+    data, errors = load_sim(repo_root)
+    if data is None:
+        return {"state": "invalid", "data": None, "errors": errors}
+    return {"state": "ok", "data": data, "errors": []}
+
+
+def _tokens(text: str) -> List[str]:
+    """Lowercased word tokens. Path and identifier tokens are split on their
+    separators, so `src/context/scaffold.py` matches a task that says `scaffold`."""
+    tokens: List[str] = []
+    for raw in re.findall(r"[A-Za-z0-9_./-]+", text or ""):
+        for part in re.split(r"[._/-]+", raw.lower()):
+            if len(part) >= MATCH_MIN_TOKEN_LEN and part not in MATCH_STOPWORDS:
+                tokens.append(part)
+    return tokens
+
+
+def _match_score(task_tokens: set, problem: Dict[str, Any]) -> int:
+    """Weighted token overlap between the task and a problem.
+
+    A hit must come from the problem's substance, not from a stale early
+    attempt: the root-cause `name` weighs most, then the latest attempt's
+    `what`, then its `files`. Earlier attempts are not scored, so a problem
+    that has moved on does not keep surfacing for its old symptoms.
+    """
+    attempts = problem.get("attempts") or []
+    latest = attempts[-1] if attempts else {}
+    score = 0
+    for text, weight in (
+        (str(problem.get("name") or ""), 3),
+        (str(latest.get("what") or ""), 2),
+    ):
+        for tok in _tokens(text):
+            if tok in task_tokens:
+                score += weight
+    for path in latest.get("files") or []:
+        for tok in _tokens(str(path)):
+            if tok in task_tokens:
+                score += 1
+    return score
+
+
+def match_problems(
+    data: Dict[str, Any], task: str, *, limit: int = MATCH_MAX_HITS
+) -> List[Dict[str, Any]]:
+    """Rank problems by deterministic token overlap with `task`; best first.
+
+    Ties keep store order, so the same task over the same SIM always yields the
+    same hits. No embeddings, no model call.
+    """
+    task_tokens = set(_tokens(task))
+    if not task_tokens:
+        return []
+    scored = []
+    for problem in data.get("problems") or []:
+        score = _match_score(task_tokens, problem)
+        if score >= MATCH_MIN_SCORE:
+            scored.append((score, problem))
+    scored.sort(key=lambda pair: -pair[0])
+    return [problem for _, problem in scored[: max(0, limit)]]
+
+
+def _clip(text: str, limit: int) -> str:
+    text = " ".join(str(text or "").split())
+    if len(text) <= limit:
+        return text
+    return text[: max(0, limit - 1)].rstrip() + "…"
+
+
+def _join(value: Any) -> str:
+    return ", ".join(str(v) for v in (value or [])) or "(none)"
+
+
+def _format_hit(problem: Dict[str, Any]) -> str:
+    """One matched problem as a compact, evidence-shaped block.
+
+    Root-cause-only memory is insufficient (paper E.4.1): the latest attempt's
+    rationale and its predicted-vs-observed outcome travel with the name.
+    """
+    attempts = problem.get("attempts") or []
+    latest = attempts[-1] if attempts else {}
+    name = _clip(str(problem.get("name") or ""), 160)
+    count = len(attempts)
+    history = f"{count} attempt" + ("s" if count != 1 else "")
+    return "\n".join(
+        [
+            f"[sim] {problem.get('id')} {name} ({history}, latest round {latest.get('round')})",
+            f"  what: {_clip(str(latest.get('what') or ''), 160)}",
+            f"  rationale: {_clip(str(latest.get('rationale') or ''), 200)}",
+            f"  predicted: {_clip(_join(latest.get('predicted')), 160)}",
+            f"  observed fixed: {_clip(_join(latest.get('fixed')), 120)}"
+            f" | missed: {_clip(_join(latest.get('missed')), 120)}",
+            "  provenance: "
+            f"domain={latest.get('domain')}; benchmark={latest.get('benchmark')}; "
+            f"policy={latest.get('policy')}; "
+            f"harness_generation={latest.get('harness_generation')}",
+        ]
+    )
+
+
+def render_matches(data: Dict[str, Any], task: str, token_cap: int, *, estimate=None) -> str:
+    """Budgeted `[sim]` lines for the `invariants_and_gotchas` section.
+
+    Returns "" when nothing matches, the cap is exhausted, or there are no
+    problems. Never emits `SIM.md` or the full record. `estimate` is the
+    engine's token estimator, passed in to avoid an import cycle.
+    """
+    if token_cap <= 0 or not (data.get("problems") or []):
+        return ""
+    cost_of = estimate or (lambda text: max(1, len(text) // 4))
+    lines: List[str] = []
+    used = 0
+    for problem in match_problems(data, task):
+        block = _format_hit(problem)
+        cost = cost_of(block)
+        if used + cost > token_cap:
+            break
+        lines.append(block)
+        used += cost
+    return "\n\n".join(lines)

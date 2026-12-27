@@ -25,7 +25,7 @@ This tree contains the durable agent operating system: retrieval context, skills
 ## Local workflow
 
 1. Read the files the request concerns, plus the applicable `llms.txt` chain.
-2. Make one `ainish-coder --context "<verb + exact paths + domain terms>" [--profile compact|standard|deep] [--history] [--read-only]` call — deterministic orientation, task-conditioned `## scaffold` (GTS guards, conflicts, explicit or file-less inferred files, callers, tests, verify commands), `## invariants_and_gotchas` (live anchor-verified memory gotchas + open suggestions + staged skills), and SQLite FTS5/BM25 `## retrieval`, with zero LLM calls.
+2. Make one `ainish-coder --context "<verb + exact paths + domain terms>" [--profile compact|standard|deep] [--history] [--read-only]` call — deterministic orientation, task-conditioned `## scaffold` (GTS guards, conflicts, explicit or file-less inferred files, callers, tests, verify commands), `## invariants_and_gotchas` (live anchor-verified memory gotchas + open suggestions + matched `[sim]` harness-edit memory + staged skills), and SQLite FTS5/BM25 `## retrieval`, with zero LLM calls.
 3. Review recent cross-harness queries in `.agents/context-log/{YYYY-MM-DD}.md` (or `ainish-coder --context-log --tail 10`) instead of re-priming with the same prompt.
 4. Work directly from `.agents/`: create/update one task record (`tasks/`), follow the plan of record (`plans/`), log lifecycle lines (`comms/`), record scrubbed facts (`memories/`), and capture outliving findings (`suggestions/`).
 5. Use one writer per shared boundary; append coordination entries rather than rewriting them.

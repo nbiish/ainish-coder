@@ -1468,7 +1468,7 @@ flowchart TB
     IDX["index.py: SQLite FTS5 BM25 + AST/Regex Symbol Graph (.agents/rag/context-index.db)"]
     ORIENT["render_orientation_section()"]
     SCAF["scaffold.py + invariants.py: File-less Discovery + GTS + Conflicts"]
-    INV["render_invariants_section(): Live Memory Gotchas + Staged Skills"]
+    INV["render_invariants_section(): Live Memory Gotchas + Matched Harness-Edit Memory + Staged Skills"]
     ASM["assemble_injection() + render_injection_text()"]
     ENG --> ROUTE
     ENG --> IDX
@@ -1611,7 +1611,7 @@ Codebase components in `{repo_name}` communicate across well-defined interfaces 
 - **No Vector Store:** The EmbeddingGemma-2 / LanceDB subsystem was retired and deleted on 2026-11-12; zero embeddings, zero daemons, zero remote LLM calls.
 
 ## 2. Deterministic Context Compiler, Model-Floor Scaffolding & Goldfish Gate
-- **One-Call Envelope v2:** `ainish-coder --context "<task>" [--profile compact|standard|deep] [--history] [--read-only]` allocates 100% of token budget across `orientation` (15%), `scaffold` (25%), `invariants_and_gotchas` (15% — live anchor-verified memory gotchas + open suggestions + matched staged skills), and `retrieval` (45%), resolving file-less conceptual queries via symbol/BM25 discovery.
+- **One-Call Envelope v2:** `ainish-coder --context "<task>" [--profile compact|standard|deep] [--history] [--read-only]` allocates 100% of token budget across `orientation` (15%), `scaffold` (25%), `invariants_and_gotchas` (15% — live anchor-verified memory gotchas + open suggestions + matched staged skills + matched `[sim]` harness-edit memory), and `retrieval` (45%), resolving file-less conceptual queries via symbol/BM25 discovery. `--context` reads SIM; it never writes it — writes go through `ainish-context sim-append` off the compiler.
 - **Model-Floor Scaffolding (`src/context/scaffold.py`):** Works across arbitrary consumer repository layouts (`git ls-files`) with 5-line IDF snippet windows, symbol outlines, reverse callers, owning tests, exact `verify:` commands, Trojan Source / prompt-injection neutralization, and reproducible `context_sha256` digests.
 - **Deterministic Goldfish Verification (`src/context/verify.py`):** Replaces fragile Hermes/LLM review loops with read-only `--context-verify` (plan anchor-fact verification, diff-vs-plan alignment, blast-radius/test coverage, DOX freshness, live memory gotchas, GTS/hygiene) plus session-stripped `--context-review-packet` carrying Google EGM's 3-step stateless rubric for any harness subagent or local model.
 - **Guarded Workflow Transitions & Commitment-Conflict Monitor (`src/context/invariants.py`):** Grounded in **SOTERIA** (He, Desai, Malik, Gupta — Princeton & Snowflake, Nov 2026) and **OutfitterBench** (Huang, Hong, Chen, Jiao, Liu, Ye — HIT, PKU, USTC, Nov 2026). Computes `ALLOWED` vs `BLOCKED` workflow transitions with executable recovery commands and catches cross-lane double-booking conflicts.
@@ -5054,6 +5054,22 @@ def count_plan_todos(text: str) -> Tuple[int, int]:
     return open_count, done_count
 
 
+def _sim_orientation_line(repo_root: Path) -> str:
+    """One `sim:` orientation token: `absent`, `invalid`, or `N problems / M attempts`."""
+    try:
+        state = context_sim.read_state(repo_root)
+    except Exception as exc:  # SIM must never break the prime.
+        return f"unreadable ({type(exc).__name__})"
+    if state["state"] == "absent":
+        return "absent"
+    if state["state"] == "invalid":
+        return "invalid"
+    data = state["data"] or {}
+    problems = len(data.get("problems") or [])
+    attempts = sum(len(p.get("attempts") or []) for p in data.get("problems") or [])
+    return f"{problems} problems / {attempts} attempts"
+
+
 def render_orientation_section(repo_root: Path, token_cap: int) -> str:
     """Gathers the mechanical orientation state a fresh agent would otherwise collect by hand.
 
@@ -5146,6 +5162,11 @@ def render_orientation_section(repo_root: Path, token_cap: int) -> str:
         parts.append(f"- working tree: {dirty_count} dirty ({dirty_list})")
     else:
         parts.append(f"- working tree: {dirty_count} modified path(s)")
+
+    # Harness-edit memory (SIM). One line so an agent knows whether past edit rationale exists
+    # before it trusts the `[sim]` lines below, or why they are missing. Never raises: a broken
+    # record is reported, not hidden and not fatal.
+    parts.append(f"- sim: {_sim_orientation_line(repo_root)}")
 
     # Today's COMMS ledger: compact single line so it never gets crowded out.
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -5316,18 +5337,37 @@ def render_invariants_section(
     target_paths: Sequence[str],
     ctx_idx: Any,
     token_cap: int,
-) -> Tuple[str, List[str], List[str], int]:
-    """Render live, anchor-verified `.agents/` gotchas, open suggestions, and matched staged skills.
+) -> Tuple[str, List[str], List[str], int, str]:
+    """Render live, anchor-verified `.agents/` gotchas, open suggestions, matched staged skills,
+    and matched harness-edit memory (`[sim]`).
 
-    Returns `(rendered_text, staged_skill_names, injection_flags, invariant_count)`.
+    Returns `(rendered_text, staged_skill_names, injection_flags, invariant_count, sim_state)`.
+    `sim_state` is `absent`, `invalid`, `ok`, or `error`: the caller turns `invalid`/`error`
+    into a degrade note, because a broken record must not pass as "no history".
     Only live (`hot`/`warm`, non-`[STALE-REF]`, non-`[RESOLVED]`) entries are surfaced.
+    `[sim]` blocks are advisory evidence and are read-only: nothing here writes `sim.json`.
     """
     if token_cap <= 0:
-        return "", [], [], 0
+        return "", [], [], 0, "absent"
     lines: List[str] = []
     flags: List[str] = []
     used = 0
     inv_count = 0
+    sim_state = "absent"
+    try:
+        sim_info = context_sim.read_state(repo_root)
+        sim_state = sim_info["state"]
+    except Exception:
+        sim_info = None
+        sim_state = "error"
+    if sim_state == "ok" and sim_info is not None:
+        sim_text = context_sim.render_matches(
+            sim_info["data"], task, token_cap, estimate=estimate_tokens
+        )
+        if sim_text:
+            lines.append(sim_text)
+            used += estimate_tokens(sim_text)
+            inv_count += sim_text.count("[sim] ")
 
     if ctx_idx is not None and hasattr(ctx_idx, "active_invariants_for"):
         items = ctx_idx.active_invariants_for(target_paths, task, limit=5)
@@ -5350,7 +5390,7 @@ def render_invariants_section(
             lines.append("")
         lines.append(skills_text)
 
-    return ("\n".join(lines).strip(), skill_names, list(dict.fromkeys(flags)), inv_count)
+    return ("\n".join(lines).strip(), skill_names, list(dict.fromkeys(flags)), inv_count, sim_state)
 
 
 def render_injection_text(injection: Dict[str, Any]) -> str:
@@ -7281,11 +7321,15 @@ def run_context_command(
         )
 
         invariants_cap = max(80, caps["invariants"])
-        invariants_text, staged_skills, inv_flags, inv_count = render_invariants_section(
+        invariants_text, staged_skills, inv_flags, inv_count, sim_state = render_invariants_section(
             repo_root, task, direct_paths, ctx_idx, invariants_cap
         )
         if inv_flags:
             injection_flags = list(dict.fromkeys(injection_flags + inv_flags))
+        # A present-but-broken SIM is reported, never passed off as "no harness-edit history".
+        if sim_state in ("invalid", "error"):
+            degrade_notes.append(f"sim-{sim_state} (run `ainish-context sim-status`)")
+            degraded = True
 
     # Give retrieval any unused invariants budget so tokens are never left idle.
     retrieval_cap = caps["retrieval"] + (0 if invariants_text else caps["invariants"])

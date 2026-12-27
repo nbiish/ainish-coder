@@ -122,5 +122,75 @@ class TestSimSchema(unittest.TestCase):
             self.assertEqual(raw["format"], sim.SIM_FORMAT)
 
 
+class TestSimMatch(unittest.TestCase):
+    """RPA SimMatch: the deterministic `--context` read path.
+
+    Paper anchors: §3.2 (matched, budgeted hits — the full-memory read does not
+    transfer); E.4.1 (root-cause-only memory is insufficient, so rationale and
+    predicted-vs-observed travel with the hit).
+    """
+
+    def _repo_with_problem(self, root: Path) -> None:
+        sim.seed_sim(root)
+        sim.append_attempt(
+            root,
+            name="Short retrieval windows hid the owning test",
+            attempt=_attempt(),
+        )
+
+    def test_matching_task_surfaces_hit_with_rationale_and_provenance(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._repo_with_problem(root)
+            data, _ = sim.load_sim(root)
+            assert data is not None
+            text = sim.render_matches(data, "fix the scaffold retrieval window truncation", 400)
+            self.assertIn("[sim] P1", text)
+            self.assertIn("rationale:", text)
+            self.assertIn("predicted:", text)
+            self.assertIn("provenance:", text)
+            self.assertNotIn("### Attempt 2", text)  # never the full SIM.md
+
+    def test_unrelated_task_dumps_nothing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._repo_with_problem(root)
+            data, _ = sim.load_sim(root)
+            assert data is not None
+            text = sim.render_matches(data, "add a github actions badge to the readme", 400)
+            self.assertEqual(text, "")
+
+    def test_hit_cap_and_budget_clamp(self) -> None:
+        # `MATCH_MAX_HITS` is the hard cap; a tiny token budget stops the render before
+        # the cap does. Either way, nothing past the limit is ever emitted.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sim.seed_sim(root)
+            for name in (
+                "Token budget blowout in retrieval section",
+                "Token budget blowout in orientation section",
+                "Token budget blowout in scaffold section",
+                "Token budget blowout in invariants section",
+            ):
+                sim.append_attempt(root, name=name, attempt=_attempt())
+            data, _ = sim.load_sim(root)
+            assert data is not None
+            self.assertEqual(len(sim.match_problems(data, "token budget blowout retrieval orientation")), 3)
+            self.assertEqual(sim.render_matches(data, "token budget blowout retrieval orientation", 10), "")
+
+    def test_read_state_absent_invalid_ok(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(sim.read_state(root)["state"], "absent")
+            sim.sim_path(root).parent.mkdir(parents=True, exist_ok=True)
+            sim.sim_path(root).write_text('{"format": "nope"}', encoding="utf-8")
+            self.assertEqual(sim.read_state(root)["state"], "invalid")
+            # `seed_sim` is idempotent-safe: it must not clobber an invalid file either.
+            self.assertFalse(sim.seed_sim(root)["ok"])
+            sim.sim_path(root).unlink()
+            sim.seed_sim(root)
+            self.assertEqual(sim.read_state(root)["state"], "ok")
+
+
 if __name__ == "__main__":
     unittest.main()

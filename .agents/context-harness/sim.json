@@ -2,6 +2,47 @@
   "aliases": {},
   "carried_from": {},
   "format": "ainish-rag/sim/v1",
-  "next_id": 1,
-  "problems": []
+  "next_id": 2,
+  "problems": [
+    {
+      "attempts": [
+        {
+          "accepted": true,
+          "benchmark": "unittest test_sim.py+test_index.py; scripts/test-pqc-dist.sh",
+          "domain": "context-compiler",
+          "files": [
+            "src/context/sim.py",
+            "src/context/engine.py",
+            "src/context/context_harness.py",
+            "AGENTS.md",
+            "llms.txt",
+            ".agents/llms.txt",
+            "scripts/test-pqc-dist.sh"
+          ],
+          "fixed": [
+            "sim-read-path-tests",
+            "dist-gate-sim-seed",
+            "agpats-160-line-gate"
+          ],
+          "harness_generation": 0,
+          "missed": [],
+          "passed": 3,
+          "policy": "deterministic-v2",
+          "predicted": [
+            "sim-read-path-tests",
+            "dist-gate-sim-seed",
+            "agpats-160-line-gate"
+          ],
+          "rationale": "arXiv 2611.18856 3.2/E.4.1: rationale and outcomes must travel with the diagnosis; the paper's untruncated full read violates the envelope budget, so matched budgeted hits only. Research dossier 06-citation-ledger row 5, 07-rpa-design.md (RPA blocks).",
+          "recorded_at": "2026-12-26T21:55:00Z",
+          "round": 1,
+          "total": 3,
+          "what": "Add a deterministic SimMatch read path to --context (matched [sim] hits in invariants, sim: status line in orientation, sim-invalid degradation) and seed empty sim.json from context-seed/--rules"
+        }
+      ],
+      "id": "P1",
+      "name": "--context could not see past harness edits, so a fresh agent repeated or second-guessed them",
+      "opened_round": 1
+    }
+  ]
 }

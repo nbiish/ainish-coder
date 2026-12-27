@@ -56,9 +56,10 @@ Aged files beyond the 3 newest per folder roll up deterministically into `consol
 7. **One writer per mutation boundary.** Read-only work may fan out; dependent writes serialize.
    Subagents report back and do not edit shared coordination files.
 8. **Record durable state.** A task record in `.agents/tasks/`, lifecycle lines in the daily COMMS
-   ledger, scrubbed facts in the daily memory file, and findings worth keeping but not fixed in this
-   task as `.agents/suggestions/{date}-{HH}-{slug}.md`. Coordination records carry a zero-padded UTC
-   hour (`{date}-{HH}-{slug}.md`) except COMMS, one ledger per UTC date; pre-2026-11-12 names stay valid.
+   ledger, scrubbed facts in the daily memory file, findings as `.agents/suggestions/{date}-{HH}-{slug}.md`
+   (zero-padded UTC hour; COMMS one ledger per UTC date; pre-2026-11-12 names stay valid). After a
+   harness edit (prime profile, staged skills, `--context` compiler, distributed contracts), record it:
+   `ainish-context sim-append`, off the compiler. `[sim]` prime lines are evidence.
 9. **Fail closed.** Surface errors. Never turn a timeout, parse failure, or missing tool into success.
 10. **Implement first.** A direct production change beats speculative planning or test theatre. Add the
     smallest test that reproduces a real regression; do not build test scaffolding for its own sake.

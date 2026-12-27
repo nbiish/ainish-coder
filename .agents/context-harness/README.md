@@ -14,7 +14,9 @@ Written by `ainish-coder --rules` at generation 0, and by `ainish-coder --contex
 
 ## Self-Improvement Memory
 
-SIM records harness-edit history. It does not propose or select edits, and `--context` does not inject it.
+SIM records harness-edit history: why each edit was made, what it predicted, what was observed. It does not propose or select edits.
+
+Read it through `ainish-coder --context "<task>"` — matched past edits surface as `[sim]` lines in `invariants_and_gotchas` (advisory evidence), and orientation shows `sim: absent | invalid | N problems / M attempts`. Write it only off the compiler:
 
     ainish-context sim-status
     ainish-context sim-validate

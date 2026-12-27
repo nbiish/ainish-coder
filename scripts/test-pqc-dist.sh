@@ -1515,6 +1515,12 @@ git -C "${E2E}" -c user.email=t@t -c user.name=t commit -qm "feat(parser): make 
 ( cd "${E2E}" && AINISH_SEED_CONTEXT_HARNESS=on python3 "${REPO}/src/context/engine.py" context-seed >/dev/null 2>&1 )
 check "the deploy seeds generation 0" \
     "$([[ -f "${E2E}/.agents/context-harness/prime-profile.json" ]] && echo yes || echo no)" "yes"
+# 1b. The same deploy seeds an empty, VALID harness-edit memory (`sim.json`), never a copy of this
+# repo's attempts. `sim-validate` is the read-back; exit 0 is a claim, the JSON parse is the proof.
+check "the deploy seeds a valid empty sim.json" \
+    "$( cd "${E2E}" && python3 -c "import json,sys; d=json.load(open('.agents/context-harness/sim.json')); sys.exit(0 if d.get('format')=='ainish-rag/sim/v1' and d.get('problems')==[] else 1)" && echo yes || echo no )" "yes"
+check "the deploy renders SIM.md beside sim.json" \
+    "$([[ -f "${E2E}/.agents/context-harness/SIM.md" ]] && echo yes || echo no)" "yes"
 
 # 2. One `--context` call returns the rules, the gate line, and at least one contract node.
 E2E_CTX=$( cd "${REPO}" && python3 "${REPO}/src/context/engine.py" context --task "what does the contract say about worktrees" --retrieval-only 2>/dev/null )
