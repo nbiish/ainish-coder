@@ -1,6 +1,6 @@
 # Task: Draft evidence-led RPA context and SIM roadmap
 
-- status: in-progress (source review updated; preparing review PR)
+- status: in-progress (draft PR #88 open; awaiting independent review and CI)
 - lane: research-harness
 - branch: docs/rpa-context-research-roadmap
 - worktree: ../ainish-coder-wt-rpa-context-roadmap
@@ -17,10 +17,13 @@
   - `ainish-coder --context-check --action edit --paths .agents/plans/2026-12-27-20-rpa-context-research-roadmap.md .agents/tasks/2026-12-27-20-rpa-context-research-roadmap.md .agents/comms/2026-12-27-team.md` returned `ALLOW`.
   - `ainish-coder --context-verify --base origin/main --json` returned `warn` with no blocking checks: all 9 plan anchors are present, diff scope and hygiene pass, and the only warning is the plan's 9 intentionally open implementation/review todos.
   - `git diff --check` and no-index whitespace checks for the new plan/task files produced no diagnostics.
+  - Pre-commit secret scan and staged OpSec gate passed; `node scripts/opsec/opsec-gate.mjs --pr --base origin/main --head HEAD` passed with 0 active findings across 29 rules.
+  - `git ls-remote origin refs/heads/docs/rpa-context-research-roadmap` read back `4fda401a9658f04785c8dd5e775c82ac01390b6e`, matching the pushed `HEAD`; the commit hook rewrote metadata, and the pre-/post-hook tree IDs were identical.
+  - `gh pr view 88 --json number,title,url,state,isDraft,baseRefName,headRefName,mergeable,reviewDecision,statusCheckRollup` read back PR #88 as open, draft, and mergeable, with no review decision; checks were queued and license-sync `sync` was skipped at read-back.
   - Directly read the local SIM/Context research dossiers and implementation excerpts; fetched cited arXiv primary pages and attempted direct OpenReview API/PDF retrieval.
   - No code tests were run; the change remains a documentation-only roadmap update.
 - deliberately not done:
   - No production code, generated/signature artifact, PR #87, or key operation was changed or performed.
-  - No merge was performed: PR #87 has no human review, and the roadmap delivery must remain reviewable through a separate PR.
+  - No merge was performed: PR #87 has no human review, and PR #88 is a draft awaiting independent review and CI.
   - Main worktree has a pre-existing `.agents/canonical/AGENTS.sig` modification; it was left untouched.
 - expected first failure if wrong: a roadmap recommendation may misstate a primary paper's method or fail to cover a relevant harness surface; T7's primary-source reviews and T4's explicit positive/negative path tests are intended to catch that before implementation.
