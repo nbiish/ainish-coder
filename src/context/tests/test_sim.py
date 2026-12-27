@@ -281,5 +281,37 @@ class TestSimMatch(unittest.TestCase):
             self.assertEqual(sim.read_state(root)["state"], "ok")
 
 
+class TestSimDrift(unittest.TestCase):
+    """`SIM.md` is generated from `sim.json`; drift must fail closed."""
+
+    def test_sim_md_drift_detected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertTrue(sim.seed_sim(root)["ok"])
+            data, errors = sim.load_sim(root)
+            self.assertEqual(errors, [])
+            assert data is not None
+            self.assertEqual(sim.check_sim_md_drift(root, data), [])
+            sim.sim_md_path(root).write_text("# hand edited\n", encoding="utf-8")
+            drift = sim.check_sim_md_drift(root, data)
+            self.assertEqual(len(drift), 1)
+            self.assertIn("SIM.md", drift[0])
+            sim.sim_md_path(root).unlink()
+            self.assertTrue(sim.check_sim_md_drift(root, data))
+
+    def test_sim_validate_reports_drift(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertTrue(sim.seed_sim(root)["ok"])
+            valid = engine.run_sim_validate(root)
+            self.assertTrue(valid["ok"], valid)
+            self.assertTrue(valid["sim_md_current"])
+            sim.sim_md_path(root).write_text("# stale\n", encoding="utf-8")
+            invalid = engine.run_sim_validate(root)
+            self.assertFalse(invalid["ok"])
+            self.assertFalse(invalid["sim_md_current"])
+            self.assertTrue(any("SIM.md" in e for e in invalid["errors"]))
+
+
 if __name__ == "__main__":
     unittest.main()

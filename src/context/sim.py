@@ -327,6 +327,16 @@ def write_sim(repo_root: Path, data: Dict[str, Any]) -> List[str]:
     return []
 
 
+def check_sim_md_drift(repo_root: Path, data: Dict[str, Any]) -> List[str]:
+    """Fail closed when `SIM.md` is missing or out of sync with canonical `sim.json`."""
+    md_path = sim_md_path(repo_root)
+    if not md_path.is_file():
+        return [f"{SIM_MD_NAME} is missing; regenerate it from `sim.json`"]
+    if md_path.read_text(encoding="utf-8") != render_markdown(data):
+        return [f"{SIM_MD_NAME} is stale (differs from render_markdown(sim.json)); regenerate it"]
+    return []
+
+
 def seed_sim(repo_root: Path) -> Dict[str, Any]:
     path = sim_path(repo_root)
     if path.is_file():

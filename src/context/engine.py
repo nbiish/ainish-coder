@@ -5491,12 +5491,15 @@ def run_sim_status(repo_root: Path, json_out: bool = False) -> Dict[str, Any]:
 
 def run_sim_validate(repo_root: Path, json_out: bool = False) -> Dict[str, Any]:
     data, errors = context_sim.load_sim(repo_root, missing_ok=False)
+    if data is not None:
+        errors = list(errors) + context_sim.check_sim_md_drift(repo_root, data)
     result = {
         "format": "ainish-rag/sim-validate/v1",
         "ok": not errors,
         "errors": errors,
         "path": str(context_sim.sim_path(repo_root)),
         "problems": 0 if data is None else len(data.get("problems") or []),
+        "sim_md_current": bool(data is not None and not any("SIM.md" in e for e in errors)),
     }
     if json_out:
         print(json.dumps(result, indent=2))
