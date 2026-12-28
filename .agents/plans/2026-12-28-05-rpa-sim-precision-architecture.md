@@ -2,7 +2,7 @@
 plan_format: ainish/plan/v1
 slug: rpa-sim-precision-architecture
 date: 2026-12-28
-status: implementing
+status: done
 branch: feat/rpa-sim-precision-and-plans
 worktree: ../ainish-coder-wt-rpa-sim-precision
 task_record: .agents/tasks/2026-12-28-05-rpa-sim-precision-and-plans.md
@@ -280,19 +280,19 @@ RPA SourceRetentionBench(repo_root) -> pareto_report:
 
 ## 5. Todos
 
-- [ ] **T1** Commit Plan 1 (`.agents/plans/2026-12-28-05-rpa-sim-precision-architecture.md`), open task record and COMMS ledger, and log PR #87 fleet-CI blocker in `.agents/suggestions/2026-12-28-05-pr87-fleet-ci-and-sim-gaps.md`.
+- [x] **T1** Commit Plan 1 (`.agents/plans/2026-12-28-05-rpa-sim-precision-architecture.md`), open task record and COMMS ledger, and log PR #87 fleet-CI blocker in `.agents/suggestions/2026-12-28-05-pr87-fleet-ci-and-sim-gaps.md`.
   - from: §3 | done when: plan, task, COMMS, and suggestion files exist on `feat/rpa-sim-precision-and-plans` | verify: `git status --short`
-- [ ] **T2** Upgrade `src/context/sim.py`: add `resolve_alias()`, `show_problem()`, E.4.1 micro-evidence `_format_hit_compact()` pointing to `ainish-context sim-show`, `prev_missed:` retention in `_format_hit()`, `rationale` + multi-attempt `files` scoring in `_match_score()`, `continue` packing in `render_matches()`, and narrowed `ACCEPTANCE_MARKERS`.
+- [x] **T2** Upgrade `src/context/sim.py`: add `resolve_alias()`, `show_problem()`, E.4.1 micro-evidence `_format_hit_compact()` pointing to `ainish-context sim-show`, `prev_missed:` retention in `_format_hit()`, `rationale` + multi-attempt `files` scoring in `_match_score()`, `continue` packing in `render_matches()`, and narrowed `ACCEPTANCE_MARKERS`.
   - from: §3 | done when: `sim.py` implements all upgrades with deterministic caps and tests pass | verify: `python3 -m unittest src/context/tests/test_sim.py`
-- [ ] **T3** Wire `sim-show`, single `read_state()`, non-starving invariants budget share, and true unused surplus rollover in `src/context/engine.py` and `bin/ainish-context`.
+- [x] **T3** Wire `sim-show`, single `read_state()`, non-starving invariants budget share, and true unused surplus rollover in `src/context/engine.py` and `bin/ainish-context`.
   - from: §3 | done when: `ainish-context sim-show P1` prints full scrubbed attempt history and `--context` reads SIM once without starving gotchas | verify: `python3 -m unittest src/context/tests/test_index.py`
-- [ ] **T4** Integrate `GoldfishSimSelector` into `src/context/verify.py:build_review_packet()` and Cold-Tier `SIM.md`/`EXPERIENCE.md` indexing into `src/context/index.py`.
+- [x] **T4** Integrate `GoldfishSimSelector` into `src/context/verify.py:build_review_packet()` and Cold-Tier `SIM.md`/`EXPERIENCE.md` indexing into `src/context/index.py`.
   - from: §3 | done when: `--context-review-packet` surfaces matched scrubbed `[sim]` evidence for harness diffs and `--history` indexes `SIM.md` | verify: `python3 -m unittest src/context/tests/test_verify.py src/context/tests/test_index.py`
-- [ ] **T5** Add deterministic SIM recall/precision/non-starvation probes to `scripts/bench-context.py`, update `llms.txt` and `.agents/context-log/llms.txt`, and record our harness edit as `P2` via `ainish-context sim-append`.
+- [x] **T5** Add deterministic SIM recall/precision/non-starvation probes to `scripts/bench-context.py`, update `llms.txt` and `.agents/context-log/llms.txt`, and record our harness edit as `P2` via `ainish-context sim-append`.
   - from: §3 | done when: `bench-context.py` passes all legacy + SIM probes, DOX updated, and `sim-validate` passes with `P2` recorded | verify: `python3 scripts/bench-context.py && ainish-context sim-validate`
-- [ ] **T6** Author separate Plan 2 (`.agents/plans/2026-12-28-05-cross-agent-sim-rpa-synthesis.md`) reviewing PRs #84–#88 + this PR and specifying the unified full-implementation execution sequence.
+- [x] **T6** Author separate Plan 2 (`.agents/plans/2026-12-28-05-cross-agent-sim-rpa-synthesis.md`) reviewing PRs #84–#88 + this PR and specifying the unified full-implementation execution sequence.
   - from: §3 | done when: Plan 2 exists with cross-agent audit matrix, contradiction resolutions, and Wave 0–4 full-implementation plan | verify: `ainish-coder --context-verify --base origin/main`
-- [ ] **T7** Run full verification suite (all context unittests, `bench-context.py`, `test-pqc-dist.sh`, `opsec-gate.mjs`, `--context-verify`, live `--context` + `sim-show` + `--context-review-packet` read-back), close durable records, push branch, and open Draft PR without self-merging.
+- [x] **T7** Run full verification suite (all context unittests, `bench-context.py`, `test-pqc-dist.sh`, `opsec-gate.mjs`, `--context-verify`, live `--context` + `sim-show` + `--context-review-packet` read-back), close durable records, push branch, and open Draft PR without self-merging.
   - from: §6 | done when: all gates green and Draft PR URL verified via `gh pr view` | verify: commands in §6
 
 ## 6. Verification

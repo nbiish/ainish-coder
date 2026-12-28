@@ -2,7 +2,7 @@
   "aliases": {},
   "carried_from": {},
   "format": "ainish-rag/sim/v1",
-  "next_id": 2,
+  "next_id": 3,
   "problems": [
     {
       "attempts": [
@@ -77,6 +77,53 @@
       ],
       "id": "P1",
       "name": "--context could not see past harness edits, so a fresh agent repeated or second-guessed them",
+      "opened_round": 1
+    },
+    {
+      "attempts": [
+        {
+          "accepted": true,
+          "benchmark": "unittest 162/162; bench-context.py 9/9 recall=1.000 + 5/5 v2 probes",
+          "domain": "context-compiler",
+          "files": [
+            "src/context/sim.py",
+            "src/context/engine.py",
+            "src/context/verify.py",
+            "src/context/index.py",
+            "bin/ainish-context",
+            "scripts/bench-context.py",
+            "llms.txt",
+            ".agents/context-log/llms.txt"
+          ],
+          "fixed": [
+            "sim-show-drilldown-works",
+            "compact-hit-carries-micro-evidence",
+            "invariants-non-starvation-at-135-tok",
+            "goldfish-review-packet-surfaces-sim",
+            "cold-tier-indexes-sim-md",
+            "bench-5-of-5-v2-probes"
+          ],
+          "harness_generation": 0,
+          "missed": [],
+          "passed": 6,
+          "policy": "deterministic-v2",
+          "predicted": [
+            "sim-show-drilldown-works",
+            "compact-hit-carries-micro-evidence",
+            "invariants-non-starvation-at-135-tok",
+            "goldfish-review-packet-surfaces-sim",
+            "cold-tier-indexes-sim-md",
+            "bench-5-of-5-v2-probes"
+          ],
+          "rationale": "arXiv:2611.18856v2 E.4.1 proves root-cause-only memory underperforms Full SIM; F.2/F.4/F.6 require rationale, prior files, and unresolved predictions to travel; F.3 requires selector visibility (Goldfish review packet); arXiv:2607.08938 requires SLM compact-cap fairness without starving live repo gotchas; prior sim-status pointer printed only counts and broad ACCEPTANCE_MARKERS blocked recording dox_freshness or test-coverage edits.",
+          "recorded_at": "2026-12-28T05:35:00Z",
+          "round": 1,
+          "total": 6,
+          "what": "Add ainish-context sim-show [P<id>] fast-path drill-down with alias resolution, upgrade compact [sim] hits to an E.4.1 micro-evidence tier, add non-starving invariants sub-budget + true unused surplus rollover + single read_state(), extend SimMatch with exact-file/rationale/prior-file scoring and unresolved prior-missed tracking, narrow ACCEPTANCE_MARKERS, wire GoldfishSimSelector into --context-review-packet, index SIM.md/EXPERIENCE.md in Cold Tier, and add SIM/non-starvation probes to bench-context.py"
+        }
+      ],
+      "id": "P2",
+      "name": "SimMatch compact hits regressed to Problem-Only Memory with a dead sim-status pointer, could starve sibling gotchas, and Goldfish review packets lacked SIM history",
       "opened_round": 1
     }
   ]

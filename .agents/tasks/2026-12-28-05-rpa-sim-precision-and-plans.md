@@ -1,13 +1,24 @@
 # Task: High-Precision RPA Context Architecture, SIM Precision Slice, and Cross-Agent Synthesis Plan
 
-- status: implementing
+- status: done (branch:feat/rpa-sim-precision-and-plans; Draft PR pending review alongside #87 and #88)
 - lane: research-harness
 - branch: feat/rpa-sim-precision-and-plans
 - worktree: ../ainish-coder-wt-rpa-sim-precision
 - plan: .agents/plans/2026-12-28-05-rpa-sim-precision-architecture.md
+- synthesis_plan: .agents/plans/2026-12-28-05-cross-agent-sim-rpa-synthesis.md
 - scope: .agents/plans/, .agents/tasks/, .agents/comms/, .agents/memories/, .agents/suggestions/, .agents/context-harness/, .agents/context-log/llms.txt, src/context/sim.py, src/context/engine.py, src/context/verify.py, src/context/index.py, src/context/tests/, bin/ainish-context, scripts/bench-context.py, llms.txt
 - objective: Review arXiv:2611.18856v2 plus 14 relative citations and all waiting PRs (#84-#88), author an RPA-blocks master architecture plan, ship a non-conflicting precision implementation slice fixing live SIM/invariants/Goldfish bugs, and author a separate Cross-Agent Synthesis & Full-Implementation Plan.
-- progress:
-  - Audited Docling record of arXiv:2611.18856v2 (full text, references, Table 8, Appendices A-F), Harness² Phase 0/as-built dossiers, live src/context/*.py, deploy_opsec_ci.sh, and PRs #84-#88.
-  - Caught fleet-breaking PR #87 CI step (`opsec-pr-gate.yml` runs `python3 src/context/engine.py` unconditionally on consumer repos), dead `sim-status` drill-down pointer, E.4.1 Problem-Only compact regression, `ACCEPTANCE_MARKERS` false positives (`coverage`, `freshness`), invariants starvation + binary rollover + double `read_state()`, missing Goldfish `[sim]` selector, dead v1 `prime-profile.json` caps, and hash-only `AGENTS.sig` fast-path check.
-  - Committed Plan 1 and opened isolated worktree off `origin/main` (`3083c393d`).
+- deliverables:
+  - Plan 1 (`.agents/plans/2026-12-28-05-rpa-sim-precision-architecture.md`): 14-citation relative-literature synthesis (SIM Table 8 + Appendices A-F, Harness², SkillHone, ModularRSI, Harmony Harness, RRSI, Life-Harness, Better Harnesses/SLMs, Memory Transfer Learning, Rethinking Evaluation/Continual Forgetting, HarnessBank/AHE/CIG, ReasoningBank/ACE, Adaptive Auto-Harness/Evo-Harness, SOTERIA/OutfitterBench/Google EGM), complete RPA blocks pseudo-code across all 5 surfaces, and 10 code-verified defects.
+  - Plan 2 (`.agents/plans/2026-12-28-05-cross-agent-sim-rpa-synthesis.md`): Cross-agent audit & best-of-breed harvest matrix across PRs #84-#88 + this PR, 5 explicit contradiction adjudications, and Wave 0-4 full-implementation plan.
+  - Pre-merge blocker suggestion (`.agents/suggestions/2026-12-28-05-pr87-fleet-ci-and-sim-gaps.md`): documents PR #87's fleet-breaking consumer-repo CI step in `opsec-pr-gate.yml`, fail-open `git show` exception, missing 9 harness paths, `AGENTS.sig` hash-only warning, and retired `prime-profile.json` v1 keys.
+  - Precision implementation slice: `ainish-context sim-show [P<id>]` fast-path verb with alias resolution; 3-tier E.4.1 micro-evidence compact `[sim]` hit; non-starving invariants budget share + true unused surplus rollover + single `read_state()`; exact-file (`+4`) + rationale + prior-attempt file scoring; unresolved prior-missed tracking; narrowed `ACCEPTANCE_MARKERS`; `GoldfishSimSelector` in `--context-review-packet`; Cold-Tier `SIM.md`/`EXPERIENCE.md` indexing; fixed `verify.py` `api_token_literal` regex false positive on `ghost-layer-injector`; SIM/non-starvation probes in `scripts/bench-context.py`; DOX updates in `llms.txt` and `.agents/context-log/llms.txt`; off-compiler SIM `P2` attempt 1 recorded via `ainish-context sim-append`.
+- verification:
+  - `python3 -m unittest discover -s src/context/tests -p 'test_*.py'`: 163/163 PASS.
+  - `python3 scripts/bench-context.py`: 9/9 tasks recall=1.000, scaffold=1.000, hijacks=0/9, injection=3/3, GTS=2/2, v2 probes=5/5 (`sim_micro_evidence_and_goldfish=True`).
+  - `ainish-context sim-validate` + `ainish-context sim-show P2`: valid (2 problems, 3 attempts), full scrubbed read-back verified.
+  - Live read-back of `--context` at default (1200/180) and `--profile compact` (900/135): `[sim] P2` E.4.1 micro-evidence + live memory gotcha + staged skill render cleanly; `sim.json` SHA-256 byte-identical.
+  - Live read-back of `--context-review-packet --diff --base origin/main`: both `[sim] P2` and `[sim] P1` surface inside `## active_invariants`.
+  - `bash scripts/test-pqc-dist.sh`: 471/471 PASS (`AGENTS.md` = 160/160 lines; `.agents/canonical/AGENTS.sig` restored in worktree after test run).
+  - `node scripts/opsec/opsec-gate.mjs --pr --base origin/main --head HEAD` + `ainish-context context-verify --base origin/main --json`: PASS, 0 blocking findings.
+- rebuild_verdict: no-rebuild-needed (ainish-coder ships no long-running server).
