@@ -28,6 +28,7 @@ if str(CONTEXT_DIR) not in sys.path:
 
 import engine  # noqa: E402
 import index as ctx_index  # noqa: E402
+import sim as ctx_sim  # noqa: E402
 import verify as ctx_verify  # noqa: E402
 
 TASKS: List[Dict[str, Any]] = [
@@ -387,7 +388,73 @@ def _check_v2_probes() -> Dict[str, Any]:
         if ok4:
             passed += 1
 
-    return {"supported": True, "passed": passed, "total": 4, "details": details}
+    # Probe 5: SIM E.4.1 micro-evidence at compact cap, sibling gotcha non-starvation,
+    # near-miss silence, and Goldfish review-packet SIM selector.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for cmd in (
+            ["git", "init", "-b", "main"],
+            ["git", "config", "user.name", "Bench"],
+            ["git", "config", "user.email", "bench@example.invalid"],
+        ):
+            subprocess.run(cmd, cwd=str(root), check=True, capture_output=True, stdin=subprocess.DEVNULL)
+        (root / "AGENTS.md").write_text("# AGENTS\nContract.\n", encoding="utf-8")
+        (root / "src").mkdir(parents=True)
+        (root / ".agents" / "memories").mkdir(parents=True)
+        (root / "src" / "router.py").write_text("def route_budget(x):\n    return x\n", encoding="utf-8")
+        (root / ".agents" / "memories" / "2026-12-28-05-memory.md").write_text(
+            "- 05:00 `src/router.py`: never let route_budget drop below 300 tokens.\n",
+            encoding="utf-8",
+        )
+        ctx_sim.seed_sim(root)
+        ctx_sim.append_attempt(
+            root,
+            name="route_budget starved sibling gotchas at compact cap",
+            attempt={
+                "round": 1,
+                "accepted": True,
+                "what": "Reserve 50% invariants sub-budget for SIM hits and keep micro-evidence",
+                "rationale": "Paper E.4.1 requires rationale and outcome even at 135-token compact cap",
+                "files": ["src/router.py"],
+                "predicted": ["compact-micro-evidence", "gotcha-preserved"],
+                "fixed": ["compact-micro-evidence"],
+                "missed": ["gotcha-preserved"],
+                "passed": 1,
+                "total": 2,
+                "domain": "context-compiler",
+                "benchmark": "bench-context.py",
+                "policy": "deterministic-v2",
+                "harness_generation": 0,
+                "recorded_at": "2026-12-28T05:20:00Z",
+            },
+        )
+        subprocess.run(["git", "add", "-A"], cwd=str(root), check=True, capture_output=True, stdin=subprocess.DEVNULL)
+        subprocess.run(["git", "commit", "-m", "init"], cwd=str(root), check=True, capture_output=True, stdin=subprocess.DEVNULL)
+        subprocess.run(["git", "checkout", "-b", "feat/router"], cwd=str(root), check=True, capture_output=True, stdin=subprocess.DEVNULL)
+        (root / "src" / "router.py").write_text("def route_budget(x):\n    return max(300, x)\n", encoding="utf-8")
+
+        inj = engine.run_context_command(
+            root, "Fix route_budget starved sibling gotchas in src/router.py", profile="compact", read_only=True
+        )
+        text = engine.render_injection_text(inj)
+        near_miss = engine.render_injection_text(
+            engine.run_context_command(root, "add a badge to readme", profile="compact", read_only=True)
+        )
+        pkt = ctx_verify.build_review_packet(root, mode="diff", base_ref="main", budget=1400)
+        pkt_text = ctx_verify.render_review_packet_text(pkt)
+        ok5 = (
+            "[sim] P1" in text
+            and "why:" in text
+            and "ainish-context sim-show P1" in text
+            and "below 300 tokens" in text
+            and "[sim] P" not in near_miss
+            and "[sim] P1" in pkt_text
+        )
+        details["sim_micro_evidence_and_goldfish"] = ok5
+        if ok5:
+            passed += 1
+
+    return {"supported": True, "passed": passed, "total": 5, "details": details}
 
 
 def run_benchmark(repo_root: Path) -> Dict[str, Any]:

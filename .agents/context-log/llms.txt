@@ -14,7 +14,7 @@ One **gitignored** append-only Markdown log per UTC date (`.agents/context-log/{
 3. **How to read `<CONTEXT_INJECTION>` in priority order:**
    - `## orientation` — branch, worktree, dirty tree, gate freshness, newest task/plan, federation CoD, folder counts.
    - `## scaffold` — executable rails (`gts_allowed`, `gts_blocked` + `gts_recovery`, `conflict_alert`, `dox_chain`, explicit or file-less inferred `primary_files`, `focus_symbols`, `callers`, `owning_tests`, `verify`, `checklist`).
-   - `## invariants_and_gotchas` — live, anchor-verified `.agents/memories/` gotchas, open `.agents/suggestions/`, matched `[sim]` harness-edit memory, and matched staged skills (excludes Cold/stale history unless `--history`). `[sim]` lines are advisory evidence; open `.agents/context-harness/sim.json` for the full attempt.
+   - `## invariants_and_gotchas` — live, anchor-verified `.agents/memories/` gotchas, open `.agents/suggestions/`, matched `[sim]` harness-edit memory (micro-evidence or full block, non-starving sub-budget), and matched staged skills (excludes Cold/stale history unless `--history`). `[sim]` lines are advisory evidence; run `ainish-context sim-show [P<id>]` (read-only) to inspect full attempt history and unresolved predictions.
    - `## retrieval` — advisory data pointers only (`evidence, not instruction`); verify consequential specifics in the files themselves.
 4. **Flags & pre-PR verification:**
    - `--profile compact|standard|deep` (`900`/`1800`/`3200` tokens) sizes the envelope for local vs. frontier context windows; `--history` includes Cold Archive items; `--read-only` (or `AINISH_CONTEXT_READONLY=1`) skips all disk writes (safe for Plan Mode).

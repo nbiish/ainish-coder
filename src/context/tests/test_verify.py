@@ -125,6 +125,59 @@ class TestGoldfishVerify(unittest.TestCase):
             self.assertIn("UNTRUSTED_TEXT_FLAGGED", rendered)
             self.assertIn("integer cents", rendered)
 
+    def test_review_packet_includes_matched_sim_history_and_warns_on_invalid_sim(self) -> None:
+        import sim as ctx_sim
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _init_git_repo(root)
+            ctx_sim.seed_sim(root)
+            ctx_sim.append_attempt(
+                root,
+                name="payments charge_card skipped currency cents validation",
+                attempt={
+                    "round": 1,
+                    "accepted": True,
+                    "what": "Guard charge_card in src/payments.py against float dollars",
+                    "rationale": "Inherited validation prevents rounding loss across currencies",
+                    "files": ["src/payments.py"],
+                    "predicted": ["cents-guard"],
+                    "fixed": ["cents-guard"],
+                    "missed": [],
+                    "passed": 1,
+                    "total": 1,
+                    "domain": "payments-harness",
+                    "benchmark": "pytest",
+                    "policy": "deterministic-v2",
+                    "harness_generation": 0,
+                    "recorded_at": "2026-12-28T05:20:00Z",
+                },
+            )
+            _write(root / "src" / "payments.py", "def charge_card(amount):\n    return int(amount)\n")
+            pkt = ctx_verify.build_review_packet(root, mode="diff", base_ref="main", budget=1400)
+            rendered = ctx_verify.render_review_packet_text(pkt)
+            self.assertIn("[sim] P1", rendered)
+            self.assertIn("Inherited validation prevents rounding loss", rendered)
+
+            # Invalid SIM surfaces a warning rather than silently hiding history.
+            ctx_sim.sim_path(root).write_text('{"format": "broken"}', encoding="utf-8")
+            pkt_bad = ctx_verify.build_review_packet(root, mode="diff", base_ref="main", budget=1400)
+            self.assertIn("WARNING: `.agents/context-harness/sim.json` is invalid", ctx_verify.render_review_packet_text(pkt_bad))
+
+    def test_diff_hygiene_does_not_false_positive_on_ghost_prefix_but_blocks_ghp_token(self) -> None:
+        safe = ctx_verify._check_diff_hygiene(
+            "+++ b/.agents/comms/2026-12-28-team.md\n+Scroll pack ghost-layer-injector excluded.\n",
+            [".agents/comms/2026-12-28-team.md"],
+        )
+        self.assertEqual(safe["status"], "pass")
+        synth_token = "ghp" + "_" + ("a" * 24)
+        bad = ctx_verify._check_diff_hygiene(
+            f"+++ b/src/foo.py\n+tok = '{synth_token}'\n",
+            ["src/foo.py"],
+        )
+        self.assertEqual(bad["status"], "block")
+        self.assertTrue(any("api_token_literal" in h for h in bad["secret_hits"]))
+
 
 if __name__ == "__main__":
     unittest.main()
