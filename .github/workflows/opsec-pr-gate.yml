@@ -107,6 +107,10 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
+          if [ ! -f "src/context/engine.py" ]; then
+            echo "SIM contract: skipped (consumer repository without local src/context/engine.py)"
+            exit 0
+          fi
           python3 src/context/engine.py sim-validate
           python3 - <<'PY'
           import json, os, subprocess, sys
@@ -116,8 +120,14 @@ jobs:
               capture_output=True, text=True,
           )
           # context-verify exits 1 on any blocking verdict (e.g. PLAN_EXISTS);
-          # only the SIM contract check is a gate here.
-          report = json.loads(run.stdout)
+          # only the SIM contract check is a gate here, but non-JSON output fails closed.
+          try:
+              report = json.loads(run.stdout)
+          except ValueError as exc:
+              print(f"::error::context-verify returned non-JSON output (rc={run.returncode}): {exc}")
+              if run.stderr:
+                  print(run.stderr, file=sys.stderr)
+              sys.exit(1)
           blocked = [b for b in report.get("blocking", [])
                      if b.get("check") == "sim_append_required"]
           if blocked:

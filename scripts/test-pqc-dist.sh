@@ -665,7 +665,7 @@ echo "== security is one skill and context orchestration is a command =="
 # Four packs split security by domain, so an agent had to know in advance which
 # one a task belonged to before loading any rules. One skill removes that guess.
 SEC_DIR="${REPO}/skills-to-distribute/skills/ainish-security"
-for gone in code-security llm-security production-security context-orchestration orchestrate-subagent-masters; do
+for gone in code-security llm-security production-security context-orchestration orchestrate-subagent-masters aiRPC; do
     if [[ -d "${REPO}/skills-to-distribute/skills/${gone}" ]]; then
         not_ok "retired pack removed: $gone"
     else
@@ -688,7 +688,9 @@ check "no live surface recommends the retired skill" "$live_refs" "0"
 contains "skills index documents the retirement" "$(cat "${REPO}/skills-to-distribute/skills/llms.txt")" 'skill is retired'
 # Cleanup lists must name every retired pack, or a target that still carries one keeps it forever.
 contains "deploy sweeps context-orchestration" "$(cat "${REPO}/src/deploy_skills.sh")" "context-orchestration orchestrate-subagent-masters"
+contains "deploy sweeps renamed aiRPC" "$(cat "${REPO}/src/deploy_skills.sh")" "orchestrate-subagent-masters aiRPC"
 contains "selection excludes context-orchestration" "$(cat "${REPO}/src/skills_selection.sh")" "context-orchestration|orchestrate-subagent-masters"
+contains "selection excludes renamed aiRPC" "$(cat "${REPO}/src/skills_selection.sh")" "orchestrate-subagent-masters|aiRPC"
 for kept in SKILL.md references/code-and-infrastructure.md references/ai-and-agentic.md \
             references/governance-and-cryptography.md references/deployable-standards.md; do
     if [[ -f "${SEC_DIR}/${kept}" ]]; then
@@ -2045,6 +2047,10 @@ contains "distributed opsec-pr-gate pins checkout by SHA" \
     "$(cat "${IDDEPLOY}/.github/workflows/opsec-pr-gate.yml")" "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
 contains "distributed opsec-pr-gate runs actionlint+zizmor" \
     "$(cat "${IDDEPLOY}/.github/workflows/opsec-pr-gate.yml")" "workflow-hardening"
+contains "distributed opsec-pr-gate guards consumer repos lacking engine.py" \
+    "$(cat "${IDDEPLOY}/.github/workflows/opsec-pr-gate.yml")" 'if [ ! -f "src/context/engine.py" ]; then'
+check "scratch consumer opsec-pr-gate SIM guard exits 0 without engine.py" \
+    "$(cd "${IDDEPLOY}" && bash -c 'if [ ! -f "src/context/engine.py" ]; then exit 0; fi; exit 1'; echo $?)" "0"
 contains "distributed supply-chain workflow audits Cargo.lock" \
     "$(cat "${IDDEPLOY}/.github/workflows/security-supply-chain.yml")" "cargo-audit"
 check "rules deploy seeded SECURITY.md" \

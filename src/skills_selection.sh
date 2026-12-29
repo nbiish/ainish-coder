@@ -75,7 +75,7 @@ skills_selection_env_guard() {
 _skill_channel_excluded() {
     case "$1" in
         .scrolls*|8thfire-scrolls|ghost-layer-injector|.ainish-ingest.*) return 0 ;;
-        code-security|llm-security|production-security|context-orchestration|orchestrate-subagent-masters) return 0 ;;
+        code-security|llm-security|production-security|context-orchestration|orchestrate-subagent-masters|aiRPC) return 0 ;;
         *) return 1 ;;
     esac
 }
