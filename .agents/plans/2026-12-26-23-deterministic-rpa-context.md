@@ -22,7 +22,7 @@ todos:
     status: completed
   - id: airpa-rename
     content: "After PR #84 merges: rename the distributed aiRPC skill to aiRPA on its own branch/PR (skills-to-distribute, docs, dist tests)"
-    status: pending
+    status: completed
 isProject: false
 ---
 

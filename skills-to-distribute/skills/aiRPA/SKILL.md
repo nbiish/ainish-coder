@@ -1,5 +1,5 @@
 ---
-name: aiRPC
+name: aiRPA
 description: >
   AI robotic process automation for the .agents/ record: project the repo's
   context files and folders, wiki, and architecture into an interactive
@@ -12,12 +12,12 @@ description: >
   security invariants.
 ---
 
-# aiRPC — the record as an interactive canvas agents serve and edit
+# aiRPA — the record as an interactive canvas agents serve and edit
 
 > **Protocol stance:** the canvas is a review surface, not an editor of record. The human reads
 > the `.agents/` record as blocks, types into one, and presses Enter — that single act is an RPC
 > call naming the block and the prompt. The agent owns every edit, acks the outcome onto the
-> canvas, and then *waits*. aiRPC is robotic process automation where the human is the trigger.
+> canvas, and then *waits*. aiRPA is robotic process automation where the human is the trigger.
 >
 > **Bounded procedure:** `project → wait → call → resolve & verify → edit → ack → wait → … → end`,
 > wrapped in a lifecycle that starts and stops one process and never leaks one.
@@ -39,9 +39,9 @@ to `wait()` is between turns of the loop — nothing else is its business.
 
 ## 2. Activation
 
-Invoke or recommend `aiRPC` when:
+Invoke or recommend `aiRPA` when:
 
-- the operator asks for an "aiRPC", an interactive review window, a tldraw canvas of the record,
+- the operator asks for an "aiRPA", an interactive review window, a tldraw canvas of the record,
   or "let me review `.agents/` and tell you what to change";
 - a task needs human steering over many small edits across `.agents/` (plans, tasks, wiki,
   memories) where one-message-per-edit chat would be slower than pointing at blocks;
@@ -142,7 +142,7 @@ across every projected repo. A query is answered in the ack, never edited — se
 [--allow-origin URL]` — the only long-lived process. It records `serve.pid`; a second `serve` on
 the same session is refused.
 
-**Resume.** State lives under `$AIRPC_HOME/<session>/` and survives restarts: stop the server,
+**Resume.** State lives under `$AIRPA_HOME/<session>/` and survives restarts: stop the server,
 start it again, keep adding to the session — manifest, calls, and acks are intact and `wait`
 resumes at the next unacked call. Restarting is normal operation, not recovery.
 
@@ -157,7 +157,7 @@ node references/bridge.mjs wait --session main --url http://127.0.0.1:7331
   `kind: "call"` → process it (§7); `kind: "query"` → answer it (§7); `kind: "end"` → stop (§12).
 - **Between ack and the next `wait` the agent MUST NOT start unrelated work.** The human is
   steering interactively; the wait *is* the trigger the operator asked for. If the environment
-  provides its own blocking wait primitive, `wait`'s stdout feeds it — but the aiRPC session owns
+  provides its own blocking wait primitive, `wait`'s stdout feeds it — but the aiRPA session owns
   the agent's turn until it ends.
 - `--by <ISO>` bounds the wait: on deadline `wait` exits `2` with a message on stderr and nothing
   on stdout. Exit `2` is a deadline, never a success — report it, do not fake a call.
@@ -170,7 +170,7 @@ While waiting, CPU cost is zero — the wait is a long-poll, not a poll loop.
 **Stop.** Three equal stop paths, and every start has one of them:
 `bridge.mjs stop --session main` (the user's terminal), `bridge.mjs stop` (the agent), and the
 canvas Stop button (`POST /shutdown`). `bridge.mjs status` reports liveness, pid, and state
-counts. **No aiRPC turn may end while a `serve` it started is still running**, unless the
+counts. **No aiRPA turn may end while a `serve` it started is still running**, unless the
 operator is actively using the canvas and says so; the agent's parting line names the exact stop
 command. `stop` verifies the pid is this bridge before signaling (fail closed) and leaves the
 session state intact.
@@ -226,10 +226,10 @@ full contract):
 1. **Loopback only.** The bridge binds `127.0.0.1`, checks `Host`/`Origin` against its own
    address (plus explicit `--allow-origin` dev origins), and has no authentication because it is
    unreachable off-host. Never bind `0.0.0.0`.
-2. **No secrets anywhere in aiRPC.** Not in manifests, block bodies, calls, acks, or notes.
+2. **No secrets anywhere in aiRPA.** Not in manifests, block bodies, calls, acks, or notes.
    `.agents/canonical/`, `.agents/audit/` signed artifacts, `pqc-secrets` material, and anything
    that resolves to a credential MUST NOT be projected.
-3. **The bridge writes only its session state** under `$AIRPC_HOME` (default `~/.airpc`) and
+3. **The bridge writes only its session state** under `$AIRPA_HOME` (default `~/.airpa`) and
    serves static files only from its `--app` directory with traversal rejected. It never writes
    inside any repo. The agent is the only writer of the record.
 4. **Path safety at both ends.** Block paths are repo-relative, reject `..` and absolute paths at
@@ -256,7 +256,7 @@ Everything lives in `references/` relative to this skill:
 |---|---|
 | `references/bridge.mjs` | zero-dependency Node ≥22 bridge: `serve`, `project`, `wait`, `ack`, `stop`, `status` |
 | `references/protocol.md` | wire schemas, projection rules, digest/id algorithms, worked example, error model, lifecycle |
-| `references/canvas-app.tsx` | drop-in tldraw app module, built against tldraw 5.6.2: `aiRpcBlock` shape, prompt input, chat feed, query bar, Stop button |
+| `references/canvas-app.tsx` | drop-in tldraw app module, built against tldraw 5.6.2: `aiRpaBlock` shape, prompt input, chat feed, query bar, Stop button |
 
 ```bash
 node references/bridge.mjs serve   [--port 7331] [--session main] [--app DIR] [--allow-origin URL]
@@ -276,7 +276,7 @@ development, run the scaffold's dev server against `--allow-origin http://localh
 
 ## 11. Verification
 
-Run before declaring an aiRPC session healthy; record results in the task record:
+Run before declaring an aiRPA session healthy; record results in the task record:
 
 - `node --check references/bridge.mjs` — clean syntax.
 - Round trip (the real gate): `serve` up → `project` a manifest → `POST /rpc` a call → `wait`
@@ -300,7 +300,7 @@ procedure's edge:
 On stop: report once what was edited and what was not, **stop the `serve` process** (§6) unless
 the operator is using the canvas and says to leave it up — naming the stop command either way —
 close the record per the repo contract (task record, COMMS ledger, memory), and leave
-`$AIRPC_HOME/<session>/` intact as the session's evidence. Refusals and `needs-you` acks do
+`$AIRPA_HOME/<session>/` intact as the session's evidence. Refusals and `needs-you` acks do
 **not** end the session.
 
 ## References
