@@ -10,7 +10,7 @@ Memory belongs to the harness optimizer, not the task-solving policy.
 ## P1: --context could not see past harness edits, so a fresh agent repeated or second-guessed them
 
 - opened_round: 1
-- attempts: 2
+- attempts: 3
 
 ### Attempt 1 (round 1)
 
@@ -35,3 +35,15 @@ Memory belongs to the harness optimizer, not the task-solving policy.
 - missed: (none)
 - passed/total: 5/5
 - provenance: domain=context-compiler; benchmark=unittest 23/23 + 156/156; scripts/test-pqc-dist.sh 471/471; end-to-end default route [sim] hit; opsec-gate [pr] PASS; policy=deterministic-v2; harness_generation=0; recorded_at=2026-12-27T19:48:00Z
+
+### Attempt 3 (round 3)
+
+- accepted: true
+- what: Enforce AGENTS.md #8 in --context-verify and the managed PR OpSec workflow; fail sim-validate on SIM.md drift; repair wrong sim-append CLI examples and stale post-#84 dossier/plan claims
+- rationale: Comprehensive review found CloseHarnessEdit was convention-only with no CI/verify gate, sim.json/SIM.md drift unchecked, and both documented sim-append examples wrong. Deterministic verification now compares SIM attempt signatures against the base ref and requires a new off-compiler attempt whenever harness-surface files change; SIM.md must equal render_markdown(sim.json).
+- files: src/context/verify.py, src/context/sim.py, src/context/engine.py, src/context/context_harness.py, .github/workflows/opsec-pr-gate.yml, .agents/context-harness/README.md
+- predicted: verify-blocks-harness-edit-without-sim, sim-validate-detects-md-drift, dist-471-pass, own-pr-passes-sim-contract
+- fixed: verify-blocks-harness-edit-without-sim, sim-validate-detects-md-drift, dist-471-pass, own-pr-passes-sim-contract
+- missed: (none)
+- passed/total: 4/4
+- provenance: domain=context-compiler; benchmark=unittest 159/159; scripts/test-pqc-dist.sh 471/471; --context-verify sim_contract PASS; sim-validate drift negative test; policy=deterministic-v2; harness_generation=0; recorded_at=2026-12-27T20:15:00Z
