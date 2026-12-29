@@ -1,4 +1,4 @@
-# aiRPC wire protocol — `v1`
+# aiRPA wire protocol — `v1`
 
 The complete contract between the tldraw canvas, the bridge, and the agent. Normative fields are
 listed exactly; every payload is a single JSON object, UTF-8, one JSON line per file record.
@@ -69,7 +69,7 @@ per-file cap, and the 6-newest files per record folder. Because the rules are de
 re-running projection after an edit yields the `new_digest` an ack must carry.
 
 Posting a manifest **replaces** the previous one. The bridge stores it at
-`$AIRPC_HOME/<session>/manifest.json` and appends a `project` event to `log.jsonl`.
+`$AIRPA_HOME/<session>/manifest.json` and appends a `project` event to `log.jsonl`.
 
 ## 3. Call — canvas → bridge (`POST /rpc`) → agent (`wait`)
 
@@ -107,7 +107,7 @@ Fired when the user presses Enter in a block's prompt input. Empty prompts are n
 A query MUST carry empty `path`/`block_id`/`digest` and a non-empty `anchor` (the question's
 title). See §6 for how an agent answers one.
 
-The bridge appends the call to `$AIRPC_HOME/<session>/inbox.jsonl` and returns `202` with
+The bridge appends the call to `$AIRPA_HOME/<session>/inbox.jsonl` and returns `202` with
 `{"ok": true, "id": …, "seq": n}`. `seq` is the 1-based line number in the inbox.
 
 ## 4. Ack — agent → bridge (`POST /ack`, `ack --file FILE`) → canvas (`GET /events`)
@@ -187,7 +187,7 @@ are `{"error": "…"}`. A failed request is never silently dropped or defaulted.
 ## 8. State layout and lifecycle
 
 ```
-$AIRPC_HOME/<session>/
+$AIRPA_HOME/<session>/
   manifest.json     current projection (replaced on each POST /project)
   inbox.jsonl       append-only: calls, queries, and end events, one JSON object per line
   log.jsonl         append-only: project/ack/end events with seq numbers

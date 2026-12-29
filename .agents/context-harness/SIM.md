@@ -10,7 +10,7 @@ Memory belongs to the harness optimizer, not the task-solving policy.
 ## P1: --context could not see past harness edits, so a fresh agent repeated or second-guessed them
 
 - opened_round: 1
-- attempts: 3
+- attempts: 4
 
 ### Attempt 1 (round 1)
 
@@ -47,3 +47,15 @@ Memory belongs to the harness optimizer, not the task-solving policy.
 - missed: (none)
 - passed/total: 4/4
 - provenance: domain=context-compiler; benchmark=unittest 159/159; scripts/test-pqc-dist.sh 471/471; --context-verify sim_contract PASS; sim-validate drift negative test; policy=deterministic-v2; harness_generation=0; recorded_at=2026-12-27T20:15:00Z
+
+### Attempt 4 (round 4)
+
+- accepted: true
+- what: Rename distributed aiRPC skill to aiRPA (directory, brand/env/state/shape identifiers, both skill indexes, memory and task records); keep wire /rpc endpoints
+- rationale: Operator-confirmed verbiage correction: RPA (robot process automation), never RPC, is the acronym for the deterministic context-priming blocks and the shipped skill. Rebrand without breaking protocol v1 HTTP endpoints.
+- files: skills-to-distribute/skills/aiRPA/SKILL.md, skills-to-distribute/skills/aiRPA/references/bridge.mjs, skills-to-distribute/skills/aiRPA/references/canvas-app.tsx, skills-to-distribute/skills/aiRPA/references/protocol.md, skills-to-distribute/skills/llms.txt, .agents/skills/llms.txt
+- predicted: no-live-airpc-brand-refs, bridge-live-smoke-pass, dist-471-pass, sim-contract-pass
+- fixed: no-live-airpc-brand-refs, bridge-live-smoke-pass, dist-471-pass, sim-contract-pass
+- missed: (none)
+- passed/total: 4/4
+- provenance: domain=context-compiler; benchmark=node --check bridge.mjs; live serve/status/stop smoke under AIRPA_HOME; scripts/test-pqc-dist.sh 471/471; --context-verify sim_contract PASS; policy=deterministic-v2; harness_generation=0; recorded_at=2026-12-29T03:40:00Z

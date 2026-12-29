@@ -15,4 +15,4 @@
   - Both documented `sim-append` examples repaired to the real CLI (`--stdin` with `{name, attempt}` envelope, or full flag form); `--json` noted as output-only.
   - Dogfooded: this PR's own harness edits blocked `sim_append_required` until P1 attempt 3 was recorded via `ainish-context sim-append --stdin`; then `sim_contract: pass`, `new_attempts: 1`.
   - Gates: `python3 -m unittest discover -s src/context/tests -p 'test_*.py'` 159/159; `bash scripts/test-pqc-dist.sh` 471/471 PASS; `node scripts/opsec/opsec-gate.mjs --pr --base origin/main --head HEAD` PASS (0 active findings across 29 rules); `ainish-context sim-validate` valid; `--context-verify --base origin/main --json` sim_contract pass.
-- follow-up: remaining roadmap items in `.agents/plans/2026-12-27-19-sim-crsi-comprehensive-review.md` (P0-2 SIM signing, P1-1 lifecycle, P2 provenance-aware matching / eval ledger, `aiRPC → aiRPA` rename).
+- follow-up: remaining roadmap items in `.agents/plans/2026-12-27-19-sim-crsi-comprehensive-review.md` (P0-2 SIM signing, P1-1 lifecycle, P2 provenance-aware matching / eval ledger); `aiRPC → aiRPA` rename landed on `chore/airpa-rename`.

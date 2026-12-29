@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// aiRPC bridge v1 — zero-dependency transport between the tldraw canvas and one waiting agent.
+// aiRPA bridge v1 — zero-dependency transport between the tldraw canvas and one waiting agent.
 // Requires Node >= 22 (Promise.withResolvers).
 //
 //   node bridge.mjs serve   [--port 7331] [--session main] [--app DIR]
@@ -10,9 +10,9 @@
 //   node bridge.mjs status  [--session main]
 //
 // Exit codes: 0 = success (wait: one event printed on stdout), 2 = --by deadline expired (wait),
-// 1 = hard error. State: $AIRPC_HOME/<session>/{manifest.json,inbox.jsonl,log.jsonl,consumer.lock,
+// 1 = hard error. State: $AIRPA_HOME/<session>/{manifest.json,inbox.jsonl,log.jsonl,consumer.lock,
 // serve.pid}. State survives restarts: stop the server, start it again, keep adding to the session.
-// Security: binds 127.0.0.1 only, checks Host/Origin, writes only under $AIRPC_HOME, serves static
+// Security: binds 127.0.0.1 only, checks Host/Origin, writes only under $AIRPA_HOME, serves static
 // files only from --app with path traversal rejected.
 import { createServer } from 'node:http'
 import {
@@ -24,7 +24,7 @@ import { homedir } from 'node:os'
 import { createHash, randomUUID } from 'node:crypto'
 import { execSync } from 'node:child_process'
 
-const HOME = process.env.AIRPC_HOME || join(homedir(), '.airpc')
+const HOME = process.env.AIRPA_HOME || join(homedir(), '.airpa')
 const DEFAULT_URL = 'http://127.0.0.1:7331'
 const VERSION = 1
 const LONGPOLL_MS = 25_000
@@ -48,7 +48,7 @@ function parseArgs(argv) {
 }
 
 function die(msg) {
-  process.stderr.write(`airpc: ${msg}\n`)
+  process.stderr.write(`airpa: ${msg}\n`)
   process.exit(1)
 }
 
@@ -294,7 +294,7 @@ async function serve(args) {
     try { rmSync(pidFile) } catch { /* already gone */ }
     server.close(() => process.exit(0))
     setTimeout(() => process.exit(0), 1000).unref()
-    if (signal) process.stderr.write(`airpc: session "${session}" stopped (${signal})\n`)
+    if (signal) process.stderr.write(`airpa: session "${session}" stopped (${signal})\n`)
   }
   process.on('SIGTERM', () => shutdown('SIGTERM'))
   process.on('SIGINT', () => shutdown('SIGINT'))
@@ -416,7 +416,7 @@ async function serve(args) {
     }
   })
   server.listen(port, '127.0.0.1', () => {
-    process.stdout.write(`airpc: serving session "${session}" on http://127.0.0.1:${port}${appDir ? ` (app: ${appDir})` : ''}\n`)
+    process.stdout.write(`airpa: serving session "${session}" on http://127.0.0.1:${port}${appDir ? ` (app: ${appDir})` : ''}\n`)
   })
 }
 
@@ -476,7 +476,7 @@ async function waitCmd(args) {
   const deadlineMs = args.by ? Date.parse(String(args.by)) : Infinity
   if (Number.isNaN(deadlineMs)) die('wait: --by is not a valid ISO time')
 
-  // single consumer: claim consumer.lock for this session (in $AIRPC_HOME, not the repo)
+  // single consumer: claim consumer.lock for this session (in $AIRPA_HOME, not the repo)
   const dir = ensureSession(session)
   const lock = join(dir, 'consumer.lock')
   try {
@@ -495,7 +495,7 @@ async function waitCmd(args) {
   for (;;) {
     const remaining = deadlineMs - Date.now()
     if (remaining <= 0) {
-      process.stderr.write(`airpc: --by deadline expired with no response for session "${session}"\n`)
+      process.stderr.write(`airpa: --by deadline expired with no response for session "${session}"\n`)
       release()
       process.exit(2)
     }
@@ -506,7 +506,7 @@ async function waitCmd(args) {
       rows = await res.json()
     } catch (e) {
       if (Date.now() >= deadlineMs) {
-        process.stderr.write(`airpc: --by deadline expired with no response for session "${session}"\n`)
+        process.stderr.write(`airpa: --by deadline expired with no response for session "${session}"\n`)
         release()
         process.exit(2)
       }
@@ -533,32 +533,32 @@ function stopCmd(args) {
   const session = String(args.session ?? 'main')
   const pidFile = join(sessionDir(session), 'serve.pid')
   if (!existsSync(pidFile)) {
-    process.stdout.write(`airpc: session "${session}" is not running\n`)
+    process.stdout.write(`airpa: session "${session}" is not running\n`)
     return
   }
   let rec
   try { rec = JSON.parse(readFileSync(pidFile, 'utf8')) } catch { die('stop: malformed serve.pid') }
   try { process.kill(rec.pid, 0) } catch {
     rmSync(pidFile, { force: true })
-    process.stdout.write(`airpc: session "${session}" is not running (stale pid file removed)\n`)
+    process.stdout.write(`airpa: session "${session}" is not running (stale pid file removed)\n`)
     return
   }
   // never signal a pid that is not this bridge (fail closed)
   let cmdline = ''
   try { cmdline = execSync(`ps -p ${rec.pid} -o command=`, { encoding: 'utf8' }) } catch { die('stop: cannot inspect pid') }
-  if (!cmdline.includes('bridge.mjs')) die(`stop: pid ${rec.pid} is not an aiRPC bridge; refusing to signal`)
+  if (!cmdline.includes('bridge.mjs')) die(`stop: pid ${rec.pid} is not an aiRPA bridge; refusing to signal`)
   process.kill(rec.pid, 'SIGTERM')
   for (let i = 0; i < 50; i++) {
     try { process.kill(rec.pid, 0) } catch {
       rmSync(pidFile, { force: true })
-      process.stdout.write(`airpc: session "${session}" stopped (pid ${rec.pid})\n`)
+      process.stdout.write(`airpa: session "${session}" stopped (pid ${rec.pid})\n`)
       return
     }
     execSync('sleep 0.1')
   }
   process.kill(rec.pid, 'SIGKILL')
   rmSync(pidFile, { force: true })
-  process.stdout.write(`airpc: session "${session}" killed (pid ${rec.pid} ignored SIGTERM)\n`)
+  process.stdout.write(`airpa: session "${session}" killed (pid ${rec.pid} ignored SIGTERM)\n`)
 }
 
 function statusCmd(args) {

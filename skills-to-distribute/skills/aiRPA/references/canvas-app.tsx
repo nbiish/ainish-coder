@@ -1,5 +1,5 @@
-// aiRPC canvas — drop-in App.tsx for a `npm create tldraw@latest` scaffold.
-// Renders the aiRPC manifest as tldraw blocks with per-block prompt inputs;
+// aiRPA canvas — drop-in App.tsx for a `npm create tldraw@latest` scaffold.
+// Renders the aiRPA manifest as tldraw blocks with per-block prompt inputs;
 // Enter sends the call (repo + block identity + prompt) to the bridge; the
 // side panel is the chat feed across repos and queries, with a query bar and
 // a Stop button that shuts the bridge down. Built and browser-verified against
@@ -66,7 +66,7 @@ type WireState = {
 
 // ---- shape ----
 
-type AiRpcBlockProps = {
+type AiRpaBlockProps = {
 	w: number
 	h: number
 	blockId: string
@@ -82,12 +82,12 @@ type AiRpcBlockProps = {
 	body: string
 }
 
-type AiRpcBlockShape = TLBaseShape<'aiRpcBlock', AiRpcBlockProps>
+type AiRpaBlockShape = TLBaseShape<'aiRpaBlock', AiRpaBlockProps>
 
-class AiRpcBlockShapeUtil extends ShapeUtil<AiRpcBlockShape> {
-	static override type = 'aiRpcBlock' as const
+class AiRpaBlockShapeUtil extends ShapeUtil<AiRpaBlockShape> {
+	static override type = 'aiRpaBlock' as const
 
-	getDefaultProps(): AiRpcBlockProps {
+	getDefaultProps(): AiRpaBlockProps {
 		return {
 			w: 380,
 			h: 220,
@@ -109,19 +109,19 @@ class AiRpcBlockShapeUtil extends ShapeUtil<AiRpcBlockShape> {
 		return true
 	}
 
-	getGeometry(shape: AiRpcBlockShape) {
+	getGeometry(shape: AiRpaBlockShape) {
 		return new Rectangle2d({ width: shape.props.w, height: shape.props.h, isFilled: true })
 	}
 
-	component(shape: AiRpcBlockShape) {
+	component(shape: AiRpaBlockShape) {
 		return (
 			<HTMLContainer style={{ pointerEvents: 'all' }}>
-				<AiRpcCard shape={shape} />
+				<AiRpaCard shape={shape} />
 			</HTMLContainer>
 		)
 	}
 
-	getIndicatorPath(shape: AiRpcBlockShape): Path2D {
+	getIndicatorPath(shape: AiRpaBlockShape): Path2D {
 		// tldraw v5 indicator API: a Path2D, not JSX (indicator() is a deprecated stub)
 		const path = new Path2D()
 		path.rect(0, 0, shape.props.w, shape.props.h)
@@ -129,7 +129,7 @@ class AiRpcBlockShapeUtil extends ShapeUtil<AiRpcBlockShape> {
 	}
 }
 
-function AiRpcCard({ shape }: { shape: AiRpcBlockShape }) {
+function AiRpaCard({ shape }: { shape: AiRpaBlockShape }) {
 	const editor = useEditor()
 	const { blockId, repo, path, anchor, title, kind, digest, status, summary, note, body } = shape.props
 	const [text, setText] = useState('')
@@ -140,9 +140,9 @@ function AiRpcCard({ shape }: { shape: AiRpcBlockShape }) {
 		if (!prompt || busy.current) return
 		busy.current = true
 		setText('')
-		editor.updateShape<AiRpcBlockShape>({
+		editor.updateShape<AiRpaBlockShape>({
 			id: shape.id,
-			type: 'aiRpcBlock',
+			type: 'aiRpaBlock',
 			props: { status: 'sent', summary: 'waiting for agent…' },
 		})
 		try {
@@ -162,9 +162,9 @@ function AiRpcCard({ shape }: { shape: AiRpcBlockShape }) {
 			})
 			if (!res.ok) throw new Error(`HTTP ${res.status}`)
 		} catch (e) {
-			editor.updateShape<AiRpcBlockShape>({
+			editor.updateShape<AiRpaBlockShape>({
 				id: shape.id,
-				type: 'aiRpcBlock',
+				type: 'aiRpaBlock',
 				props: { status: 'refused', summary: `call failed: ${String(e)}` },
 			})
 		} finally {
@@ -241,16 +241,16 @@ function AiRpcCard({ shape }: { shape: AiRpcBlockShape }) {
 
 function layout(editor: Editor, blocks: WireBlock[]) {
 	for (const s of editor.getCurrentPageShapes()) {
-		if (s.type === 'aiRpcBlock') editor.deleteShape(s.id)
+		if (s.type === 'aiRpaBlock') editor.deleteShape(s.id)
 	}
 	const laneY = new Map<number, number>()
 	for (const b of blocks) {
 		const lane = b.lane ?? 0
 		const y = laneY.get(lane) ?? 0
 		laneY.set(lane, y + 240)
-		editor.createShape<AiRpcBlockShape>({
+		editor.createShape<AiRpaBlockShape>({
 			id: createShapeId(b.id),
-			type: 'aiRpcBlock',
+			type: 'aiRpaBlock',
 			x: lane * 440,
 			y,
 			props: {
@@ -346,11 +346,11 @@ export default function App() {
 						setFeed((f) => f.map((it) => (it.id === row.call_id ? { ...it, ack } : it)))
 						if (row.block_id && editorRef.current) {
 							const shapeId = createShapeId(row.block_id)
-							const shape = editorRef.current.getShape<AiRpcBlockShape>(shapeId)
+							const shape = editorRef.current.getShape<AiRpaBlockShape>(shapeId)
 							if (shape) {
-								editorRef.current.updateShape<AiRpcBlockShape>({
+								editorRef.current.updateShape<AiRpaBlockShape>({
 									id: shapeId,
-									type: 'aiRpcBlock',
+									type: 'aiRpaBlock',
 									props: { status: ack.status, summary: ack.summary, note: ack.note },
 								})
 							}
@@ -406,7 +406,7 @@ export default function App() {
 	return (
 		<div style={{ position: 'fixed', inset: 0 }}>
 			<Tldraw
-				shapeUtils={[AiRpcBlockShapeUtil]}
+				shapeUtils={[AiRpaBlockShapeUtil]}
 				onMount={(editor) => {
 					editorRef.current = editor
 					editor.createShape({
@@ -415,7 +415,7 @@ export default function App() {
 						y: -300,
 						props: {
 							richText: toRichText(
-								'aiRPC — type into a block, Enter sends the call; the panel chats across repos and queries',
+								'aiRPA — type into a block, Enter sends the call; the panel chats across repos and queries',
 							),
 						},
 					})
@@ -444,7 +444,7 @@ export default function App() {
 				}}
 			>
 				<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-					<b style={{ fontSize: 13 }}>aiRPC chat</b>
+					<b style={{ fontSize: 13 }}>aiRPA chat</b>
 					<button onClick={() => void stopServer()} style={{ fontSize: 10 }}>
 						Stop server
 					</button>
