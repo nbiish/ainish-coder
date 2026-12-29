@@ -1,6 +1,6 @@
 # Task: High-Precision RPA Context Architecture, SIM Precision Slice, and Cross-Agent Synthesis Plan
 
-- status: done (branch:feat/rpa-sim-precision-and-plans; Draft PR pending review alongside #87 and #88)
+- status: done (branch:feat/rpa-sim-precision-and-plans; PR #89 updated onto origin/main 5ede3db89 with PR #88 decisions folded in; ready for human review after Lane 0 PR #96)
 - lane: research-harness
 - branch: feat/rpa-sim-precision-and-plans
 - worktree: ../ainish-coder-wt-rpa-sim-precision
@@ -14,9 +14,9 @@
   - Pre-merge blocker suggestion (`.agents/suggestions/2026-12-28-05-pr87-fleet-ci-and-sim-gaps.md`): documents PR #87's fleet-breaking consumer-repo CI step in `opsec-pr-gate.yml`, fail-open `git show` exception, missing 9 harness paths, `AGENTS.sig` hash-only warning, and retired `prime-profile.json` v1 keys.
   - Precision implementation slice: `ainish-context sim-show [P<id>]` fast-path verb with alias resolution; 3-tier E.4.1 micro-evidence compact `[sim]` hit; non-starving invariants budget share + true unused surplus rollover + single `read_state()`; exact-file (`+4`) + rationale + prior-attempt file scoring; unresolved prior-missed tracking; narrowed `ACCEPTANCE_MARKERS`; `GoldfishSimSelector` in `--context-review-packet`; Cold-Tier `SIM.md`/`EXPERIENCE.md` indexing; fixed `verify.py` `api_token_literal` regex false positive on `ghost-layer-injector`; SIM/non-starvation probes in `scripts/bench-context.py`; DOX updates in `llms.txt` and `.agents/context-log/llms.txt`; off-compiler SIM `P2` attempt 1 recorded via `ainish-context sim-append`.
 - verification:
-  - `python3 -m unittest discover -s src/context/tests -p 'test_*.py'`: 163/163 PASS.
+  - `python3 -m unittest discover -s src/context/tests -p 'test_*.py'`: 166/166 PASS (post-merge onto `origin/main` `5ede3db89`).
   - `python3 scripts/bench-context.py`: 9/9 tasks recall=1.000, scaffold=1.000, hijacks=0/9, injection=3/3, GTS=2/2, v2 probes=5/5 (`sim_micro_evidence_and_goldfish=True`).
-  - `ainish-context sim-validate` + `ainish-context sim-show P2`: valid (2 problems, 3 attempts), full scrubbed read-back verified.
+  - `ainish-context sim-validate --json` + `ainish-context sim-show P2`: `ok: true`, `problems: 2`, `sim_md_current: true`; full scrubbed read-back verified.
   - Live read-back of `--context` at default (1200/180) and `--profile compact` (900/135): `[sim] P2` E.4.1 micro-evidence + live memory gotcha + staged skill render cleanly; `sim.json` SHA-256 byte-identical.
   - Live read-back of `--context-review-packet --diff --base origin/main`: both `[sim] P2` and `[sim] P1` surface inside `## active_invariants`.
   - `bash scripts/test-pqc-dist.sh`: 471/471 PASS (`AGENTS.md` = 160/160 lines; `.agents/canonical/AGENTS.sig` restored in worktree after test run).

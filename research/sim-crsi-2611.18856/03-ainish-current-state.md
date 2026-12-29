@@ -44,3 +44,5 @@ Harness² (arXiv 2610.14224) lives at `research/context-priming-master/`. That i
 - `src/context/sim.py` plus `sim-status` / `sim-validate` / `sim-append`.
 
 What it does not change: generation 0 profile, staged skills, retired learn loop, `--context` envelope.
+
+> **Post-merge status (2026-12-27, `9be042991` + PR #85):** Pass 2 later added the deterministic `SimMatch` read path to `--context` (`[sim]` hits in `invariants_and_gotchas`, `sim:` status line in orientation) and seeded `sim.json` through `--rules`. Generation 0 profile, staged skills, and the retired learn loop are unchanged.

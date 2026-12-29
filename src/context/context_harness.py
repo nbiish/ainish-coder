@@ -1511,15 +1511,15 @@ def status(repo_root: Path) -> Dict[str, Any]:
 
 SEED_README = """# `.agents/context-harness/` — the per-repo context harness
 
-Written by `ainish-coder --rules` at generation 0.
+Written by `ainish-coder --rules` at generation 0. Harness-edit history is recorded off the compiler with `ainish-context sim-append`.
 
 | File | What it is |
 |---|---|
 | `prime-profile.json` | Bounded retrieval tuning for this repository only. Numbers and short token lists; nothing here can execute. |
 | `skills/<name>/` | STAGED skills. Reached only through `--context`, never auto-loaded. |
 | `EXPERIENCE.md` | Why the live generation is what it is, with the evidence behind it. |
-| `sim.json` | Harness-edit memory: why each edit was made, what it predicted, what was observed. Canonical store. |
-| `SIM.md` | Generated from `sim.json` for reading. Never hand-edit; re-render from the JSON. |
+| `sim.json` | Self-Improvement Memory: harness problems grouped by root cause, with rationale, predicted vs observed outcomes, and provenance. Canonical store (`ainish-rag/sim/v1`). |
+| `SIM.md` | Human render of `sim.json`. Generated; do not edit by hand. |
 | `history/` | Every past generation, immutable. |
 | `rejected/` | Proposals refused, with the condition that refused them. |
 
@@ -1532,8 +1532,13 @@ Read it through `ainish-coder --context "<task>"`: matched past edits appear as 
 Write it only off the compiler, after a change to the profile, staged skills, the `--context`
 compiler, or the distributed context contracts:
 
-    ainish-context sim-append '<root-cause name>' --json < attempt.json
+    python3 -c 'import json; print(json.dumps({"name": "root-cause hypothesis", "attempt": json.load(open("attempt.json"))}))' | ainish-context sim-append --stdin
     ainish-context sim-validate
+
+`--stdin` requires a `{name, attempt}` JSON envelope; `--json` is an output-only flag.
+Alternatively use `ainish-context sim-append --name '...' --round N --accepted --what '...'
+--rationale '...' --files '...' --predicted '...' --fixed '...' --passed N --total N
+--domain ... --benchmark ... --policy ... --harness-generation N`.
 
 `--context` never writes `sim.json`. A missing rationale, provenance, or prediction is refused.
 

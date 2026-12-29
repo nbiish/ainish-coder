@@ -2,6 +2,8 @@
 
 These are follow-ons. This task implements only the schema, validator, CLI, empty seed, and dossier.
 
+> **Post-merge status (2026-12-27, `9be042991` + PR #85):** Proposals #1, #2, and #3 landed — P1 records real harness edits in `sim.json`, `--context` surfaces budgeted `[sim]` hits, and `--rules` seeds an empty valid `sim.json` in consumer repos. #4 remains deferred to an operator decision on restoring LLM RSI.
+
 ## 1. Write SIM on real harness edits (highest, smallest)
 
 When `prime-profile.json`, a staged skill, or another harness file changes, append a SIM attempt with rationale, predicted probes, observed `bench-context.py` / `--context-verify` results, and provenance. Without writes, the schema stays empty and the paper's lesson is unused.

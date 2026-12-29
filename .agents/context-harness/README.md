@@ -1,6 +1,6 @@
 # `.agents/context-harness/` — the per-repo context harness
 
-Written by `ainish-coder --rules` at generation 0, and by `ainish-coder --context-learn` thereafter.
+Written by `ainish-coder --rules` at generation 0. Harness-edit history is recorded off the compiler with `ainish-context sim-append`.
 
 | File | What it is |
 |---|---|
@@ -20,7 +20,17 @@ Read it through `ainish-coder --context "<task>"` — matched past edits surface
 
     ainish-context sim-status
     ainish-context sim-validate
-    ainish-context sim-append --stdin < attempt.json
+    # --stdin takes a {name, attempt} envelope (see sim.json for required attempt fields):
+    python3 -c 'import json; print(json.dumps({"name": "root-cause hypothesis", "attempt": json.load(open("attempt.json"))}))' \
+      | ainish-context sim-append --stdin
+
+Or pass the fields directly (all flags required except optional `--missed`):
+
+    ainish-context sim-append --name 'root-cause hypothesis' --round 1 --accepted \
+      --what 'what changed' --rationale 'why' --files 'src/context/engine.py' \
+      --predicted 'probe-ok' --fixed 'probe-ok' --passed 1 --total 1 \
+      --domain context-compiler --benchmark 'unittest test_sim.py' \
+      --policy deterministic-v2 --harness-generation 0
 
 ## Rollback in three lines
 

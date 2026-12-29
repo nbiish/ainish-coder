@@ -90,6 +90,45 @@ class TestGoldfishVerify(unittest.TestCase):
             self.assertIn("tests/test_payments.py", rep["checks"]["blast_radius"]["owning_tests"])
             self.assertTrue(any("integer cents" in g["text"] for g in rep["gotchas"]))
 
+    def test_verify_blocks_harness_edit_without_sim_append(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _init_git_repo(root)
+            plan = _write(
+                root / ".agents" / "plans" / "2026-12-23-02-payments.md",
+                "---\nplan_format: ainish/plan/v1\nstatus: implementing\nbranch: feat/payments-check\n---\n"
+                "# Plan\n\n## 2. Anchor Facts\n- `src/payments.py` exists.\n\n## 5. Todos\n- [x] T1\n",
+            )
+            _write(
+                root / "AGENTS.md",
+                "# AGENTS\nContract.\n\n8. Record harness edits with `ainish-context sim-append`.\n",
+            )
+            rep = ctx_verify.run_verify(root, plan_path=plan, base_ref="main")
+            self.assertEqual(rep["verdict"], "block")
+            self.assertTrue(any(b["check"] == "sim_append_required" for b in rep["blocking"]))
+            self.assertIn("AGENTS.md", rep["checks"]["sim_contract"]["harness_edits"])
+            # Once a genuine new SIM attempt is recorded, the contract passes.
+            sys.path.insert(0, str(CONTEXT_DIR))
+            import sim as ctx_sim  # noqa: E402
+            self.assertTrue(ctx_sim.seed_sim(root)["ok"])
+            self.assertTrue(ctx_sim.append_attempt(
+                root,
+                name="harness edit needs a SIM attempt",
+                attempt={
+                    "round": 1, "accepted": True, "what": "Record the contract edit",
+                    "rationale": "AGENTS.md #8 requires an off-compiler record",
+                    "files": ["AGENTS.md"], "predicted": ["verify-passes"],
+                    "fixed": ["verify-passes"], "missed": [], "passed": 1, "total": 1,
+                    "domain": "context-compiler", "benchmark": "unittest test_verify.py",
+                    "policy": "deterministic-v2", "harness_generation": 0,
+                    "recorded_at": "2026-12-27T20:00:00Z",
+                },
+            )["ok"])
+            rep2 = ctx_verify.run_verify(root, plan_path=plan, base_ref="main")
+            self.assertEqual(rep2["checks"]["sim_contract"]["status"], "pass")
+            self.assertEqual(rep2["checks"]["sim_contract"]["new_attempts"], 1)
+            self.assertFalse(any(b["check"] == "sim_append_required" for b in rep2["blocking"]))
+
     def test_verify_blocks_bidi_trojan_source_in_diff(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

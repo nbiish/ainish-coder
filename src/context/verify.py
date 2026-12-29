@@ -13,6 +13,7 @@ Replaces fragile Hermes/remote LLM review loops with two zero-LLM, strictly read
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import subprocess
 from pathlib import Path
@@ -311,6 +312,84 @@ def _check_diff_hygiene(diff_text: str, changed_files: Sequence[str]) -> Dict[st
     }
 
 
+# AGENTS.md #8: these are harness-edit surfaces. A diff touching any of them must
+# record the change off the compiler via `ainish-context sim-append`.
+HARNESS_SURFACE_PATHS = (
+    "src/context/engine.py",
+    "src/context/sim.py",
+    "src/context/scaffold.py",
+    "src/context/context_harness.py",
+    "src/context/index.py",
+    ".agents/context-harness/prime-profile.json",
+    ".agents/context-harness/skills",
+    "skills-to-distribute/skills",
+    "AGENTS.md",
+    "llms.txt",
+    ".agents/llms.txt",
+)
+SIM_JSON_REL = ".agents/context-harness/sim.json"
+
+
+def _attempt_signature(data: Dict[str, Any]) -> Set[Tuple[Any, ...]]:
+    return {
+        (str(p.get("id") or ""), str(a.get("round") or ""), str(a.get("recorded_at") or ""),
+         str(a.get("what") or ""), str(a.get("rationale") or ""))
+        for p in (data.get("problems") or [])
+        for a in (p.get("attempts") or [])
+    }
+
+
+def _check_sim_contract(root: Path, changed_files: Sequence[str], base_ref: str) -> Dict[str, Any]:
+    """Enforce AGENTS.md #8 and fail closed on an invalid SIM store.
+
+    Returns `status`: `pass` | `block`, plus the harness-surface paths that
+    triggered the check and the count of newly recorded attempts.
+    """
+    data, errors = context_sim.load_sim(root, missing_ok=True)
+    if data is not None and errors:
+        return {"status": "block", "harness_edits": [], "new_attempts": 0,
+                "reason": "invalid " + SIM_JSON_REL + ": " + "; ".join(errors[:3])}
+    harness_edits = [
+        f for f in changed_files
+        if any(f == p or f.startswith(p.rstrip("/") + "/") for p in HARNESS_SURFACE_PATHS)
+    ]
+    if not harness_edits:
+        return {"status": "pass", "harness_edits": [], "new_attempts": 0, "reason": ""}
+    # Untracked new files appear as their parent directory in `git status --porcelain`.
+    sim_changed = any(
+        f == SIM_JSON_REL or f.rstrip("/") == ".agents/context-harness"
+        for f in changed_files
+    )
+    if not sim_changed or data is None:
+        return {
+            "status": "block",
+            "harness_edits": harness_edits,
+            "new_attempts": 0,
+            "reason": (
+                f"AGENTS.md #8 requires `ainish-context sim-append` after harness edit(s): "
+                f"{', '.join(harness_edits[:4])}"
+            ),
+        }
+    try:
+        base_raw = subprocess.run(
+            ["git", "show", f"{base_ref}:{SIM_JSON_REL}"],
+            cwd=str(root), check=True, capture_output=True, text=True,
+        ).stdout
+        base_data = json.loads(base_raw)
+        new_attempts = len(_attempt_signature(data) - _attempt_signature(base_data))
+    except (subprocess.CalledProcessError, ValueError, TypeError):
+        # No comparable base record: any current attempt satisfies the contract.
+        new_attempts = len(_attempt_signature(data))
+    if new_attempts == 0:
+        return {
+            "status": "block",
+            "harness_edits": harness_edits,
+            "new_attempts": 0,
+            "reason": "SIM store changed without a new attempt (record via `ainish-context sim-append`)",
+        }
+    return {"status": "pass", "harness_edits": harness_edits, "new_attempts": new_attempts, "reason": ""}
+
+
 def run_verify(
     repo_root: Path,
     *,
@@ -401,6 +480,9 @@ def run_verify(
     # 7. Diff Security & Trojan Source Hygiene
     hygiene = _check_diff_hygiene(diff_text, changed_files)
 
+    # 8. AGENTS.md #8 — harness edits require an off-compiler SIM attempt.
+    sim_contract = _check_sim_contract(root, changed_files, base_ref)
+
     blocking: List[Dict[str, str]] = []
     warnings: List[Dict[str, str]] = []
 
@@ -430,6 +512,15 @@ def run_verify(
         elif anchors["plan"] is None:
             warnings.append({"check": "plan_anchors", "reason": anchors["detail"]})
 
+    if sim_contract["status"] == "block":
+        blocking.append({
+            "check": "sim_append_required",
+            "reason": sim_contract["reason"],
+            "recovery": (
+                "record the harness edit off the compiler: "
+                "`ainish-context sim-append --stdin` (see `.agents/context-harness/README.md`)"
+            ),
+        })
     if hygiene["status"] == "block":
         for hit in hygiene["bidi_hits"] + hygiene["secret_hits"]:
             blocking.append({
@@ -484,6 +575,7 @@ def run_verify(
             },
             "dox_freshness": {"status": "warn" if dox_warn else "pass", "dox_files": dox_files, "dox_touched": dox_touched},
             "diff_hygiene": hygiene,
+            "sim_contract": sim_contract,
         },
         "gotchas": gotchas,
         "note": (

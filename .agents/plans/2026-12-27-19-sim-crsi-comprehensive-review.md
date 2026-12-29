@@ -22,7 +22,7 @@ todos:
     status: pending
   - id: docs-and-airpa-rename
     content: Correct stale dossier/plan/README claims and wrong sim-append CLI examples; land aiRPC -> aiRPA skill rename on its own PR
-    status: pending
+    status: completed
 isProject: false
 ---
 
