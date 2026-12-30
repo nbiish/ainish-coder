@@ -140,8 +140,8 @@ def verify_mldsa_detached(
         )
     try:
         pk = mldsa.MLDSA65PublicKey.from_public_bytes(public_key_bytes)
-    except Exception as exc:
-        return "invalid", f"pinned ML-DSA-65 public key invalid: {str(exc)[:100]}"
+    except Exception:
+        return "invalid", "pinned ML-DSA-65 public key invalid"
     try:
         pk.verify(signature_bytes, data)
     except Exception:
@@ -186,8 +186,8 @@ def load_pinned_public_key(
             continue
         try:
             pub_raw = base64.b64decode(pub_b64.encode("ascii"), validate=True)
-        except Exception as exc:
-            last_err = f"public key anchor {anchor.name} invalid base64: {exc}"
+        except Exception:
+            last_err = f"public key anchor {anchor.name} has invalid base64 encoding"
             continue
         actual_fp = hashlib.sha256(pub_raw).hexdigest()[:32]
         declared_fp = str(doc.get("fingerprint") or "").strip().lower()
@@ -195,10 +195,7 @@ def load_pinned_public_key(
             last_err = f"public key anchor {anchor.name} fingerprint mismatch"
             continue
         if expected_fingerprint and actual_fp != expected_fingerprint.lower():
-            last_err = (
-                f"pinned key fingerprint mismatch (anchor {actual_fp[:12]}, "
-                f"sig {expected_fingerprint[:12]})"
-            )
+            last_err = "pinned signer anchor fingerprint mismatch between anchor and signature envelope"
             continue
         return pub_raw, actual_fp, ""
     return None, None, last_err
@@ -249,8 +246,8 @@ def sign_sim_file(
             return {
                 "ok": False,
                 "errors": [
-                    f"refusing to overwrite pinned SIM signer anchor {existing_fp[:12]} with "
-                    f"different key {fingerprint[:12]} (pass --rotate-anchor explicitly)"
+                    "refusing to overwrite pinned SIM signer anchor with a different signer key "
+                    "(pass --rotate-anchor explicitly)"
                 ],
             }
 
@@ -365,8 +362,8 @@ def verify_sim_signature(
         return "invalid_sig", "SIM signature envelope missing signature field"
     try:
         sig_bytes = base64.b64decode(sig_b64.encode("ascii"), validate=True)
-    except Exception as exc:
-        return "invalid_sig", f"SIM signature invalid base64: {exc}"
+    except Exception:
+        return "invalid_sig", "SIM signature has invalid base64 encoding"
 
     fp = str(env.get("public_key_fingerprint") or "").strip().lower()
     if not fp:
