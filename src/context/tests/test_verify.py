@@ -164,6 +164,77 @@ class TestGoldfishVerify(unittest.TestCase):
             self.assertIn("UNTRUSTED_TEXT_FLAGGED", rendered)
             self.assertIn("integer cents", rendered)
 
+    def test_sim_contract_fails_closed_on_invalid_sim_bad_base_ref_and_corrupt_base(self) -> None:
+        import sim as ctx_sim
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _init_git_repo(root)
+            plan = _write(
+                root / ".agents" / "plans" / "2026-12-29-22-lane0.md",
+                "---\nplan_format: ainish/plan/v1\nstatus: implementing\nbranch: feat/payments-check\n---\n"
+                "# Plan\n\n## 2. Anchor Facts\n- `src/payments.py` exists.\n\n## 5. Todos\n- [x] T1\n",
+            )
+            # 1. Invalid present sim.json must block even when no harness file changed.
+            _write(ctx_sim.sim_path(root), '{"format": "invalid"}')
+            rep_bad = ctx_verify.run_verify(root, plan_path=plan, base_ref="main")
+            self.assertEqual(rep_bad["checks"]["sim_contract"]["status"], "block")
+            self.assertIn("invalid .agents/context-harness/sim.json", rep_bad["checks"]["sim_contract"]["reason"])
+
+            # 2. Expanded HARNESS_SURFACE_PATHS catches src/context/verify.py edits.
+            ctx_sim.sim_path(root).unlink()
+            _write(root / "src" / "context" / "verify.py", "# harness change\n")
+            rep_surface = ctx_verify.run_verify(root, plan_path=plan, base_ref="main")
+            self.assertEqual(rep_surface["checks"]["sim_contract"]["status"], "block")
+            self.assertIn("src/context/verify.py", rep_surface["checks"]["sim_contract"]["harness_edits"])
+
+            # 3. Unresolvable base_ref fails closed instead of counting existing attempts as new.
+            self.assertTrue(ctx_sim.seed_sim(root)["ok"])
+            self.assertTrue(ctx_sim.append_attempt(
+                root,
+                name="verify surface edit",
+                attempt={
+                    "round": 1, "accepted": True, "what": "Patch verify",
+                    "rationale": "Fail closed on missing base ref",
+                    "files": ["src/context/verify.py"], "predicted": ["p1"],
+                    "fixed": ["p1"], "missed": [], "passed": 1, "total": 1,
+                    "domain": "context-compiler", "benchmark": "unittest",
+                    "policy": "deterministic-v2", "harness_generation": 0,
+                    "recorded_at": "2026-12-29T22:30:00Z",
+                },
+            )["ok"])
+            rep_missing_ref = ctx_verify._check_sim_contract(
+                root, ["src/context/verify.py", ".agents/context-harness/sim.json"], "refs/heads/does-not-exist"
+            )
+            self.assertEqual(rep_missing_ref["status"], "block")
+            self.assertIn("cannot resolve base ref", rep_missing_ref["reason"])
+
+            # 4. Corrupted base sim.json fails closed instead of falling open.
+            _git(root, "checkout", "main")
+            _write(ctx_sim.sim_path(root), "{not-valid-json")
+            _git(root, "add", ".agents/context-harness/sim.json")
+            _git(root, "commit", "-m", "chore: corrupt base sim fixture")
+            _git(root, "checkout", "feat/payments-check")
+            rep_corrupt = ctx_verify._check_sim_contract(
+                root, ["src/context/verify.py", ".agents/context-harness/sim.json"], "main"
+            )
+            self.assertEqual(rep_corrupt["status"], "block")
+            self.assertIn("invalid JSON", rep_corrupt["reason"])
+
+    def test_diff_hygiene_allows_ghost_prefix_and_blocks_ghp_token(self) -> None:
+        safe = ctx_verify._check_diff_hygiene(
+            "+++ b/.agents/comms/2026-12-29-team.md\n+Scroll pack ghost-layer-injector excluded.\n",
+            [".agents/comms/2026-12-29-team.md"],
+        )
+        self.assertEqual(safe["status"], "pass")
+        synth = "ghp" + "_" + ("a" * 24)
+        bad = ctx_verify._check_diff_hygiene(
+            f"+++ b/src/foo.py\n+tok = '{synth}'\n",
+            ["src/foo.py"],
+        )
+        self.assertEqual(bad["status"], "block")
+        self.assertTrue(any("api_token_literal" in h for h in bad["secret_hits"]))
+
 
 if __name__ == "__main__":
     unittest.main()
