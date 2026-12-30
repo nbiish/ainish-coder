@@ -1,8 +1,8 @@
 # Self-Improvement Memory
 
 - format: `ainish-rag/sim/v1`
-- next_id: 3
-- problems: 2
+- next_id: 4
+- problems: 3
 
 This file is generated from `sim.json`. Do not edit it by hand.
 Memory belongs to the harness optimizer, not the task-solving policy.
@@ -51,6 +51,23 @@ Memory belongs to the harness optimizer, not the task-solving policy.
 ### Attempt 4 (round 4)
 
 - accepted: true
+- what: Guard opsec-pr-gate.yml SIM step for consumer repos lacking src/context/engine.py; fix dead invalid-SIM guard, fail-open git show fallback, missing HARNESS_SURFACE_PATHS, and ghost-layer-injector regex in verify.py; sweep retired aiRPC packs in deploy_skills.sh/skills_selection.sh; re-home PR #95 aiRPA attempt verbatim to P2
+- rationale: Masters Council inspection of merged PR #87 and PR #95 found: (1) deploy_opsec_ci.sh copies opsec-pr-gate.yml verbatim to consumer repos without src/context/engine.py; (2) verify.py checked `data is not None and errors` (dead branch), fell open on git show errors, omitted 9 harness/dist paths, and matched ghost-layer-injector as an API token; (3) deploy_skills.sh did not sweep renamed aiRPC packs; (4) PR #95 had displaced P1 latest attempt with a cosmetic skill rename.
+- files: .github/workflows/opsec-pr-gate.yml, src/context/verify.py, src/context/tests/test_verify.py, src/deploy_skills.sh, src/skills_selection.sh, scripts/test-pqc-dist.sh
+- predicted: consumer-ci-sim-step-guarded, verify-blocks-invalid-sim-and-bad-base-ref, verify-covers-expanded-harness-surfaces, deploy-sweeps-retired-airpc, p1-latest-restored-and-p2-preserved
+- fixed: consumer-ci-sim-step-guarded, verify-blocks-invalid-sim-and-bad-base-ref, verify-covers-expanded-harness-surfaces, deploy-sweeps-retired-airpc, p1-latest-restored-and-p2-preserved
+- missed: (none)
+- passed/total: 5/5
+- provenance: domain=context-compiler; benchmark=unittest test_verify.py+discover; scripts/test-pqc-dist.sh; --context-verify sim_contract PASS; policy=deterministic-v2; harness_generation=0; recorded_at=2026-12-29T22:36:00Z
+
+## P2: Distributed skill aiRPC carried legacy RPC naming instead of RPA
+
+- opened_round: 4
+- attempts: 1
+
+### Attempt 1 (round 4)
+
+- accepted: true
 - what: Rename distributed aiRPC skill to aiRPA (directory, brand/env/state/shape identifiers, both skill indexes, memory and task records); keep wire /rpc endpoints
 - rationale: Operator-confirmed verbiage correction: RPA (robot process automation), never RPC, is the acronym for the deterministic context-priming blocks and the shipped skill. Rebrand without breaking protocol v1 HTTP endpoints.
 - files: skills-to-distribute/skills/aiRPA/SKILL.md, skills-to-distribute/skills/aiRPA/references/bridge.mjs, skills-to-distribute/skills/aiRPA/references/canvas-app.tsx, skills-to-distribute/skills/aiRPA/references/protocol.md, skills-to-distribute/skills/llms.txt, .agents/skills/llms.txt
@@ -60,7 +77,7 @@ Memory belongs to the harness optimizer, not the task-solving policy.
 - passed/total: 4/4
 - provenance: domain=context-compiler; benchmark=node --check bridge.mjs; live serve/status/stop smoke under AIRPA_HOME; scripts/test-pqc-dist.sh 471/471; --context-verify sim_contract PASS; policy=deterministic-v2; harness_generation=0; recorded_at=2026-12-29T03:40:00Z
 
-## P2: SimMatch compact hits regressed to Problem-Only Memory with a dead sim-status pointer, could starve sibling gotchas, and Goldfish review packets lacked SIM history
+## P3: SimMatch compact hits regressed to Problem-Only Memory with a dead sim-status pointer, could starve sibling gotchas, and Goldfish review packets lacked SIM history
 
 - opened_round: 1
 - attempts: 1

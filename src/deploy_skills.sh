@@ -65,7 +65,7 @@ deploy_skills() {
     # hand-authored pack of the same name survives.
     local retired_skill
     for retired_skill in code-security llm-security production-security \
-                        context-orchestration orchestrate-subagent-masters; do
+                        context-orchestration orchestrate-subagent-masters aiRPC; do
         if [[ -d "$skills_target/$retired_skill" && "${AINISH_NO_OVERWRITE:-false}" != "true" ]] &&
            skills_selection_has_entry "$target_dir" "$retired_skill"; then
             rm -rf "$skills_target/$retired_skill"
@@ -87,10 +87,10 @@ deploy_skills() {
                 .scrolls*|8thfire-scrolls|ghost-layer-injector|.ainish-ingest.*)
                     continue
                     ;;
-                code-security|llm-security|production-security|context-orchestration|orchestrate-subagent-masters)
-                    # Retired packs are not independently deployed. The security
-                    # three were consolidated into ainish-security, and
-                    # context-orchestration into `ainish-context context`.
+                code-security|llm-security|production-security|context-orchestration|orchestrate-subagent-masters|aiRPC)
+                    # Retired/renamed packs are not independently deployed. The security
+                    # three were consolidated into ainish-security, context-orchestration
+                    # into `ainish-context context`, and aiRPC renamed to aiRPA.
                     continue
                     ;;
             esac

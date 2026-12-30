@@ -83,7 +83,7 @@ def _collect_changed_files(repo_root: Path, base_ref: str) -> Tuple[List[str], i
                 if p:
                     changed.add(p)
 
-    rc_st, out_st = _run_git(repo_root, "status", "--porcelain")
+    rc_st, out_st = _run_git(repo_root, "status", "--porcelain", "-uall")
     dirty_count = 0
     if rc_st == 0:
         for ln in out_st.splitlines():
@@ -320,12 +320,21 @@ HARNESS_SURFACE_PATHS = (
     "src/context/scaffold.py",
     "src/context/context_harness.py",
     "src/context/index.py",
+    "src/context/verify.py",
+    "src/context/evergreen.py",
+    "src/context/invariants.py",
+    "src/context/context_log.py",
+    "bin/ainish-context",
+    "src/deploy_rules_sync.sh",
+    "src/deploy_opsec_ci.sh",
+    "src/templates/llms.txt",
     ".agents/context-harness/prime-profile.json",
     ".agents/context-harness/skills",
     "skills-to-distribute/skills",
     "AGENTS.md",
     "llms.txt",
     ".agents/llms.txt",
+    ".agents/context-log/llms.txt",
 )
 SIM_JSON_REL = ".agents/context-harness/sim.json"
 
@@ -340,13 +349,13 @@ def _attempt_signature(data: Dict[str, Any]) -> Set[Tuple[Any, ...]]:
 
 
 def _check_sim_contract(root: Path, changed_files: Sequence[str], base_ref: str) -> Dict[str, Any]:
-    """Enforce AGENTS.md #8 and fail closed on an invalid SIM store.
+    """Enforce AGENTS.md #8 and fail closed on an invalid SIM store or base lookup error.
 
     Returns `status`: `pass` | `block`, plus the harness-surface paths that
     triggered the check and the count of newly recorded attempts.
     """
     data, errors = context_sim.load_sim(root, missing_ok=True)
-    if data is not None and errors:
+    if errors:
         return {"status": "block", "harness_edits": [], "new_attempts": 0,
                 "reason": "invalid " + SIM_JSON_REL + ": " + "; ".join(errors[:3])}
     harness_edits = [
@@ -370,16 +379,40 @@ def _check_sim_contract(root: Path, changed_files: Sequence[str], base_ref: str)
                 f"{', '.join(harness_edits[:4])}"
             ),
         }
-    try:
-        base_raw = subprocess.run(
-            ["git", "show", f"{base_ref}:{SIM_JSON_REL}"],
-            cwd=str(root), check=True, capture_output=True, text=True,
-        ).stdout
-        base_data = json.loads(base_raw)
-        new_attempts = len(_attempt_signature(data) - _attempt_signature(base_data))
-    except (subprocess.CalledProcessError, ValueError, TypeError):
-        # No comparable base record: any current attempt satisfies the contract.
+    # Fail closed if base_ref cannot be resolved (e.g. shallow clone or typo).
+    rc_ref, _ = _run_git(root, "rev-parse", "--verify", "--quiet", f"{base_ref}^{{commit}}")
+    if rc_ref != 0:
+        return {
+            "status": "block",
+            "harness_edits": harness_edits,
+            "new_attempts": 0,
+            "reason": f"cannot resolve base ref `{base_ref}` to verify a new SIM attempt (fetch base ref)",
+        }
+    # Distinguish "SIM did not exist at base_ref" (initial introduction) from read/parse errors.
+    rc_base_exists, _ = _run_git(root, "cat-file", "-e", f"{base_ref}:{SIM_JSON_REL}")
+    if rc_base_exists != 0:
         new_attempts = len(_attempt_signature(data))
+    else:
+        rc_show, base_raw = _run_git(root, "show", f"{base_ref}:{SIM_JSON_REL}")
+        if rc_show != 0:
+            return {
+                "status": "block",
+                "harness_edits": harness_edits,
+                "new_attempts": 0,
+                "reason": f"could not read base {SIM_JSON_REL} at `{base_ref}` (refusing to fall open)",
+            }
+        try:
+            base_data = json.loads(base_raw)
+            if not isinstance(base_data, dict):
+                raise TypeError("base SIM root is not a JSON object")
+        except (ValueError, TypeError) as exc:
+            return {
+                "status": "block",
+                "harness_edits": harness_edits,
+                "new_attempts": 0,
+                "reason": f"base {SIM_JSON_REL} at `{base_ref}` is invalid JSON ({exc}); refusing to fall open",
+            }
+        new_attempts = len(_attempt_signature(data) - _attempt_signature(base_data))
     if new_attempts == 0:
         return {
             "status": "block",
