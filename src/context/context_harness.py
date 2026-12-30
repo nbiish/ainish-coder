@@ -442,6 +442,23 @@ def validate_tree(repo_root: Path) -> List[str]:
             if not re.search(r"^description:\s*\S", fm, re.M) and not re.search(r"^trigger:\s*\S", fm, re.M):
                 errs.append(f"skills/{name}/SKILL.md needs a `description:` or `trigger:` in "
                             f"frontmatter (without it the skill can never be matched to a task)")
+            # SkillHone lineage (EMNLP 2026): optional `sim_problem: P<id>` frontmatter validated
+            # deterministically against the repo's SIM store when present.
+            m_sim_prob = re.search(r"^sim_problem:\s*(\S+)\s*$", fm, re.M)
+            if m_sim_prob:
+                spid = m_sim_prob.group(1).strip()
+                if not context_sim.PROBLEM_ID_RE.match(spid):
+                    errs.append(f"skills/{name}/SKILL.md has invalid `sim_problem: {spid}` (expected P<n>)")
+                else:
+                    sim_data, _sim_errs = context_sim.load_sim(repo_root, missing_ok=True)
+                    if sim_data is not None and (sim_data.get("problems") or []):
+                        resolved_spid = context_sim.resolve_alias(sim_data, spid)
+                        known_ids = {str(p.get("id") or "").upper() for p in (sim_data.get("problems") or [])}
+                        if resolved_spid not in known_ids:
+                            errs.append(
+                                f"skills/{name}/SKILL.md cites `sim_problem: {spid}` "
+                                f"(resolved {resolved_spid}), which does not exist in sim.json"
+                            )
 
         hit = _contains_acceptance_marker(body)
         if hit:

@@ -275,5 +275,140 @@ class TestGoldfishVerify(unittest.TestCase):
         self.assertTrue(any("api_token_literal" in h for h in bad["secret_hits"]))
 
 
+class TestSimWaiversAndV2Verify(unittest.TestCase):
+    """Audited `block-with-waiver` and signed `sim/v2` verification tests."""
+
+    def _write_waivers(self, root: Path, entries) -> Path:
+        import json
+
+        return _write(
+            root / ".agents" / "context-harness" / "waivers.json",
+            json.dumps({"format": ctx_verify.WAIVERS_FORMAT, "waivers": entries}, indent=2) + "\n",
+        )
+
+    def _iso_offset(self, days: int) -> str:
+        from datetime import datetime, timedelta, timezone
+
+        return (datetime.now(timezone.utc) + timedelta(days=days)).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+    def test_valid_waiver_passes_harness_edit_with_audit_receipt(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _init_git_repo(root)
+            plan = _write(
+                root / ".agents" / "plans" / "2026-12-30-02-waiver.md",
+                "---\nplan_format: ainish/plan/v1\nstatus: implementing\nbranch: feat/payments-check\n---\n"
+                "# Plan\n\n## 2. Anchor Facts\n- `src/payments.py` exists.\n\n## 5. Todos\n- [x] T1\n",
+            )
+            _write(root / "src" / "context" / "sim.py", "# comment-only formatting change\n")
+            self._write_waivers(root, [{
+                "id": "W-2026-01",
+                "branch": "feat/payments-check",
+                "approved_by": "operator-nbiish",
+                "reason": "Comment-only refactor with zero compiler behavior change",
+                "expires_at": self._iso_offset(5),
+                "paths": ["src/context/sim.py"],
+            }])
+            rep = ctx_verify.run_verify(root, plan_path=plan, base_ref="main")
+            sc = rep["checks"]["sim_contract"]
+            self.assertEqual(sc["status"], "pass", sc)
+            self.assertEqual(sc["waiver"]["id"], "W-2026-01")
+            self.assertEqual(sc["waiver"]["approved_by"], "operator-nbiish")
+            self.assertFalse(any(b["check"] == "sim_append_required" for b in rep["blocking"]))
+
+    def test_waiver_fails_closed_on_invalid_or_expired_entries(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _init_git_repo(root)
+            _write(root / "src" / "context" / "sim.py", "# edit 1\n")
+            _write(root / "src" / "context" / "verify.py", "# edit 2\n")
+            base_entry = {
+                "id": "W-1",
+                "branch": "feat/payments-check",
+                "approved_by": "operator",
+                "reason": "Non-behavioral formatting pass across harness files",
+                "expires_at": self._iso_offset(3),
+                "paths": ["src/context/sim.py", "src/context/verify.py"],
+            }
+            cases = [
+                ("expired", {**base_entry, "expires_at": self._iso_offset(-1)}),
+                ("too_far", {**base_entry, "expires_at": self._iso_offset(30)}),
+                ("wrong_branch", {**base_entry, "branch": "feat/other-branch"}),
+                ("wildcard_branch", {**base_entry, "branch": "*"}),
+                ("wildcard_path", {**base_entry, "paths": ["src/context/*"]}),
+                ("partial_paths", {**base_entry, "paths": ["src/context/sim.py"]}),
+                ("short_reason", {**base_entry, "reason": "too short"}),
+                ("marker_reason", {**base_entry, "reason": "Skip sim-append to keep win_rate green"}),
+            ]
+            for label, entry in cases:
+                self._write_waivers(root, [entry])
+                res = ctx_verify._check_sim_contract(
+                    root, ["src/context/sim.py", "src/context/verify.py"], "main", branch="feat/payments-check"
+                )
+                self.assertEqual(res["status"], "block", f"{label} should block: {res}")
+
+            # Malformed JSON must also fail closed.
+            _write(root / ".agents" / "context-harness" / "waivers.json", "{broken")
+            res_json = ctx_verify._check_sim_contract(
+                root, ["src/context/sim.py"], "main", branch="feat/payments-check"
+            )
+            self.assertEqual(res_json["status"], "block")
+            self.assertIn("invalid", res_json["reason"])
+
+    def test_verify_blocks_tampered_v2_sig_and_warns_on_pending_v2(self) -> None:
+        import os
+        import sim as ctx_sim
+        import sim_crypto
+
+        if sim_crypto._import_mldsa() is None:
+            self.skipTest("host python lacks cryptography>=47 ML-DSA-65 support")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _init_git_repo(root)
+            plan = _write(
+                root / ".agents" / "plans" / "2026-12-30-02-sig.md",
+                "---\nplan_format: ainish/plan/v1\nstatus: implementing\nbranch: feat/payments-check\n---\n"
+                "# Plan\n\n## 2. Anchor Facts\n- `src/payments.py` exists.\n\n## 5. Todos\n- [x] T1\n",
+            )
+            self.assertTrue(ctx_sim.seed_sim(root)["ok"])
+            self.assertTrue(ctx_sim.append_attempt(
+                root,
+                name="signed v2 verification fixture",
+                attempt={
+                    "round": 1, "accepted": True, "what": "Seed fixture",
+                    "rationale": "Exercise signed v2 verification in Goldfish gate",
+                    "files": ["src/payments.py"], "predicted": ["p1"],
+                    "fixed": ["p1"], "missed": [], "passed": 1, "total": 1,
+                    "domain": "context-compiler", "benchmark": "unittest",
+                    "policy": "deterministic-v2", "harness_generation": 0,
+                    "recorded_at": "2026-12-30T02:00:00Z",
+                },
+            )["ok"])
+            self.assertTrue(ctx_sim.migrate_sim(root)["ok"])
+            # Pending v2 emits a `sim_signature` warning rather than silent pass.
+            rep_pending = ctx_verify.run_verify(root, plan_path=plan, base_ref="main")
+            self.assertTrue(any(w["check"] == "sim_signature" for w in rep_pending["warnings"]), rep_pending)
+
+            # Sign with ephemeral seed, then tamper 1 byte -> must block + warn in review packet.
+            key_path = root / ".tmp-seed.priv"
+            key_path.write_text(os.urandom(32).hex() + "\n", encoding="utf-8")
+            signed = ctx_sim.sign_sim(root, priv_key_path=key_path)
+            self.assertTrue(signed["ok"], signed)
+            key_path.unlink()
+
+            rep_ok = ctx_verify.run_verify(root, plan_path=plan, base_ref="main")
+            self.assertEqual(rep_ok["checks"]["sim_contract"]["sim_sig_status"], "ok")
+            self.assertFalse(any(w["check"] == "sim_signature" for w in rep_ok["warnings"]))
+
+            raw = ctx_sim.sim_path(root).read_text(encoding="utf-8")
+            ctx_sim.sim_path(root).write_text(raw.replace("Seed fixture", "Tampered fix"), encoding="utf-8")
+            rep_tampered = ctx_verify.run_verify(root, plan_path=plan, base_ref="main")
+            self.assertEqual(rep_tampered["verdict"], "block")
+            self.assertEqual(rep_tampered["checks"]["sim_contract"]["sim_sig_status"], "invalid_sig")
+            pkt = ctx_verify.build_review_packet(root, mode="diff", base_ref="main", budget=1400)
+            self.assertIn("tampered or invalid", ctx_verify.render_review_packet_text(pkt))
+
+
 if __name__ == "__main__":
     unittest.main()

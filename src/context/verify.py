@@ -16,6 +16,7 @@ import hashlib
 import json
 import re
 import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
@@ -317,6 +318,7 @@ def _check_diff_hygiene(diff_text: str, changed_files: Sequence[str]) -> Dict[st
 HARNESS_SURFACE_PATHS = (
     "src/context/engine.py",
     "src/context/sim.py",
+    "src/context/sim_crypto.py",
     "src/context/scaffold.py",
     "src/context/context_harness.py",
     "src/context/index.py",
@@ -337,6 +339,9 @@ HARNESS_SURFACE_PATHS = (
     ".agents/context-log/llms.txt",
 )
 SIM_JSON_REL = ".agents/context-harness/sim.json"
+WAIVERS_REL = ".agents/context-harness/waivers.json"
+WAIVERS_FORMAT = "ainish-rag/sim-waivers/v1"
+MAX_WAIVER_DAYS = 14
 
 
 def _attempt_signature(data: Dict[str, Any]) -> Set[Tuple[Any, ...]]:
@@ -348,35 +353,173 @@ def _attempt_signature(data: Dict[str, Any]) -> Set[Tuple[Any, ...]]:
     }
 
 
-def _check_sim_contract(root: Path, changed_files: Sequence[str], base_ref: str) -> Dict[str, Any]:
-    """Enforce AGENTS.md #8 and fail closed on an invalid SIM store or base lookup error.
+def _evaluate_waiver(
+    root: Path,
+    harness_edits: Sequence[str],
+    branch: str,
+) -> Tuple[Optional[Dict[str, str]], str]:
+    """Validate `.agents/context-harness/waivers.json` for narrow `CloseHarnessEdit` waivers.
+
+    Per operator ruling `block-with-waiver`: a waiver only passes when it is
+    well-formed, scoped to the current branch, approved by a named human,
+    carries a substantive reason (>= 16 chars, no secrets/gate markers), is not
+    expired (<= 14 days horizon), and explicitly covers 100% of `harness_edits`.
+    Returns `(matched_waiver_dict_or_None, error_detail)`.
+    """
+    wpath = root / WAIVERS_REL
+    if not wpath.is_file():
+        return None, ""
+    try:
+        doc = json.loads(wpath.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return None, f"invalid {WAIVERS_REL} JSON ({exc}); refusing to fall open"
+    if not isinstance(doc, dict) or doc.get("format") != WAIVERS_FORMAT:
+        return None, f"invalid {WAIVERS_REL}: format must be {WAIVERS_FORMAT}"
+    waivers = doc.get("waivers")
+    if not isinstance(waivers, list):
+        return None, f"invalid {WAIVERS_REL}: waivers must be a list"
+
+    now_dt = datetime.now(timezone.utc)
+    needed = set(harness_edits)
+    reject_notes: List[str] = []
+    for idx, entry in enumerate(waivers):
+        if not isinstance(entry, dict):
+            reject_notes.append(f"waivers[{idx}] is not an object")
+            continue
+        wid = str(entry.get("id") or "").strip()
+        wbranch = str(entry.get("branch") or "").strip()
+        reason = str(entry.get("reason") or "").strip()
+        approved_by = str(entry.get("approved_by") or "").strip()
+        expires_raw = str(entry.get("expires_at") or "").strip()
+        paths = entry.get("paths")
+        if wbranch != branch or not wbranch or wbranch == "*":
+            continue
+        if not wid or not approved_by or len(reason) < 16:
+            reject_notes.append(f"waiver {wid or idx!r} missing id/approved_by or reason < 16 chars")
+            continue
+        if context_sim._contains_marker(reason) or context_sim._secret_hit(reason):
+            reject_notes.append(f"waiver {wid!r} reason rejected by secret/marker guard")
+            continue
+        if not isinstance(paths, list) or not paths:
+            reject_notes.append(f"waiver {wid!r} must declare explicit repo-relative paths")
+            continue
+        clean_paths: List[str] = []
+        bad_path = False
+        for p in paths:
+            if not isinstance(p, str) or p.startswith("/") or ".." in p.split("/") or "*" in p:
+                bad_path = True
+                break
+            clean_paths.append(p.strip().lstrip("./"))
+        if bad_path:
+            reject_notes.append(f"waiver {wid!r} contains unsafe or wildcard path")
+            continue
+        try:
+            exp_dt = datetime.fromisoformat(expires_raw.replace("Z", "+00:00"))
+            if exp_dt.tzinfo is None:
+                exp_dt = exp_dt.replace(tzinfo=timezone.utc)
+        except ValueError:
+            reject_notes.append(f"waiver {wid!r} has invalid ISO-8601 expires_at")
+            continue
+        if exp_dt <= now_dt:
+            reject_notes.append(f"waiver {wid!r} expired at {expires_raw}")
+            continue
+        if (exp_dt - now_dt).total_seconds() > MAX_WAIVER_DAYS * 86400 + 3600:
+            reject_notes.append(f"waiver {wid!r} exceeds max {MAX_WAIVER_DAYS}-day validity window")
+            continue
+        covered = {
+            f for f in needed
+            if any(f == wp or f.startswith(wp.rstrip("/") + "/") for wp in clean_paths)
+        }
+        uncovered = sorted(needed - covered)
+        if uncovered:
+            reject_notes.append(f"waiver {wid!r} does not cover {', '.join(uncovered[:3])}")
+            continue
+        return {
+            "id": wid,
+            "branch": wbranch,
+            "approved_by": approved_by,
+            "reason": reason,
+            "expires_at": expires_raw,
+            "paths": clean_paths,
+        }, ""
+
+    return None, "; ".join(reject_notes[:2])
+
+
+def _check_sim_contract(
+    root: Path,
+    changed_files: Sequence[str],
+    base_ref: str,
+    *,
+    branch: str = "",
+) -> Dict[str, Any]:
+    """Enforce AGENTS.md #8 and fail closed on invalid SIM, tampered v2 sig, or bad waiver.
 
     Returns `status`: `pass` | `block`, plus the harness-surface paths that
-    triggered the check and the count of newly recorded attempts.
+    triggered the check, newly recorded attempt count, signature status, and
+    any audited waiver receipt.
     """
     data, errors = context_sim.load_sim(root, missing_ok=True)
     if errors:
         return {"status": "block", "harness_edits": [], "new_attempts": 0,
+                "sim_sig_status": "invalid",
                 "reason": "invalid " + SIM_JSON_REL + ": " + "; ".join(errors[:3])}
+    sim_sig_status = "absent"
+    sim_sig_detail = ""
+    sim_file = context_sim.sim_path(root)
+    if sim_file.is_file() and data is not None:
+        if data.get("format") == context_sim.SIM_FORMAT_V2:
+            sim_sig_status, sim_sig_detail = context_sim.sim_crypto.verify_sim_signature(root, sim_file)
+            if sim_sig_status == "invalid_sig":
+                return {
+                    "status": "block",
+                    "harness_edits": [],
+                    "new_attempts": 0,
+                    "sim_sig_status": sim_sig_status,
+                    "reason": f"tampered or invalid SIM v2 signature: {sim_sig_detail}",
+                }
+        else:
+            sim_sig_status = "unsigned-v1"
+
     harness_edits = [
         f for f in changed_files
         if any(f == p or f.startswith(p.rstrip("/") + "/") for p in HARNESS_SURFACE_PATHS)
     ]
     if not harness_edits:
-        return {"status": "pass", "harness_edits": [], "new_attempts": 0, "reason": ""}
+        return {
+            "status": "pass",
+            "harness_edits": [],
+            "new_attempts": 0,
+            "sim_sig_status": sim_sig_status,
+            "sim_sig_detail": sim_sig_detail,
+            "reason": "",
+        }
     # Untracked new files appear as their parent directory in `git status --porcelain`.
     sim_changed = any(
         f == SIM_JSON_REL or f.rstrip("/") == ".agents/context-harness"
         for f in changed_files
     )
     if not sim_changed or data is None:
+        waiver, waiver_err = _evaluate_waiver(root, harness_edits, branch)
+        if waiver is not None:
+            return {
+                "status": "pass",
+                "harness_edits": harness_edits,
+                "new_attempts": 0,
+                "sim_sig_status": sim_sig_status,
+                "sim_sig_detail": sim_sig_detail,
+                "waiver": waiver,
+                "reason": "",
+            }
+        extra = f" (waiver rejected: {waiver_err})" if waiver_err else ""
         return {
             "status": "block",
             "harness_edits": harness_edits,
             "new_attempts": 0,
+            "sim_sig_status": sim_sig_status,
             "reason": (
                 f"AGENTS.md #8 requires `ainish-context sim-append` after harness edit(s): "
-                f"{', '.join(harness_edits[:4])}"
+                f"{', '.join(harness_edits[:4])}{extra}"
             ),
         }
     # Fail closed if base_ref cannot be resolved (e.g. shallow clone or typo).
@@ -386,6 +529,7 @@ def _check_sim_contract(root: Path, changed_files: Sequence[str], base_ref: str)
             "status": "block",
             "harness_edits": harness_edits,
             "new_attempts": 0,
+            "sim_sig_status": sim_sig_status,
             "reason": f"cannot resolve base ref `{base_ref}` to verify a new SIM attempt (fetch base ref)",
         }
     # Distinguish "SIM did not exist at base_ref" (initial introduction) from read/parse errors.
@@ -399,6 +543,7 @@ def _check_sim_contract(root: Path, changed_files: Sequence[str], base_ref: str)
                 "status": "block",
                 "harness_edits": harness_edits,
                 "new_attempts": 0,
+                "sim_sig_status": sim_sig_status,
                 "reason": f"could not read base {SIM_JSON_REL} at `{base_ref}` (refusing to fall open)",
             }
         try:
@@ -410,17 +555,38 @@ def _check_sim_contract(root: Path, changed_files: Sequence[str], base_ref: str)
                 "status": "block",
                 "harness_edits": harness_edits,
                 "new_attempts": 0,
+                "sim_sig_status": sim_sig_status,
                 "reason": f"base {SIM_JSON_REL} at `{base_ref}` is invalid JSON ({exc}); refusing to fall open",
             }
         new_attempts = len(_attempt_signature(data) - _attempt_signature(base_data))
     if new_attempts == 0:
+        waiver, waiver_err = _evaluate_waiver(root, harness_edits, branch)
+        if waiver is not None:
+            return {
+                "status": "pass",
+                "harness_edits": harness_edits,
+                "new_attempts": 0,
+                "sim_sig_status": sim_sig_status,
+                "sim_sig_detail": sim_sig_detail,
+                "waiver": waiver,
+                "reason": "",
+            }
+        extra = f" (waiver rejected: {waiver_err})" if waiver_err else ""
         return {
             "status": "block",
             "harness_edits": harness_edits,
             "new_attempts": 0,
-            "reason": "SIM store changed without a new attempt (record via `ainish-context sim-append`)",
+            "sim_sig_status": sim_sig_status,
+            "reason": f"SIM store changed without a new attempt (record via `ainish-context sim-append`){extra}",
         }
-    return {"status": "pass", "harness_edits": harness_edits, "new_attempts": new_attempts, "reason": ""}
+    return {
+        "status": "pass",
+        "harness_edits": harness_edits,
+        "new_attempts": new_attempts,
+        "sim_sig_status": sim_sig_status,
+        "sim_sig_detail": sim_sig_detail,
+        "reason": "",
+    }
 
 
 def run_verify(
@@ -513,8 +679,8 @@ def run_verify(
     # 7. Diff Security & Trojan Source Hygiene
     hygiene = _check_diff_hygiene(diff_text, changed_files)
 
-    # 8. AGENTS.md #8 — harness edits require an off-compiler SIM attempt.
-    sim_contract = _check_sim_contract(root, changed_files, base_ref)
+    # 8. AGENTS.md #8 — harness edits require an off-compiler SIM attempt (or audited waiver).
+    sim_contract = _check_sim_contract(root, changed_files, base_ref, branch=branch)
 
     blocking: List[Dict[str, str]] = []
     warnings: List[Dict[str, str]] = []
@@ -553,6 +719,11 @@ def run_verify(
                 "record the harness edit off the compiler: "
                 "`ainish-context sim-append --stdin` (see `.agents/context-harness/README.md`)"
             ),
+        })
+    elif sim_contract.get("sim_sig_status") in ("pending", "unverified"):
+        warnings.append({
+            "check": "sim_signature",
+            "reason": sim_contract.get("sim_sig_detail") or f"sim/v2 signature state is {sim_contract.get('sim_sig_status')}",
         })
     if hygiene["status"] == "block":
         for hit in hygiene["bidi_hits"] + hygiene["secret_hits"]:
@@ -724,7 +895,7 @@ def build_review_packet(
             )
             if sim_hits:
                 inv_lines.append(sim_hits)
-        elif sim_info["state"] in ("invalid", "error"):
+        elif sim_info["state"] in ("invalid", "error", "pending", "invalid_sig", "unverified"):
             inv_lines.append(
                 f"- [sim] WARNING: `.agents/context-harness/sim.json` is {sim_info['state']} "
                 "(run `ainish-context sim-status`)"
