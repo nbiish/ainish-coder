@@ -315,7 +315,63 @@ DEPLOYED_PACK=$(field source_pack_sha256)
 DEPLOYED_MANDATORY=$(field source_mandatory_skills_sha256)
 DEPLOYED_JOBS=$(field source_jobs_sha256)
 DEPLOYED_OPSEC=$(field source_opsec_ci_sha256)
-[ -n "$SRC" ] || exit 0
+if [ -z "$SRC" ]; then
+    if [ "${AINISH_RULES_SYNC_STRICT:-0}" = "1" ]; then
+        printf '[ainish-rules-sync] missing source_repo in %s\n' "$MANIFEST" >&2
+        exit 1
+    fi
+    exit 0
+fi
+
+# Resolve source_repo across macOS/Linux, WSL (/mnt/<drv>/...), Git Bash (/<drv>/...),
+# and Windows drive paths (<Drv>:/... or <Drv>:\...) so a manifest written from one
+# Windows environment still refreshes cleanly when invoked from the sibling shell.
+resolve_src() {
+    cand="$1"
+    if [ -n "$cand" ] && [ -d "$cand" ]; then
+        printf '%s\n' "$cand"
+        return 0
+    fi
+    case "$cand" in
+        /mnt/[A-Za-z]/*)
+            drv=$(printf '%s' "$cand" | sed 's|^/mnt/\([A-Za-z]\)/.*|\1|' | tr 'A-Z' 'a-z')
+            rest=$(printf '%s' "$cand" | sed 's|^/mnt/[A-Za-z]/||')
+            if [ -d "/$drv/$rest" ]; then
+                printf '/%s/%s\n' "$drv" "$rest"
+                return 0
+            fi
+            ;;
+        /[A-Za-z]/*)
+            drv=$(printf '%s' "$cand" | sed 's|^/\([A-Za-z]\)/.*|\1|' | tr 'A-Z' 'a-z')
+            rest=$(printf '%s' "$cand" | sed 's|^/[A-Za-z]/||')
+            if [ -d "/mnt/$drv/$rest" ]; then
+                printf '/mnt/%s/%s\n' "$drv" "$rest"
+                return 0
+            fi
+            ;;
+        [A-Za-z]:/*|[A-Za-z]:\\*)
+            norm=$(printf '%s' "$cand" | tr '\\' '/')
+            drv=$(printf '%s' "$norm" | sed 's|^\([A-Za-z]\):/.*|\1|' | tr 'A-Z' 'a-z')
+            rest=$(printf '%s' "$norm" | sed 's|^[A-Za-z]:/||')
+            if [ -d "/mnt/$drv/$rest" ]; then
+                printf '/mnt/%s/%s\n' "$drv" "$rest"
+                return 0
+            fi
+            if [ -d "/$drv/$rest" ]; then
+                printf '/%s/%s\n' "$drv" "$rest"
+                return 0
+            fi
+            ;;
+    esac
+    if [ -n "${AINISH_SOURCE_REPO:-}" ] && [ -d "${AINISH_SOURCE_REPO}" ]; then
+        printf '%s\n' "${AINISH_SOURCE_REPO}"
+        return 0
+    fi
+    printf '%s\n' "$cand"
+    return 1
+}
+
+SRC=$(resolve_src "$SRC" || true)
 
 CUR_SHA=""
 sha_of() {
@@ -441,7 +497,13 @@ fi
 
 CLI="$SRC/bin/ainish-coder"
 [ -x "$CLI" ] || CLI=$(command -v ainish-coder 2>/dev/null || true)
-[ -n "$CLI" ] || exit 0
+if [ -z "$CLI" ]; then
+    if [ "${AINISH_RULES_SYNC_STRICT:-0}" = "1" ]; then
+        printf '[ainish-rules-sync] source CLI unavailable for %s (source_repo=%s)\n' "$ROOT" "$SRC" >&2
+        exit 1
+    fi
+    exit 0
+fi
 
 LOCK="$ROOT/.agents/.rules-sync.lock"
 # Directory lock: mkdir is atomic. A run killed before its EXIT trap leaves the
@@ -463,7 +525,7 @@ trap 'rm -rf "$LOCK" 2>/dev/null || true' EXIT INT TERM HUP
 # Exit non-zero on failure so `--rules-sync --all` can report a truthful fleet
 # state; the git hooks that call this refresher already append `|| true`, so a
 # failed refresh never blocks a commit or merge.
-if AINISH_RULES_SYNC_ACTIVE=1 "$CLI" --rules "$ROOT" --headless -y >>"$LOG" 2>&1; then
+if AINISH_RULES_SYNC_ACTIVE=1 "$CLI" --rules "$ROOT" --headless -y </dev/null >>"$LOG" 2>&1; then
     [ "$QUIET" = "1" ] || printf '[ainish-rules-sync] rules refreshed\n'
     exit 0
 fi
@@ -947,16 +1009,17 @@ deploy_rules_sync() {
 }
 
 # True when an enrolled target still carries a pre-upgrade refresher that does
-# not check source_mandatory_skills_sha256 or source_opsec_ci_sha256. Running
-# the old refresher would exit 0 without deploying newly-added mandatory skills
-# or PR/CI OpSec gates.
+# not check source_mandatory_skills_sha256, source_jobs_sha256, source_opsec_ci_sha256,
+# or cross-environment resolve_src(). Running the old refresher would exit 0 without
+# deploying newly-added mandatory skills, OpSec gates, or WSL/Git-Bash path resolution.
 _ainish_rules_refresher_needs_upgrade() {
     local target="$1"
     local script="${target}/.agents/bin/ainish-rules-sync"
     [[ -x "$script" ]] || return 0
     grep -q 'source_mandatory_skills_sha256' "$script" 2>/dev/null && \
     grep -q 'source_jobs_sha256' "$script" 2>/dev/null && \
-    grep -q 'source_opsec_ci_sha256' "$script" 2>/dev/null && return 1
+    grep -q 'source_opsec_ci_sha256' "$script" 2>/dev/null && \
+    grep -q 'resolve_src' "$script" 2>/dev/null && return 1
     return 0
 }
 
@@ -974,7 +1037,8 @@ rules_sync_target() {
     if [[ -x "${target_abs}/.agents/bin/ainish-rules-sync" ]] && \
        ! _ainish_rules_refresher_needs_upgrade "$target_abs"; then
         local rc=0
-        AINISH_RULES_SYNC_ACTIVE=1 "${target_abs}/.agents/bin/ainish-rules-sync" || rc=$?
+        AINISH_RULES_SYNC_ACTIVE=1 AINISH_SOURCE_REPO="${REPO_DIR}" AINISH_RULES_SYNC_STRICT=1 \
+            "${target_abs}/.agents/bin/ainish-rules-sync" </dev/null || rc=$?
         return "$rc"
     fi
     if [[ -x "${target_abs}/.agents/bin/ainish-rules-sync" ]]; then
@@ -984,7 +1048,7 @@ rules_sync_target() {
     fi
     local cli
     cli="$(_ainish_rules_cli)" || return 1
-    AINISH_RULES_SYNC_ACTIVE=1 AINISH_HEADLESS=true "$cli" --rules "$target_abs" --headless -y
+    AINISH_RULES_SYNC_ACTIVE=1 AINISH_HEADLESS=true "$cli" --rules "$target_abs" --headless -y </dev/null
 }
 
 # Prunes registry entries whose target directories no longer exist. Echoes the number
@@ -994,14 +1058,15 @@ _ainish_rules_prune_registry() {
     registry="$(_ainish_rules_registry_file)" || { printf '0\n'; return 0; }
     [[ -f "$registry" ]] || { printf '0\n'; return 0; }
     local kept="" pruned=0 target
-    while IFS= read -r target; do
+    while IFS= read -r target <&3 || [[ -n "$target" ]]; do
+        target="${target%$'\r'}"
         [[ -z "$target" ]] && continue
         if [[ -d "$target" ]]; then
             kept+="${target}"$'\n'
         else
             pruned=$((pruned + 1))
         fi
-    done < "$registry"
+    done 3< "$registry"
     local tmp="${registry}.tmp.$$"
     printf '%s' "$kept" > "$tmp" && mv "$tmp" "$registry"
     printf '%d\n' "$pruned"
@@ -1039,13 +1104,20 @@ rules_sync_all() {
     src_commit="$(_ainish_rules_source_commit)"
     local total=0 synced=0 bootstrapped=0 skipped=0 failed=0 target rc
     local entries=""
-    while IFS= read -r target; do
+    # Read the registry from fd 3 and detach child stdin (`</dev/null`) so no child
+    # refresher/CLI process (notably on Windows Git Bash) can drain the loop's stream
+    # and silently skip subsequent registered targets.
+    while IFS= read -r target <&3 || [[ -n "$target" ]]; do
+        target="${target%$'\r'}"
         [[ -z "$target" ]] && continue
         total=$((total + 1))
         local state="synced" p_path=$(_ainish_rules_json_escape "$target")
         if [[ ! -d "$target" ]]; then
             [[ "$quiet" == "true" && "$json" != "true" ]] || echo -e "${YELLOW}⊘ Missing target: ${target}${RESET}"
             failed=$((failed + 1)); state="missing"
+        elif [[ ! -r "$target" || ! -x "$target" ]]; then
+            [[ "$quiet" == "true" && "$json" != "true" ]] || echo -e "${YELLOW}⊘ Unreadable target (permission denied): ${target}${RESET}"
+            failed=$((failed + 1)); state="unreadable"
         elif [[ ! -x "${target}/.agents/bin/ainish-rules-sync" ]] || _ainish_rules_refresher_needs_upgrade "$target"; then
             # Legacy enrollment or pre-upgrade refresher: deploy the full bundle once
             # so mandatory skills, manifest hashes, and the refresher script all upgrade.
@@ -1058,10 +1130,10 @@ rules_sync_all() {
                 # target fails — the remaining repos must still be refreshed.
                 rc=0
                 if [[ "$quiet" == "true" || "$json" == "true" ]]; then
-                    AINISH_RULES_SYNC_ACTIVE=1 "$cli" --rules "$target" --headless -y >/dev/null 2>&1 || rc=$?
+                    AINISH_RULES_SYNC_ACTIVE=1 "$cli" --rules "$target" --headless -y </dev/null >/dev/null 2>&1 || rc=$?
                 else
                     echo -e "${BRIGHT_BLUE}→ ${target} (enrolling auto-sync)${RESET}"
-                    AINISH_RULES_SYNC_ACTIVE=1 "$cli" --rules "$target" --headless -y || rc=$?
+                    AINISH_RULES_SYNC_ACTIVE=1 "$cli" --rules "$target" --headless -y </dev/null || rc=$?
                 fi
                 if [[ $rc -eq 0 ]]; then
                     bootstrapped=$((bootstrapped + 1)); synced=$((synced + 1)); state="bootstrapped"
@@ -1072,10 +1144,12 @@ rules_sync_all() {
         else
             rc=0
             if [[ "$quiet" == "true" || "$json" == "true" ]]; then
-                AINISH_RULES_SYNC_ACTIVE=1 "${target}/.agents/bin/ainish-rules-sync" --quiet >/dev/null 2>&1 || rc=$?
+                AINISH_RULES_SYNC_ACTIVE=1 AINISH_SOURCE_REPO="${REPO_DIR}" AINISH_RULES_SYNC_STRICT=1 \
+                    "${target}/.agents/bin/ainish-rules-sync" --quiet </dev/null >/dev/null 2>&1 || rc=$?
             else
                 echo -e "${BRIGHT_BLUE}→ ${target}${RESET}"
-                AINISH_RULES_SYNC_ACTIVE=1 "${target}/.agents/bin/ainish-rules-sync" || rc=$?
+                AINISH_RULES_SYNC_ACTIVE=1 AINISH_SOURCE_REPO="${REPO_DIR}" AINISH_RULES_SYNC_STRICT=1 \
+                    "${target}/.agents/bin/ainish-rules-sync" </dev/null || rc=$?
             fi
             if [[ $rc -eq 0 ]]; then
                 synced=$((synced + 1))
@@ -1084,7 +1158,7 @@ rules_sync_all() {
             fi
         fi
         entries+="{\"path\": \"$p_path\", \"state\": \"$state\"},"
-    done < "$registry"
+    done 3< "$registry"
     entries="${entries%,}"
 
     if [[ "$json" == "true" ]]; then
@@ -1126,13 +1200,16 @@ rules_status() {
     local total=0 current=0 stale=0 missing=0
     local target manifest deployed status label
     if [[ -f "$registry" ]]; then
-        while IFS= read -r target; do
+        while IFS= read -r target <&3 || [[ -n "$target" ]]; do
+            target="${target%$'\r'}"
             [[ -z "$target" ]] && continue
             total=$((total + 1))
             manifest="${target}/.agents/ainish-deploy.json"
             deployed=""
             if [[ ! -d "$target" ]]; then
                 status="MISSING_DIR"; label="${YELLOW}?${RESET}"; missing=$((missing + 1))
+            elif [[ ! -r "$target" || ! -x "$target" ]]; then
+                status="UNREADABLE"; label="${YELLOW}?${RESET}"; missing=$((missing + 1))
             elif [[ ! -f "$manifest" ]]; then
                 status="MISSING_MANIFEST"; label="${YELLOW}?${RESET}"; missing=$((missing + 1))
             else
@@ -1159,7 +1236,7 @@ rules_status() {
             local p_commit=$(_ainish_rules_json_escape "$deployed")
             entries+="{\"path\": \"$p_path\", \"status\": \"$status\", \"deployed_commit\": \"$p_commit\"},"
             human+="$(printf '  %b %s\n' "$label" "$target")"$'\n'
-        done < "$registry"
+        done 3< "$registry"
     fi
     entries="${entries%,}"
 
@@ -1231,7 +1308,8 @@ rules_doctor() {
     local entries="" human=""
     local total=0 healthy=0 stale=0 issues=0 repairs=0
     local target
-    while IFS= read -r target; do
+    while IFS= read -r target <&3 || [[ -n "$target" ]]; do
+        target="${target%$'\r'}"
         [[ -z "$target" ]] && continue
         total=$((total + 1))
         local manifest="${target}/.agents/ainish-deploy.json"
@@ -1240,6 +1318,8 @@ rules_doctor() {
 
         if [[ ! -d "$target" ]]; then
             status="MISSING_DIR"; t_issues=1; issues=$((issues + 1))
+        elif [[ ! -r "$target" || ! -x "$target" ]]; then
+            status="UNREADABLE"; t_issues=1; issues=$((issues + 1))
         else
             local need_repair=false
             local target_hooks
@@ -1255,7 +1335,7 @@ rules_doctor() {
                 [[ "$m_src" == "$REPO_DIR" ]] || need_repair=true
             fi
             if [[ "$need_repair" == "true" ]]; then
-                if deploy_rules_sync "$target" >/dev/null 2>&1; then
+                if deploy_rules_sync "$target" </dev/null >/dev/null 2>&1; then
                     t_repairs=1; repairs=$((repairs + 1))
                 else
                     t_issues=1; issues=$((issues + 1))
@@ -1275,20 +1355,23 @@ rules_doctor() {
             fi
             # Advisory: content staleness. Compare the SAME digest set --rules-status does,
             # or doctor reports green ("content: CURRENT") on a fleet status calls STALE.
-            local src_sha deployed_sha d_pack d_mand d_jobs src_jobs_d
+            local src_sha deployed_sha d_pack d_mand d_jobs d_opsec src_jobs_d src_opsec_d
             src_sha="$(_ainish_rules_source_agents_sha)"
             src_jobs_d="$(_ainish_rules_jobs_digest "${REPO_DIR}" 2>/dev/null || true)"
+            src_opsec_d="$(_ainish_rules_opsec_ci_digest 2>/dev/null || true)"
             deployed_sha="$(sed -n 's/^[[:space:]]*"source_agents_sha256":[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" 2>/dev/null | head -n 1)"
             d_pack="$(sed -n 's/^[[:space:]]*"source_pack_sha256":[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" 2>/dev/null | head -n 1)"
             d_mand="$(sed -n 's/^[[:space:]]*"source_mandatory_skills_sha256":[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" 2>/dev/null | head -n 1)"
             d_jobs="$(sed -n 's/^[[:space:]]*"source_jobs_sha256":[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" 2>/dev/null | head -n 1)"
+            d_opsec="$(sed -n 's/^[[:space:]]*"source_opsec_ci_sha256":[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" 2>/dev/null | head -n 1)"
             local src_pack_d src_mand_d
             src_pack_d="$(_ainish_rules_pack_digest 2>/dev/null || true)"
             src_mand_d="$(_ainish_rules_mandatory_skills_digest 2>/dev/null || true)"
             if [[ ( -n "$deployed_sha" && "$src_sha" != "$deployed_sha" ) || \
                   ( -n "$src_pack_d" && -n "$d_pack" && "$src_pack_d" != "$d_pack" ) || \
                   ( -n "$src_mand_d" && -n "$d_mand" && "$src_mand_d" != "$d_mand" ) || \
-                  ( -n "$src_jobs_d" && -n "$d_jobs" && "$src_jobs_d" != "$d_jobs" ) ]]; then
+                  ( -n "$src_jobs_d" && -n "$d_jobs" && "$src_jobs_d" != "$d_jobs" ) || \
+                  ( -n "$src_opsec_d" && -n "$d_opsec" && "$src_opsec_d" != "$d_opsec" ) ]]; then
                 content="STALE"
                 if [[ "$status" == "HEALTHY" ]]; then
                     status="RULES_STALE"; stale=$((stale + 1)); healthy=$((healthy - 1))
@@ -1299,7 +1382,7 @@ rules_doctor() {
         human+="$(printf '  %b %s (content: %s)\n' \
             "$([ "$status" = "HEALTHY" ] && printf '%s' "${GREEN}HEALTHY${RESET}" || printf '%s' "${YELLOW}${status}${RESET}")" \
             "$target" "$content")"$'\n'
-    done <<< "$targets"
+    done 3<<< "$targets"
     entries="${entries%,}"
 
     local rc=0
@@ -1378,15 +1461,16 @@ rules_verify() {
     local lock_ok_count=0 lock_fail_count=0
     local source_pack_sha pack_ok_count=0 pack_fail_count=0
     source_pack_sha="$(_ainish_rules_pack_digest 2>/dev/null || true)"
-    while IFS= read -r target; do
+    while IFS= read -r target <&3 || [[ -n "$target" ]]; do
+        target="${target%$'\r'}"
         [[ -z "$target" ]] && continue
         total=$((total + 1))
         local manifest="${target}/.agents/ainish-deploy.json"
         local state
-        state="$(_ainish_rules_verify_manifest_sig "$manifest" || true)"
+        state="$(_ainish_rules_verify_manifest_sig "$manifest" </dev/null || true)"
         # Supply-chain: a target's dependency pinning is audited alongside its deployment manifest.
         local lf_state
-        lf_state="$(_ainish_rules_lockfile_state "$target")"
+        lf_state="$(_ainish_rules_lockfile_state "$target" </dev/null)"
         local lf_ok=false
         case "$lf_state" in
             VERIFIED) lf_ok=true; lock_ok_count=$((lock_ok_count + 1)) ;;
@@ -1417,7 +1501,7 @@ rules_verify() {
         human+="$(printf '  %b %s (manifest: %s, lockfile: %s, pack: %s)\n' \
             "$([ "$ok" = "true" ] && printf '%s' "${GREEN}VERIFIED${RESET}" || printf '%s' "${RED}${state}${RESET}")" \
             "$target" "$state" "$lf_state" "$pack_state")"$'\n'
-    done <<< "$targets"
+    done 3<<< "$targets"
     entries="${entries%,}"
 
     local rc=0
@@ -1463,10 +1547,11 @@ rules_unenroll() {
     pruned=0
     if [[ -f "$registry" ]]; then
         local tmp="${registry}.tmp.$$"
-        while IFS= read -r line; do
+        while IFS= read -r line <&3 || [[ -n "$line" ]]; do
+            line="${line%$'\r'}"
             [[ "$line" == "$target_abs" ]] && { pruned=$((pruned + 1)); continue; }
             printf '%s\n' "$line"
-        done < "$registry" > "$tmp" && mv "$tmp" "$registry"
+        done 3< "$registry" > "$tmp" && mv "$tmp" "$registry"
     fi
 
     local hooks_removed=0 hook
@@ -1586,7 +1671,8 @@ rules_rotate() {
 
     local entries="" rotated=0 failed=0 total=0 target
     if [[ -f "$registry" ]]; then
-        while IFS= read -r target; do
+        while IFS= read -r target <&3 || [[ -n "$target" ]]; do
+            target="${target%$'\r'}"
             [[ -z "$target" ]] && continue
             total=$((total + 1))
             if [[ ! -d "$target" ]]; then
@@ -1594,10 +1680,10 @@ rules_rotate() {
                 entries+="{\"path\": \"$(_ainish_rules_json_escape "$target")\", \"state\": \"missing\"},"
                 continue
             fi
-            _ainish_rules_manifest_write "$target" "${REPO_DIR}" "$src_commit" "$src_sha" >/dev/null 2>&1 \
-                && { _ainish_rules_sign_manifest "${target}/.agents/ainish-deploy.json"; rotated=$((rotated + 1)); entries+="{\"path\": \"$(_ainish_rules_json_escape "$target")\", \"state\": \"rotated\"},"; } \
+            _ainish_rules_manifest_write "$target" "${REPO_DIR}" "$src_commit" "$src_sha" </dev/null >/dev/null 2>&1 \
+                && { _ainish_rules_sign_manifest "${target}/.agents/ainish-deploy.json" </dev/null; rotated=$((rotated + 1)); entries+="{\"path\": \"$(_ainish_rules_json_escape "$target")\", \"state\": \"rotated\"},"; } \
                 || { failed=$((failed + 1)); entries+="{\"path\": \"$(_ainish_rules_json_escape "$target")\", \"state\": \"failed\"},"; }
-        done < "$registry"
+        done 3< "$registry"
     fi
     entries="${entries%,}"
 

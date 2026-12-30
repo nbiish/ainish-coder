@@ -2156,6 +2156,121 @@ check "scratch consumer sim-gate.py fails closed on corrupt sim.json" \
 check "frozen Pareto benchmark baseline exists in .agents/rag/bench-baseline.json" \
     "$([[ -f "${REPO}/.agents/rag/bench-baseline.json" ]] && echo yes || echo no)" "yes"
 
+# ── Windows/WSL rules-sync hardening: fd-3 stdin isolation, CRLF, resolve_src ──
+echo "== Windows/WSL rules-sync: fd-3 stdin isolation, CRLF/no-EOF, resolve_src, strict mode =="
+check "deployed ainish-rules-sync refresher parses cleanly under POSIX /bin/sh" \
+    "$(sh -n "${IDDEPLOY}/.agents/bin/ainish-rules-sync" >/dev/null 2>&1; echo $?)" "0"
+contains "deployed ainish-rules-sync includes resolve_src cross-env path helper" \
+    "$(cat "${IDDEPLOY}/.agents/bin/ainish-rules-sync")" 'resolve_src()'
+contains "deployed ainish-rules-sync detaches stdin on CLI invocation" \
+    "$(cat "${IDDEPLOY}/.agents/bin/ainish-rules-sync")" '--headless -y </dev/null'
+contains "rules_doctor checks source_opsec_ci_sha256 parity" \
+    "$(cat "${REPO}/src/deploy_rules_sync.sh")" 'src_opsec_d='
+
+WIN_CFG="${WORK}/win-sync-cfg"
+WIN_T1="${WORK}/win-t1"
+WIN_T2="${WORK}/win-t2"
+WIN_T3="${WORK}/win-t3"
+mkdir -p "${WIN_CFG}" "${WIN_T1}/.agents/bin" "${WIN_T2}/.agents/bin" "${WIN_T3}/.agents/bin"
+# Target 1 explicitly drains stdin (`cat >/dev/null`) to reproduce the Windows Git Bash
+# fd-0 consumption bug that previously aborted `rules_sync_all` before later targets.
+cat > "${WIN_T1}/.agents/bin/ainish-rules-sync" <<EOF
+#!/bin/sh
+# source_mandatory_skills_sha256 source_jobs_sha256 source_opsec_ci_sha256 resolve_src
+cat >/dev/null
+printf 'ran:%s:%s\n' "\${AINISH_SOURCE_REPO:-}" "\${AINISH_RULES_SYNC_STRICT:-}" > "${WORK}/win-t1.ran"
+exit 0
+EOF
+cat > "${WIN_T2}/.agents/bin/ainish-rules-sync" <<EOF
+#!/bin/sh
+# source_mandatory_skills_sha256 source_jobs_sha256 source_opsec_ci_sha256 resolve_src
+printf 'ran:%s:%s\n' "\${AINISH_SOURCE_REPO:-}" "\${AINISH_RULES_SYNC_STRICT:-}" > "${WORK}/win-t2.ran"
+exit 0
+EOF
+cat > "${WIN_T3}/.agents/bin/ainish-rules-sync" <<EOF
+#!/bin/sh
+# source_mandatory_skills_sha256 source_jobs_sha256 source_opsec_ci_sha256 resolve_src
+printf 'ran:%s:%s\n' "\${AINISH_SOURCE_REPO:-}" "\${AINISH_RULES_SYNC_STRICT:-}" > "${WORK}/win-t3.ran"
+exit 0
+EOF
+chmod 755 "${WIN_T1}/.agents/bin/ainish-rules-sync" "${WIN_T2}/.agents/bin/ainish-rules-sync" "${WIN_T3}/.agents/bin/ainish-rules-sync"
+# Write targets.txt with Windows CRLF endings and NO trailing newline on the final line.
+printf '%s\r\n%s\r\n%s' "${WIN_T1}" "${WIN_T2}" "${WIN_T3}" > "${WIN_CFG}/targets.txt"
+
+win_sync_json="$(
+    env HOME="${HOME_DIR}" AINISH_CONFIG_DIR="${WIN_CFG}" \
+        "${REPO}/bin/ainish-coder" --rules-sync --all --json 2>/dev/null || true
+)"
+check "rules-sync --all survives target 1 draining stdin" \
+    "$([[ -f "${WORK}/win-t1.ran" ]] && echo yes || echo no)" "yes"
+check "rules-sync --all reaches target 2 after CRLF + stdin drain" \
+    "$([[ -f "${WORK}/win-t2.ran" ]] && echo yes || echo no)" "yes"
+check "rules-sync --all reaches final target 3 with no trailing newline" \
+    "$([[ -f "${WORK}/win-t3.ran" ]] && echo yes || echo no)" "yes"
+contains "rules-sync --all passes AINISH_SOURCE_REPO and STRICT=1 to refresher" \
+    "$(cat "${WORK}/win-t2.ran" 2>/dev/null || true)" "ran:${REPO}:1"
+contains "rules-sync --all JSON reports all 3 targets synced with 0 failed" \
+    "${win_sync_json}" '"total": 3, "synced": 3, "bootstrapped": 0, "skipped": 0, "failed": 0'
+
+# Pre-resolve_src refresher must be flagged for automatic upgrade.
+WIN_PRE="${WORK}/win-pre-upgrade"
+mkdir -p "${WIN_PRE}/.agents/bin"
+printf '#!/bin/sh\n# source_mandatory_skills_sha256 source_jobs_sha256 source_opsec_ci_sha256\nexit 0\n' \
+    > "${WIN_PRE}/.agents/bin/ainish-rules-sync"
+chmod 755 "${WIN_PRE}/.agents/bin/ainish-rules-sync"
+win_pre_upgrade="$(
+    REPO_DIR="${REPO}" bash -c '
+        . "${REPO_DIR}/src/deploy_rules_sync.sh"
+        _ainish_rules_refresher_needs_upgrade "'"${WIN_PRE}"'" && echo yes || echo no
+    '
+)"
+check "refresher without resolve_src is flagged for upgrade" "${win_pre_upgrade}" "yes"
+
+# Verify POSIX /bin/sh resolve_src() falls back cleanly across Windows/WSL/drive paths.
+win_resolve_body="$(sed -n '/^resolve_src()/,/^}/p' "${IDDEPLOY}/.agents/bin/ainish-rules-sync")"
+win_resolved_wsl="$(
+    AINISH_SOURCE_REPO="${REPO}" sh -c "${win_resolve_body}"$'\n''resolve_src "/mnt/z/nonexistent/ainish-coder"' 2>/dev/null || true
+)"
+win_resolved_gitbash="$(
+    AINISH_SOURCE_REPO="${REPO}" sh -c "${win_resolve_body}"$'\n''resolve_src "/z/nonexistent/ainish-coder"' 2>/dev/null || true
+)"
+win_resolved_drive="$(
+    AINISH_SOURCE_REPO="${REPO}" sh -c "${win_resolve_body}"$'\n''resolve_src "Z:\\nonexistent\\ainish-coder"' 2>/dev/null || true
+)"
+check "resolve_src falls back to AINISH_SOURCE_REPO for WSL path" "${win_resolved_wsl}" "${REPO}"
+check "resolve_src falls back to AINISH_SOURCE_REPO for Git Bash path" "${win_resolved_gitbash}" "${REPO}"
+check "resolve_src falls back to AINISH_SOURCE_REPO for Windows drive path" "${win_resolved_drive}" "${REPO}"
+
+# Strict mode fails closed when source_repo & CLI are unavailable; hook mode stays safe no-op.
+WIN_STRICT="${WORK}/win-strict-target"
+mkdir -p "${WIN_STRICT}/.agents/bin"
+cp "${IDDEPLOY}/.agents/bin/ainish-rules-sync" "${WIN_STRICT}/.agents/bin/ainish-rules-sync"
+chmod 755 "${WIN_STRICT}/.agents/bin/ainish-rules-sync"
+cat > "${WIN_STRICT}/.agents/ainish-deploy.json" <<'EOF'
+{
+  "source_repo": "/nonexistent/ainish-coder-missing",
+  "source_commit": "deadbeef",
+  "source_agents_sha256": "0000"
+}
+EOF
+win_hook_rc="$(env -i PATH="/usr/bin:/bin" sh "${WIN_STRICT}/.agents/bin/ainish-rules-sync" >/dev/null 2>&1; echo $?)"
+win_strict_rc="$(env -i PATH="/usr/bin:/bin" AINISH_RULES_SYNC_STRICT=1 sh "${WIN_STRICT}/.agents/bin/ainish-rules-sync" >/dev/null 2>&1; echo $?)"
+check "refresher hook mode stays no-op (exit 0) when source CLI missing" "${win_hook_rc}" "0"
+check "refresher strict mode fails closed (exit 1) when source CLI missing" "${win_strict_rc}" "1"
+
+if [[ "$(id -u)" -ne 0 ]]; then
+    WIN_UNREAD="${WORK}/win-unreadable-target"
+    WIN_UCFG="${WORK}/win-unread-cfg"
+    mkdir -p "${WIN_UNREAD}" "${WIN_UCFG}"
+    printf '%s\n' "${WIN_UNREAD}" > "${WIN_UCFG}/targets.txt"
+    chmod 000 "${WIN_UNREAD}"
+    win_unread_sync="$(env HOME="${HOME_DIR}" AINISH_CONFIG_DIR="${WIN_UCFG}" "${REPO}/bin/ainish-coder" --rules-sync --all --json 2>/dev/null || true)"
+    win_unread_status="$(env HOME="${HOME_DIR}" AINISH_CONFIG_DIR="${WIN_UCFG}" "${REPO}/bin/ainish-coder" --rules-status --json 2>/dev/null || true)"
+    chmod 755 "${WIN_UNREAD}"
+    contains "rules-sync --all reports unreadable target explicitly" "${win_unread_sync}" '"state": "unreadable"'
+    contains "rules-status reports unreadable target explicitly" "${win_unread_status}" '"status": "UNREADABLE"'
+fi
+
 if (( FAIL > 0 )); then
     echo "FAILED: ${FAIL} assertion(s), ${PASS} passed"
     exit 1
