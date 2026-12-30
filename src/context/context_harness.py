@@ -111,7 +111,8 @@ INT_FIELDS = frozenset({
 WEIGHT_KEYS = ("contract", "wiki", "pseudoskill", "map", "templates", "memories",
                "plans", "suggestions", "tasks", "comms", "research")
 WEIGHT_BOUNDS = (0.25, 4.0)
-CAP_KEYS = ("orientation", "retrieval", "elephant", "goldfish")
+CAP_KEYS = ("orientation", "scaffold", "invariants", "retrieval")
+LEGACY_CAP_ALIASES = {"elephant": "scaffold", "goldfish": "invariants"}
 CAP_FLOOR = 0.02
 DOMAINS = ("codebase_symbols", "architectural_wiki", "security_governance",
            "technical_debt", "general_knowledge")
@@ -135,7 +136,7 @@ BASE_PROFILE: Dict[str, Any] = {
         "shared_term_threshold": 3,
     },
     "weights": {},
-    "section_caps": {"orientation": 0.12, "retrieval": 0.54, "elephant": 0.20, "goldfish": 0.14},
+    "section_caps": {"orientation": 0.15, "scaffold": 0.25, "invariants": 0.15, "retrieval": 0.45},
     "domain_prior": {d: [] for d in DOMAINS},
     "calibration": {},
 }
@@ -330,6 +331,13 @@ def validate_profile(profile: Dict[str, Any]) -> List[str]:
     if not isinstance(caps, dict):
         errs.append("section_caps must be an object")
         caps = {}
+    else:
+        normalized_caps: Dict[str, Any] = {}
+        for k, v in caps.items():
+            target = LEGACY_CAP_ALIASES.get(k, k)
+            if target not in normalized_caps or k == target:
+                normalized_caps[target] = v
+        caps = normalized_caps
     total = 0.0
     for key in CAP_KEYS:
         val = caps.get(key, BASE_PROFILE["section_caps"][key])

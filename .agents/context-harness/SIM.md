@@ -1,8 +1,8 @@
 # Self-Improvement Memory
 
 - format: `ainish-rag/sim/v1`
-- next_id: 4
-- problems: 3
+- next_id: 5
+- problems: 4
 
 This file is generated from `sim.json`. Do not edit it by hand.
 Memory belongs to the harness optimizer, not the task-solving policy.
@@ -93,3 +93,20 @@ Memory belongs to the harness optimizer, not the task-solving policy.
 - missed: (none)
 - passed/total: 6/6
 - provenance: domain=context-compiler; benchmark=unittest 162/162; bench-context.py 9/9 recall=1.000 + 5/5 v2 probes; policy=deterministic-v2; harness_generation=0; recorded_at=2026-12-28T05:35:00Z
+
+## P4: Ambiguous AGENTS.md worktree/PR lifecycle caused hanging PRs across iterative chats, and dead non-deterministic Hermes/pi remnants remained in context tooling
+
+- opened_round: 1
+- attempts: 1
+
+### Attempt 1 (round 1)
+
+- accepted: true
+- what: Update AGENTS.md (160/160 lines) and templates/worktree-merge.md for single-main iterative PR reuse, pre-branch merged-worktree sweep, and operator-authorized merge + canonical-unlock teardown; add local sibling-worktree orientation hints in engine.py; remove dead PI_* constants, scripts/consolidation-skills/, and bin/ainish-context.cmd hermes uv fallback; migrate context_harness.py and prime-profile.json section_caps (v2 w/ v1 compat) while preserving deterministic Elephant + Goldfish + SIM
+- rationale: Masters Council audit found AGENTS.md previously instructed pre-merge worktree removal + git branch -d (which fails on unmerged branches) and lacked a same-chat PR continuation rule, causing hanging PRs and stale worktrees across repos; non-deterministic Hermes/pi constants and consolidation-skills docs were dead baggage while operator explicitly retains deterministic Elephant + Goldfish + SIM in situ.
+- files: AGENTS.md, .agents/templates/worktree-merge.md, src/context/engine.py, src/context/context_harness.py, .agents/context-harness/prime-profile.json, bin/ainish-context.cmd, src/context/tests/test_index.py, scripts/test-pqc-dist.sh
+- predicted: agents-md-stays-at-160-lines, orientation-flags-active-and-merged-worktrees, dead-hermes-pi-remnants-removed-keeping-egm-sim, context-harness-v2-v1-compat-caps-pass, dist-gate-and-unittest-pass
+- fixed: agents-md-stays-at-160-lines, orientation-flags-active-and-merged-worktrees, dead-hermes-pi-remnants-removed-keeping-egm-sim, context-harness-v2-v1-compat-caps-pass, dist-gate-and-unittest-pass
+- missed: (none)
+- passed/total: 5/5
+- provenance: domain=context-compiler; benchmark=unittest discover; bench-context.py; scripts/test-pqc-dist.sh; context-verify; opsec-gate; policy=deterministic-v2; harness_generation=0; recorded_at=2026-12-30T01:52:00Z

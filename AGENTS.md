@@ -114,19 +114,19 @@ After a 2026-11-08 `Remove-Item '~' -Recurse -Force` destroyed 26 dot-directorie
 5. **Dry run first** (`-WhatIf`, `git clean -n`); inside a repo use git — `git rm`, `git clean -f`, worktrees over `rm -rf`.
 6. **An ambiguous path is a stop-and-ask**: a refused cleanup costs a message, a wrong one costs a machine.
 
-## Worktrees
+## Worktrees & Single-Main Iteration
 
-A worktree is a task's surface: prove the branch is pushed and its PR open and green, then remove it;
-rebase stale work on `main`. Delivery is by PR after human approval — never self-merge. Journal
-branch/dates/diffstat/PR, then `git worktree remove` + `git branch -d`: `templates/worktree-merge.md`.
+One active worktree and one open PR per iterative topic or chat: keep adding commits to that branch
+until it merges or closes — never stack duplicate PRs off `main`. Before cutting a new worktree, sweep
+already-merged worktrees (`git worktree remove` + `git branch -d` + `git worktree prune`): `templates/worktree-merge.md`.
 
 ## Git & Pull Request Protocol
 
-- **Branching & Sync** — Never commit or push directly to `main` (or protected branches); fetch and branch from the latest `origin/main` (`upstream/main` on forks); prefix branches `feat/ fix/ refactor/ docs/ chore/`.
-- **Parallel Work & Integration** — Other work beyond your task may already exist as open PRs, branches, or `.agents/federation/{date}.md` (read-only PQC peer feed); inspect them before branching to decide whether to integrate into the user's request/existing PR or create a new integration PR.
-- **Scoped Changes & Security** — Keep diffs scoped; never commit secrets, keys, tokens, or `.env`; verify `git diff` before staging; run linters, typechecks, and unit tests before push; use atomic Conventional Commits (`feat: fix: chore: test: docs:`); the operator is the sole author.
-- **Pull Requests** — Push to `origin`, open a PR to `main` (`upstream/main` on forks), Draft if incomplete; describe **What changed**, **Why**, **How verified**; never self-merge, bypass protection, or force-push shared branches.
-- **Review & CI Loop** — Fix CI failures and review comments with new commits on the same branch (no duplicate PR); on conflict fetch `main`, resolve, re-test, push; wait for green CI and human approval before completion.
+- **Branching & Sync** — Never commit or push directly to `main`; fetch `origin/main` (`upstream/main` on forks) before a new topic (`feat/ fix/ refactor/ docs/ chore/`), or reuse the chat's active branch/PR for iterative follow-ups.
+- **Parallel Work & Integration** — Inspect open PRs, branches, and `.agents/federation/{date}.md` before branching; absorb or finish prior green PRs before opening another so `main` stays the single source of truth.
+- **Scoped Changes & Security** — Keep diffs scoped; never commit secrets, keys, tokens, or `.env`; verify `git diff`; run linters, typechecks, and tests before push; use Conventional Commits; the operator is the sole author.
+- **Pull Requests & Merge Authority** — Push to `origin`, open one PR to `main` (Draft if incomplete) with **What changed / Why / How verified**; never bypass protection, force-push shared branches, or merge unapproved. When CI is green, prompt the operator to merge or continue; on explicit operator approval, execute the merge, delete the remote branch, fast-forward local `main`, journal, and remove the worktree + local branch.
+- **Review & CI Loop** — Fix CI failures, review comments, and follow-up requests with new commits on the SAME branch (no duplicate PR); on conflict fetch `main`, resolve, re-test, and push before completion.
 
 ## Close
 
