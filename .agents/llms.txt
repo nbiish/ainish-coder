@@ -30,7 +30,7 @@ This tree contains the durable agent operating system: retrieval context, skills
 4. Work directly from `.agents/`: create/update one task record (`tasks/`), follow the plan of record (`plans/`), log lifecycle lines (`comms/`), record scrubbed facts (`memories/`), and capture outliving findings (`suggestions/`).
 5. Use one writer per shared boundary; append coordination entries rather than rewriting them.
 6. Aged records beyond the 3 newest per folder roll up deterministically into 3-tier Hot/Warm/Cold evergreen digests via `ainish-coder --context-consolidate` (`[STALE-REF]` dead-anchor entries demoted to Cold Archive; review/prune `- [x]` items with `--context-digest`).
-7. Before editing, check `ainish-coder --context-check --action edit --paths ...`; before committing/PRs, run `ainish-coder --context-verify` (and optionally `ainish-coder --context-review-packet` for a session-stripped fresh-context review); then close COMMS, task, memory, and suggestions.
+7. Before editing, check `ainish-coder --context-check --action edit --paths ...`; before committing/PRs, run `ainish-coder --context-verify` (which enforces `CloseHarnessEdit` — requiring a new `ainish-context sim-append` or an audited time-bounded `.agents/context-harness/waivers.json` entry on harness edits — and optionally `ainish-coder --context-review-packet` for a session-stripped fresh-context review); then close COMMS, task, memory, and suggestions.
 
 ## Context packet
 
@@ -51,6 +51,7 @@ The packet fields are `request`, `next_action`, `files`, `symbols`, `constraints
 - [`memories/llms.txt`](./memories/llms.txt) — dated durable facts.
 - [`wiki/README.md`](./wiki/README.md) — generated architecture pages and ledger rules.
 - [`audit/`](./audit/) — signed evidence; generated artifacts only.
+- [`context-harness/README.md`](./context-harness/README.md) — per-repo context harness (`prime-profile.json`, staged skills, `sim.json` v1/signed v2, `SIM.md`, `waivers.json`).
 - [`context-log/llms.txt`](./context-log/llms.txt) — gitignored daily audit log of `ainish-coder --context` calls and query-writing guide.
 - [`federation/llms.txt`](./federation/llms.txt) — gitignored, agent-read-only PQC cross-machine Chain of Draft (CoD) ledger.
 - [`comms/`](./comms/), [`tasks/`](./tasks/), [`suggestions/`](./suggestions/) — coordination records.

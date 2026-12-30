@@ -1,8 +1,8 @@
 # Self-Improvement Memory
 
 - format: `ainish-rag/sim/v1`
-- next_id: 5
-- problems: 4
+- next_id: 6
+- problems: 5
 
 This file is generated from `sim.json`. Do not edit it by hand.
 Memory belongs to the harness optimizer, not the task-solving policy.
@@ -110,3 +110,21 @@ Memory belongs to the harness optimizer, not the task-solving policy.
 - missed: (none)
 - passed/total: 5/5
 - provenance: domain=context-compiler; benchmark=unittest discover; bench-context.py; scripts/test-pqc-dist.sh; context-verify; opsec-gate; policy=deterministic-v2; harness_generation=0; recorded_at=2026-12-30T01:52:00Z
+
+## P5: SIM lacked signed v2 integrity, atomic write locking, audited CloseHarnessEdit waivers, lifecycle/Wave 2 semantics, paired Pareto benchmarking, and aiRPA harness projection
+
+- opened_round: 1
+- attempts: 1
+
+### Attempt 1 (round 1)
+
+- accepted: true
+- what: Add FIPS 204 ML-DSA-65 sim_crypto.py (separate operator sim-sign vs working-agent pending sim-append, pinned sim-signer.mldsa65.pub, zero silent sha256 downgrade + honest AGENTS.sig status), opt-in sim/v2 with backup-preserving sim-migrate, O_EXCL locking, monotonic next_id/safe-path checks, Wave 2 semantics (status/superseded_by+--history, transfer_class, module, AHE disjoint fixed/missed+hit_rate, RRSI cost_delta, D.2 revisit notice, SkillHone sim_problem:), audited time-bounded waivers.json in verify.py, Harmony Harness --compare-baseline + Probe 6 in bench-context.py, and aiRPA lane 9 harness projection for SIM.md
+- rationale: Operator-adjudicated rulings (separate-operator-sign, block-with-waiver, v2-explicit-migration) in .agents/plans/2026-12-28-05-cross-agent-sim-rpa-synthesis.md require fail-closed cryptographic integrity without silent downgrade (AGENTS.md #11), safe multi-harness appends, narrow auditable waivers for non-behavioral harness refactors, paired non-regression Pareto screening, and read-only aiRPA SIM.md visibility excluding raw sim.json/.sig/.priv.
+- files: src/context/sim_crypto.py, src/context/sim.py, src/context/verify.py, src/context/engine.py, src/context/context_harness.py, bin/ainish-context, scripts/bench-context.py, skills-to-distribute/skills/aiRPA/references/bridge.mjs, skills-to-distribute/skills/aiRPA/references/protocol.md, skills-to-distribute/skills/aiRPA/SKILL.md, src/context/tests/test_sim.py, src/context/tests/test_verify.py, scripts/test-pqc-dist.sh
+- predicted: signed-sim-v2-verifies-and-rejects-tamper, unverified-host-never-downgrades-to-sha256, audited-waiver-passes-valid-blocks-expired, bench-6-of-6-probes-and-pareto-gate-pass, airpa-lane9-projects-sim-md-excludes-raw-json, unittest-dist-opsec-verify-all-green
+- fixed: signed-sim-v2-verifies-and-rejects-tamper, unverified-host-never-downgrades-to-sha256, audited-waiver-passes-valid-blocks-expired, bench-6-of-6-probes-and-pareto-gate-pass, airpa-lane9-projects-sim-md-excludes-raw-json, unittest-dist-opsec-verify-all-green
+- missed: (none)
+- passed/total: 6/6
+- metadata: transfer_class=inherited_and_extended; module=invariants_sim; outcome_state=evaluated
+- provenance: domain=context-compiler; benchmark=unittest discover; bench-context.py 6/6+--compare-baseline; aiRPA live smoke; test-pqc-dist.sh; context-verify; opsec-gate; policy=deterministic-v2; harness_generation=0; recorded_at=2026-12-30T03:18:00Z

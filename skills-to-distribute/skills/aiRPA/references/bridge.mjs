@@ -159,11 +159,16 @@ function validateAck(a, session, inbox) {
 // digest verification possible after an edit.
 
 const LANE_BASE = {
-  contract: 0, architecture: 1, docs: 2, wiki: 3, plan: 4, task: 5, comms: 6, memory: 7, suggestion: 8,
+  contract: 0, architecture: 1, docs: 2, wiki: 3, plan: 4, task: 5, comms: 6, memory: 7, suggestion: 8, harness: 9,
 }
+const LANE_COUNT = Object.keys(LANE_BASE).length
 const FILES = [
   ['AGENTS.md', 'contract'], ['README.md', 'docs'], ['llms.txt', 'architecture'],
   ['.agents/llms.txt', 'architecture'],
+  ['.agents/context-harness/SIM.md', 'harness'],
+  ['.agents/context-harness/README.md', 'harness'],
+  ['.agents/context-harness/EXPERIENCE.md', 'harness'],
+  ['.agents/context-log/llms.txt', 'harness'],
 ]
 const DIRS = [
   ['.agents/wiki', 'wiki'], ['.agents/plans', 'plan'], ['.agents/tasks', 'task'],
@@ -219,7 +224,7 @@ export function scanRepo(name, root, repoIndex) {
         title: anchor ? `${rel} › ${anchor}` : rel,
         kind,
         digest: bodyDigest(name, rel, capped),
-        lane: LANE_BASE[kind] + repoIndex * 9,
+        lane: LANE_BASE[kind] + repoIndex * LANE_COUNT,
         body: capped,
         links: [],
       })

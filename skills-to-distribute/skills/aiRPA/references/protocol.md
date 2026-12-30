@@ -56,17 +56,20 @@ reference implementation of these rules.
 | `blocks[]` | array | may be empty (canvas clears); each block validated per §1 |
 | `id` | string | MUST equal the recomputed `block_id`; duplicates rejected |
 | `repo` | string | repo name per §1 |
-| `kind` | enum | `contract \| architecture \| docs \| wiki \| plan \| task \| comms \| memory \| suggestion` |
-| `lane` | int ≥ 0 | layout column: `kindLane + repoIndex·9`; order inside a lane is manifest order |
+| `kind` | enum | `contract \| architecture \| docs \| wiki \| plan \| task \| comms \| memory \| suggestion \| harness` |
+| `lane` | int ≥ 0 | layout column: `kindLane + repoIndex·10`; order inside a lane is manifest order |
 | `links` | string[] | optional; only ids present in the same manifest; explicit references only |
 
 **Projection rules (normative).** Bodies are the record's own text, verbatim. Split a file at
 `# `–`### ` headings; each section's `anchor` is its heading text (duplicates suffixed `~N`);
 text before the first heading is a preamble block (`anchor: ""`) when non-empty; `body` is capped
 at 4000 chars. The scanner in `bridge.mjs project --from name=path` is the reference
-implementation and additionally enforces the allowlisted surface (SKILL.md §4), a 200 KB
-per-file cap, and the 6-newest files per record folder. Because the rules are deterministic,
-re-running projection after an edit yields the `new_digest` an ack must carry.
+implementation and additionally enforces the allowlisted surface (SKILL.md §4 — including lane 9
+`harness` for `.agents/context-harness/{SIM.md,README.md,EXPERIENCE.md}` and
+`.agents/context-log/llms.txt`, while explicitly excluding raw `sim.json`, `.sig`, `.pub`, `.priv`,
+`waivers.json`, and `.agents/canonical/`), a 200 KB per-file cap, and the 6-newest files per record
+folder. Because the rules are deterministic, re-running projection after an edit yields the
+`new_digest` an ack must carry.
 
 Posting a manifest **replaces** the previous one. The bridge stores it at
 `$AIRPA_HOME/<session>/manifest.json` and appends a `project` event to `log.jsonl`.
