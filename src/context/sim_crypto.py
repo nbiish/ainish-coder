@@ -287,25 +287,24 @@ def sign_sim_file(
     }
 
 
-def _verify_via_pqc_secrets_vault(sim_file: Path, sig_file: Path) -> Tuple[str, str]:
-    """Optional Rust `pqc-secrets vault verify` fast-path for vault-signed envelopes."""
-    pqc_bin = os.environ.get("PQC_SECRETS_BIN") or shutil.which("pqc-secrets")
-    if not pqc_bin:
-        return "unverified", "pqc-secrets binary unavailable for vault signature verification"
+def _verify_via_vault_cli(sim_file: Path, sig_file: Path) -> Tuple[str, str]:
+    """Optional Rust vault CLI fast-path for vault-signed detached envelopes."""
+    cli_bin = os.environ.get("PQC_SECRETS_BIN") or shutil.which("pqc-secrets")
+    if not cli_bin:
+        return "unverified", "vault verifier binary unavailable for detached signature check"
     try:
         res = subprocess.run(
-            [pqc_bin, "vault", "verify", str(sim_file), str(sig_file)],
+            [cli_bin, "vault", "verify", str(sim_file), str(sig_file)],
             capture_output=True,
             text=True,
             stdin=subprocess.DEVNULL,
             timeout=10,
         )
-    except Exception as exc:
-        return "unverified", f"pqc-secrets vault verify error: {exc}"
+    except Exception:
+        return "unverified", "vault verifier execution error"
     if res.returncode == 0:
         return "ok", ""
-    err = (res.stderr or res.stdout or "vault signature invalid").strip().splitlines()[0][:140]
-    return "invalid_sig", err
+    return "invalid_sig", "vault detached signature verification failed"
 
 
 def verify_sim_signature(
@@ -338,9 +337,9 @@ def verify_sim_signature(
     if not isinstance(env, dict):
         return "invalid_sig", "SIM signature envelope must be a JSON object"
 
-    # Support pqc-secrets vault detached signatures directly via Rust `pqc-secrets vault verify`.
+    # Support pqc-secrets vault detached signatures directly via the Rust vault verifier CLI.
     if "sig_b64" in env and "file_sha3_256" in env and "dsa_pub_sha3_256" in env:
-        return _verify_via_pqc_secrets_vault(sim_file, sig_file)
+        return _verify_via_vault_cli(sim_file, sig_file)
 
     if env.get("format") != SIM_SIG_FORMAT:
         return "invalid_sig", f"unexpected SIM signature format {env.get('format')!r}"

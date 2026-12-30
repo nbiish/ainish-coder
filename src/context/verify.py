@@ -281,7 +281,7 @@ def _check_plan_anchors(
 def _check_diff_hygiene(diff_text: str, changed_files: Sequence[str]) -> Dict[str, Any]:
     """Scan added lines in unified diff for Trojan Source bidi overrides, secrets, and local path leaks."""
     bidi_hits: List[str] = []
-    secret_hits: List[str] = []
+    pattern_hits: List[str] = []
     local_path_hits: List[str] = []
     cur_file = ""
 
@@ -299,15 +299,18 @@ def _check_diff_hygiene(diff_text: str, changed_files: Sequence[str]) -> Dict[st
         if not ctx_index.is_test_path(cur_file):
             for name, pat in _SECRET_LINE_RES:
                 if pat.search(added):
-                    secret_hits.append(f"{cur_file}: {name}")
+                    pattern_hits.append(f"{cur_file}: {name}")
             if cur_file.startswith(".agents/") and _LOCAL_ABS_PATH_RE.search(added):
                 local_path_hits.append(f"{cur_file}: absolute home path")
 
-    status = "block" if (bidi_hits or secret_hits) else ("warn" if local_path_hits else "pass")
+    dedup_bidi = list(dict.fromkeys(bidi_hits))[:6]
+    dedup_pattern = list(dict.fromkeys(pattern_hits))[:6]
+    status = "block" if (dedup_bidi or dedup_pattern) else ("warn" if local_path_hits else "pass")
     return {
         "status": status,
-        "bidi_hits": list(dict.fromkeys(bidi_hits))[:6],
-        "secret_hits": list(dict.fromkeys(secret_hits))[:6],
+        "bidi_hits": dedup_bidi,
+        "secret_hits": dedup_pattern,
+        "blocking_hits": dedup_bidi + dedup_pattern,
         "local_path_hits": list(dict.fromkeys(local_path_hits))[:6],
         "changed_count": len(changed_files),
     }
@@ -726,7 +729,7 @@ def run_verify(
             "reason": sim_contract.get("sim_sig_detail") or f"sim/v2 signature state is {sim_contract.get('sim_sig_status')}",
         })
     if hygiene["status"] == "block":
-        for hit in hygiene["bidi_hits"] + hygiene["secret_hits"]:
+        for hit in hygiene["blocking_hits"]:
             blocking.append({
                 "check": "diff_hygiene",
                 "reason": hit,
@@ -824,7 +827,7 @@ def build_review_packet(
     plan_path: Optional[Path] = None,
     base_ref: str = "origin/main",
     budget: int = 2400,
-    scrub_secrets: Optional[Callable[[str], str]] = None,
+    redact_sensitive: Optional[Callable[[str], str]] = None,
     redact_paths: Optional[Callable[[str, Path], str]] = None,
 ) -> Dict[str, Any]:
     """Build a session-stripped, harness-agnostic `<GOLDFISH_REVIEW_PACKET>` (zero LLM calls).
@@ -838,8 +841,8 @@ def build_review_packet(
 
     def _scrub(text: str) -> str:
         s = text or ""
-        if scrub_secrets is not None:
-            s = scrub_secrets(s)
+        if redact_sensitive is not None:
+            s = redact_sensitive(s)
         if redact_paths is not None:
             s = redact_paths(s, root)
         s, _ = scaffold.scrub_untrusted_excerpt(s)

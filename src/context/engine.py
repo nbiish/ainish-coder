@@ -10154,7 +10154,7 @@ def main():
             plan_path=plan_arg,
             base_ref=str(getattr(args, "base", "origin/main") or "origin/main"),
             budget=int(getattr(args, "budget", 2400) or 2400),
-            scrub_secrets=scrub_sensitive_content,
+            redact_sensitive=scrub_sensitive_content,
             redact_paths=redact_local_user_paths,
         )
         if getattr(args, "json", False):
