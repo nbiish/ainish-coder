@@ -1,0 +1,23 @@
+# Task: Single-Main Iterative PR Lifecycle in AGENTS.md & Non-Deterministic Hermes Context Cleanup
+
+- status: done (branch:chore/agents-single-main-and-hermes-cleanup; ready PR pending operator merge approval)
+- lane: governance-context-cleanup
+- branch: chore/agents-single-main-and-hermes-cleanup
+- worktree: ../ainish-coder-wt-agents-hermes-cleanup
+- plan: .agents/plans/2026-12-30-01-agents-single-main-and-hermes-cleanup.md
+- scope: AGENTS.md, .agents/templates/worktree-merge.md, scripts/consolidation-skills/, src/context/engine.py, src/context/context_harness.py, .agents/context-harness/{prime-profile.json,sim.json,SIM.md}, bin/ainish-context.cmd, src/context/tests/, scripts/test-pqc-dist.sh
+- objective: Update AGENTS.md (<=160 lines) and templates/worktree-merge.md to eliminate hanging PRs and stale worktrees across iterative chats, add local sibling-worktree orientation awareness, and purge outdated non-deterministic Hermes/pi context & consolidation remnants while preserving Elephant + Goldfish + SIM in situ.
+- prior_merges_and_worktree_sweep_journal:
+  - [2026-12-30T00:57:58Z] merged PR #96 (`fix/lane0-fleet-ci-sim-contract`, `da80b9849`, merge commit `d7dfc3d02`, 11 files `+382/-28`, 13/13 active CI green) -> deleted remote + local branch + removed `../ainish-coder-wt-lane0-hotfix`.
+  - [2026-12-30T01:40:15Z] merged PR #89 (`feat/rpa-sim-precision-and-plans`, `66655ae97`, merge commit `b4f78950e`, 19 files, 167/167 unittest, 476/476 dist, 9/9 bench + 5/5 probes, 13/13 active CI green) -> deleted remote + local branch + removed `../ainish-coder-wt-rpa-sim-precision`.
+  - [2026-12-30T01:40:14Z] closed superseded Draft PR #88 (`docs/rpa-context-research-roadmap`; all 3 operator rulings preserved verbatim in Plan 2 §4.2-§4.4 on `main`) -> removed `../ainish-coder-wt-rpa-context-roadmap` (left local branch unforced per `worktree-merge.md`).
+  - [2026-12-30T01:42:00Z] swept 5 previously merged worktrees + local branches (`wt-sim-review`/#84, `wt-sim-fix`/#85, `wt-sim-review-plan`/#86, `wt-sim-enforce`/#87, `wt-airpa`/#95) and detached temp worktree `<tmp>/opencode/sim-baseline-wt`; verified `git worktree list` clean at single `main` (`b4f78950e`).
+- verification:
+  - `wc -l AGENTS.md`: 160/160 lines; `.agents/canonical/{AGENTS.md,AGENTS.md.sha256,AGENTS.sig}` sealed and ML-DSA-65 signed via `./bin/ainish-coder --lock-rules` (`sha256: 2e6eacaf4c80ef3e...`).
+  - `python3 -m unittest discover -s src/context/tests -p 'test_*.py'`: 169/169 PASS (incl. active/merged worktree orientation + `context_harness` v2/v1-compat `section_caps` tests).
+  - `python3 scripts/bench-context.py`: 9/9 recall=1.000, scaffold=1.000, hijacks=0/9, injection=3/3, GTS=2/2, v2 probes=5/5.
+  - `bash scripts/test-pqc-dist.sh`: PASS: 484 assertion(s) (+8 new assertions covering `AGENTS.md` single-main/merge-authority rules, `scripts/consolidation-skills` removal, `PI_*` constant removal, Windows launcher hermes removal, and live `prime-profile.json` `section_caps`).
+  - `./bin/ainish-context sim-validate --json`: `ok: true`, `problems: 4`, `sim_md_current: true`.
+  - `./bin/ainish-context context-verify --base origin/main --json`: `sim_contract: pass` (`new_attempts: 1`), `anchors: 11/11`, `todos: 4/4 done`, `blocking: []`.
+  - `python3 bin/security_gate.py .` + `node scripts/opsec/opsec-gate.mjs --pr --base origin/main --head HEAD`: PASS (0 active findings across 29 rules).
+- rebuild_verdict: no-rebuild-needed
