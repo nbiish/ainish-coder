@@ -12,10 +12,10 @@
   },
   "weights": {},
   "section_caps": {
-    "orientation": 0.12,
-    "retrieval": 0.54,
-    "elephant": 0.2,
-    "goldfish": 0.14
+    "orientation": 0.15,
+    "scaffold": 0.25,
+    "invariants": 0.15,
+    "retrieval": 0.45
   },
   "domain_prior": {
     "codebase_symbols": [],

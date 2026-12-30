@@ -31,11 +31,7 @@ rem --- backend 1: uv on PATH ------------------------------------------------
 where uv >nul 2>nul
 if not errorlevel 1 goto :uv_path
 
-rem --- backend 2: uv from the hermes install --------------------------------
-if not exist "%LOCALAPPDATA%\hermes\bin\uv.exe" goto :py
-goto :uv_hermes
-
-rem --- backend 3: a real Python on PATH -------------------------------------
+rem --- backend 2: a real Python on PATH -------------------------------------
 :py
 call :works python
 if not errorlevel 1 goto :py_python
@@ -54,11 +50,6 @@ endlocal & exit /b 1
 :uv_path
 uv run --no-managed-python "%PY_ENGINE%" %*
 if errorlevel 1 goto :py
-set "RC=%ERRORLEVEL%"
-endlocal & exit /b %RC%
-
-:uv_hermes
-"%LOCALAPPDATA%\hermes\bin\uv.exe" run --no-managed-python "%PY_ENGINE%" %*
 set "RC=%ERRORLEVEL%"
 endlocal & exit /b %RC%
 

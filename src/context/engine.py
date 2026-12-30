@@ -782,11 +782,6 @@ def inject_synthetic_drift(vec: List[float], drift_ratio: float = 0.25) -> List[
 
 _PQC_SECRETS_CACHE: Optional[Dict[str, str]] = None
 
-# `pi` binary resolution is cached per process: if it is absent at startup it will not appear
-# mid-run, and probing `which` on every role call is wasted work in a command agents run constantly.
-_PI_UNSET = object()
-_PI_BINARY: Any = _PI_UNSET
-
 
 def _pqc_export() -> Dict[str, str]:
     """Decrypts the PQC store once per process. Values stay in memory and are never logged."""
@@ -4870,77 +4865,10 @@ def render_file_fallback_section(repo_root: Path, task: str, token_cap: int) -> 
     return body
 
 
-# ── pi agent runtime ────────────────────────────────────────────────────────
-#
-# The Elephant and Goldfish roles run as `pi` agents rather than as an in-process chat call, so each
-# role gets a real operating brief and can read the repository files the retrieval pointed at instead
-# of only the excerpt we inlined. Everything about the invocation is deliberate:
-#
-#   --print --no-session   non-interactive, and NO conversation state: EGM's goldfish must be a fresh
-#                          reader, and "fresh" has to be structural, not a promise in a prompt.
-#   --no-tools             an agent with bash inside a context call is an authority escalation the
-#                          contract does not grant. These roles read evidence and write prose.
-#   --mode json            the typed event stream is the only way to separate a model's `thinking`
-#                          blocks from its answer; thinking must never reach the prime.
-#   --append-system-prompt the role brief is appended to pi's default rather than replacing it, so
-#                          the agent keeps its baseline safety posture and gains the role on top.
-#
-# Failure is never silent: a missing binary, a timeout, unparseable events, or zero text blocks each
-# return a recorded reason, and the caller decides whether that degrades the prime.
-
-PI_BINARY_ENV = "AINISH_RAG_PI_BIN"
-PI_TIMEOUT_ENV = "AINISH_RAG_PI_TIMEOUT"
-# A role call is one prompt against one model, not a long agentic loop, so the ceiling is generous
-# but bounded: measured answers on this host land in 1-8s, and a call that has not answered in 90s is
-# not going to. The old 180s let one hung step hold the whole prime for three minutes, which is worse
-# than naming it unavailable — a partial review that says which step timed out is still useful.
-PI_TIMEOUT_DEFAULT = 90.0
-# pi resolves model ids against its OWN provider catalog, which is not the engine's transport naming.
-# A bare `glm-5.3-flash` is ambiguous there — five providers publish that id and pi refuses rather
-# than guessing (observed live: "Model glm-5.3-flash is ambiguous across providers"). So each engine
-# step carries the provider-qualified id pi needs. This map is the single place that translation
-# lives; a step without an entry falls back to its bare `id` and pi's own error is surfaced verbatim.
-PI_MODEL_IDS: Dict[str, str] = {
-    "local-router": "local-router/fallback-models",
-    "zai": "zai/glm-5.3-flash",
-    "xiaomi-mimo": "xiaomi/mimo-v2.6-pro",
-    "openrouter": "openrouter/deepseek/deepseek-v4.1-flash-1017",
-}
-
-# BOTH EGM roles run on the local router (operator direction, 2026-11-14). This is also the reading
-# Google's EGM actually requires: the published rule is that Goldfish needs a *fresh context* — "if
-# your agent cannot create them, EGM stops the review" — and `--no-session` creates that structurally
-# on every call. A distinct *model* is a stronger property, not the stated one, and making it
-# mandatory had pushed the reviewer onto a paid direct endpoint to satisfy a rule that was never
-# asked for. `--goldfish-model` / `AINISH_RAG_GOLDFISH_MODEL` still pins a different model when an
-# operator wants genuinely independent blind spots.
-PI_DEFAULT_MODEL = "local-router/fallback-models"
-
-# Thinking level per role, measured on this host rather than assumed. On the router, `low` returns an
-# EMPTY response for a reviewer prompt (8.7s spent for nothing) while `off` answers in 0.9s with real
-# findings; pi's agentic scaffolding is also what inflates input from ~56 to ~6,900 tokens. So the
-# router path runs `off` for both roles. A pinned direct model that reasons normally can use `low`.
-PI_THINKING_DEFAULT = "low"
-# Measured 2026-11-14 with an interleaved A/B (alternating off/low, 6 pairs, same minute so the
-# route resolved to the same upstream): 12/12 calls succeeded and differed only in depth — `low`
-# returned a reasoning block plus a text block, `off` returned text alone. The earlier claim that
-# the router "returns empty at low" did not survive that test: it came from a window when the route
-# was falling through to an upstream that returns empty 200s, which is a router-chain problem, not a
-# thinking-level one. Thinking is ON for both roles.
-PI_THINKING_IN_ROUTER = "low"
-# Attachments are real file reads, so their cost is linear in size. Six distinct files is enough to
-# cover the vault page plus the newest coordination artifacts without letting one large page dominate.
-PI_MAX_ATTACHMENTS = 6
-PI_MAX_ATTACH_BYTES = 512 * 1024
-# The reviewer's own output ceiling. Sized for reasoning + answer, NOT from the section cap: the cap
-# governs how much text we keep, and conflating the two is what made every review call truncate.
-REVIEW_MAX_TOKENS = 2048
-
-
-# ── deterministic context mode (no Hermes / pi multi-agent runtime) ─────────
-# The multi-agent Hermes/pi prime pair (`context-elephant`, `context-goldfish`) and the
-# 4-profile consolidation panel were retired in favor of fast, zero-LLM deterministic
-# orientation, wiki-graph retrieval, and structured folder rollups.
+# ── deterministic context mode (zero Hermes / pi agentic context runtime) ────
+# The outdated non-deterministic Hermes/pi multi-agent prime and 4-profile consolidation
+# runtimes were retired in favor of fast, zero-LLM deterministic orientation, wiki-graph
+# retrieval, structured folder rollups, and deterministic Elephant/Goldfish + SIM review.
 
 
 def assemble_injection(
@@ -5314,6 +5242,92 @@ def render_orientation_section(
             shown = ", ".join(f"`{r}`" for r in other_refs[:3])
             more = f" (+{len(other_refs) - 3})" if len(other_refs) > 3 else ""
             parts.append(f"- other branches: {shown}{more}")
+
+    # Sibling worktrees (local git metadata only, zero network): highlight active unmerged
+    # worktrees so iterative chat turns reuse the active PR branch instead of stacking duplicates,
+    # and flag already-merged worktrees ready to sweep. Emits nothing when only one checkout exists.
+    wt_porcelain = _git("worktree", "list", "--porcelain")
+    if wt_porcelain:
+        merged_branches: set = set()
+        base_sha = ""
+        for base_cand in ("main", "master", "origin/main", "origin/master"):
+            cand_sha = _git("rev-parse", "--verify", base_cand)
+            if cand_sha:
+                base_sha = cand_sha.strip()
+                raw_merged = _git("branch", "--merged", base_cand)
+                for ln in raw_merged.splitlines():
+                    bname = ln.lstrip("*+ ").strip()
+                    if bname:
+                        merged_branches.add(bname)
+                break
+        cur_resolved = Path(top).resolve() if top else None
+        root_resolved = repo_root.resolve()
+        active_wts: List[str] = []
+        merged_wts: List[str] = []
+        wt_path_str = ""
+        wt_branch = ""
+        wt_head_sha = ""
+        wt_bare = False
+
+        def _wt_is_clean(path_s: str) -> bool:
+            try:
+                res = subprocess.run(
+                    ["git", "-C", path_s, "status", "--porcelain"],
+                    capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=3,
+                )
+                return res.returncode == 0 and not res.stdout.strip()
+            except Exception:
+                return False
+
+        def _flush_wt() -> None:
+            if not wt_path_str or wt_bare:
+                return
+            try:
+                p_res = Path(wt_path_str).resolve()
+            except OSError:
+                return
+            if p_res == root_resolved or (cur_resolved is not None and p_res == cur_resolved):
+                return
+            if wt_branch in ("main", "master"):
+                return
+            label = f"`{wt_branch}`" if wt_branch else f"`{p_res.name}`"
+            is_strictly_merged = bool(
+                wt_branch
+                and wt_branch in merged_branches
+                and base_sha
+                and wt_head_sha
+                and wt_head_sha != base_sha
+                and _wt_is_clean(wt_path_str)
+            )
+            if is_strictly_merged:
+                merged_wts.append(label)
+            else:
+                active_wts.append(label)
+
+        for ln in wt_porcelain.splitlines() + [""]:
+            s = ln.strip()
+            if not s:
+                _flush_wt()
+                wt_path_str, wt_branch, wt_head_sha, wt_bare = "", "", "", False
+            elif s.startswith("worktree "):
+                wt_path_str = s[len("worktree "):].strip()
+            elif s.startswith("HEAD "):
+                wt_head_sha = s[len("HEAD "):].strip()
+            elif s.startswith("branch refs/heads/"):
+                wt_branch = s[len("branch refs/heads/"):].strip()
+            elif s == "bare":
+                wt_bare = True
+
+        if active_wts:
+            parts.append(
+                f"- active worktrees (reuse active PR branch; do not stack duplicate PRs): "
+                f"{', '.join(active_wts[:4])}" + (f" (+{len(active_wts) - 4})" if len(active_wts) > 4 else "")
+            )
+        if merged_wts:
+            parts.append(
+                f"- merged worktrees (ready to sweep): {', '.join(merged_wts[:4])}"
+                + (f" (+{len(merged_wts) - 4})" if len(merged_wts) > 4 else "")
+            )
 
     # Compact .agents/ coordination folder census (zero LLM calls).
     folder_bits: List[str] = []

@@ -320,6 +320,61 @@ class TestContextSimReadPath(unittest.TestCase):
             self.assertFalse(any(h["path"].endswith("SIM.md") for h in hot))
             self.assertTrue(any(h["path"].endswith("SIM.md") for h in cold))
 
+    def test_orientation_surfaces_active_and_merged_sibling_worktrees(self) -> None:
+        import os
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            repo = base / "repo"
+            repo.mkdir()
+            def _g(*args: str, cwd: Path = repo) -> None:
+                subprocess.run(["git", *args], cwd=str(cwd), check=True, capture_output=True, text=True)
+            _g("init", "-b", "main")
+            _g("config", "user.name", "Test Operator")
+            _g("config", "user.email", "test@example.invalid")
+            _write(repo / "AGENTS.md", "# AGENTS\nContract.\n")
+            _g("add", "-A")
+            _g("commit", "-m", "chore: init")
+            # 1. A truly merged branch (distinct commit merged into main via --no-ff, clean worktree).
+            _g("checkout", "-b", "feat/merged-stream")
+            _write(repo / "merged.txt", "landed\n")
+            _g("add", "-A")
+            _g("commit", "-m", "feat: merged work")
+            _g("checkout", "main")
+            _g("merge", "--no-ff", "feat/merged-stream", "-m", "Merge feat/merged-stream")
+            _g("worktree", "add", str(base / "wt-merged"), "feat/merged-stream")
+            # 2. A freshly cut branch at main's tip with uncommitted edits (must be active, not merged).
+            _g("worktree", "add", "-b", "feat/fresh-dirty", str(base / "wt-fresh"), "main")
+            _write(base / "wt-fresh" / "wip.txt", "wip\n")
+            # 3. An active unmerged branch with commits ahead of main.
+            _g("worktree", "add", "-b", "feat/active-stream", str(base / "wt-active"), "main")
+            _write(base / "wt-active" / "new.txt", "unmerged work\n")
+            _g("add", "-A", cwd=base / "wt-active")
+            _g("commit", "-m", "feat: active work", cwd=base / "wt-active")
+
+            prev_cwd = os.getcwd()
+            os.chdir(str(repo))
+            try:
+                orient = engine.render_orientation_section(repo, 400)
+            finally:
+                os.chdir(prev_cwd)
+            self.assertIn("active worktrees (reuse active PR branch; do not stack duplicate PRs):", orient)
+            self.assertIn("`feat/active-stream`", orient)
+            self.assertIn("`feat/fresh-dirty`", orient)
+            self.assertIn("merged worktrees (ready to sweep): `feat/merged-stream`", orient)
+
+    def test_context_harness_validates_v2_and_legacy_v1_section_caps(self) -> None:
+        import context_harness as ch
+
+        v2 = dict(ch.BASE_PROFILE)
+        self.assertEqual(ch.validate_profile(v2), [])
+        v1 = dict(ch.BASE_PROFILE, section_caps={"orientation": 0.12, "retrieval": 0.54, "elephant": 0.20, "goldfish": 0.14})
+        self.assertEqual(ch.validate_profile(v1), [])
+        bad = dict(ch.BASE_PROFILE, section_caps={"orientation": 0.5, "scaffold": 0.5, "invariants": 0.2, "retrieval": 0.2})
+        self.assertTrue(any("over 1.0" in e for e in ch.validate_profile(bad)))
+        self.assertTrue(set(sim.ACCEPTANCE_MARKERS).issubset(set(ch.ACCEPTANCE_MARKERS)))
+
 
 if __name__ == "__main__":
     unittest.main()

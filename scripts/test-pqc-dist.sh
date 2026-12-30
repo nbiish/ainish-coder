@@ -2085,6 +2085,25 @@ check "scratch consumer pqc-gate.py passes" \
 check "deployed ainish-rules-sync refresher parses as POSIX sh" \
     "$(bash -n "${IDDEPLOY}/.agents/bin/ainish-rules-sync" >/dev/null 2>&1; echo $?)" "0"
 
+# ── Single-main iterative workflow & non-deterministic Hermes cleanup ───────
+echo "== single-main PR lifecycle & retired Hermes/pi cleanup =="
+contains "AGENTS.md enforces single-main worktree iteration" \
+    "$(cat "${REPO}/AGENTS.md")" 'Worktrees & Single-Main Iteration'
+contains "AGENTS.md enforces Pull Requests & Merge Authority" \
+    "$(cat "${REPO}/AGENTS.md")" 'Pull Requests & Merge Authority'
+contains "AGENTS.md forbids unapproved merge" \
+    "$(cat "${REPO}/AGENTS.md")" 'or merge unapproved'
+check "retired consolidation-skills directory is gone" \
+    "$([[ ! -e "${REPO}/scripts/consolidation-skills" ]] && echo yes || echo no)" "yes"
+check "dead PI_BINARY_ENV constant is gone from engine.py" \
+    "$(grep -c 'PI_BINARY_ENV' "${REPO}/src/context/engine.py")" "0"
+check "dead PI_MODEL_IDS map is gone from engine.py" \
+    "$(grep -c 'PI_MODEL_IDS' "${REPO}/src/context/engine.py")" "0"
+check "Windows launcher has zero hermes uv fallback references" \
+    "$(grep -ci 'hermes' "${REPO}/bin/ainish-context.cmd")" "0"
+contains "prime-profile.json uses live deterministic section_caps" \
+    "$(cat "${REPO}/.agents/context-harness/prime-profile.json")" '"invariants": 0.15'
+
 if (( FAIL > 0 )); then
     echo "FAILED: ${FAIL} assertion(s), ${PASS} passed"
     exit 1
