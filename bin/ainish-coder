@@ -1155,7 +1155,7 @@ main() {
             ;;
 
         # Context maintenance & verification flags forwarded 1:1 to `ainish-context`.
-        --context-seed|--context-status|--context-learn|--context-rollback|--context-promote|--context-consolidate|--context-digest|--context-wiki-review|--context-verify|--context-review-packet|--context-check|--context-log)
+        --context-seed|--context-status|--context-learn|--context-rollback|--context-promote|--context-consolidate|--context-digest|--context-wiki-review|--context-verify|--context-review-packet|--context-drift|--context-synthesis-check|--context-check|--context-log)
             _TRACK_DETAIL="context-${command#--context-}"
             "${AINISH_BIN_DIR}/ainish-context" "context-${command#--context-}" "$@"
             ;;

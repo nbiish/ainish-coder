@@ -4,21 +4,33 @@ schema: consolidates.{naming}.md
 engine: deterministic-rollup
 folder: plans
 period: 2026-12+
-records_consolidated: 4
-consolidated_at: 2026-12-23T22:45:26.224828+00:00
+records_consolidated: 16
+consolidated_at: 2026-12-30T06:41:00.940929+00:00
 sources:
-  - consolidates.2026-11-03.md
-  - 2026-12-21-18-context-field-review.md
-  - 2026-12-21-18-gts-invariants-and-conflicts.md
-  - 2026-12-22-00-consolidate-and-gate-refresh.md
+  - consolidates.2026-12-04.md
+  - 2026-12-22-23-context-log-and-guidance.md
+  - 2026-12-23-02-context-compiler-v2.md
+  - 2026-12-23-22-consolidate-v2-sweep.md
+  - 2026-12-24-19-enterprise-security-owasp-ci-pipeline.md
+  - 2026-12-24-19-evergreen-symbol-liveness.md
+  - 2026-12-25-03-rules-sync-refresher-brace.md
+  - 2026-12-25-23-close-fleet-merge-distribute.md
+  - 2026-12-25-23-github-actions-sha-comments.md
+  - 2026-12-26-20-sim-crsi-review.md
+  - 2026-12-26-23-deterministic-rpa-context.md
+  - 2026-12-27-19-sim-crsi-comprehensive-review.md
+  - 2026-12-27-19-sim-hit-render-budget.md
+  - 2026-12-28-05-cross-agent-sim-rpa-synthesis.md
+  - 2026-12-28-05-rpa-sim-precision-architecture.md
+  - 2026-12-29-22-lane0-fleet-ci-sim-hotfix.md
 ---
 
 # Digest — `.agents/plans`, 2026-12+
 
-This digest replaces 4 record(s) from 2026-12+. Each one is recoverable from
+This digest replaces 16 record(s) from 2026-12+. Each one is recoverable from
 git history; the `sources:` list above names them exactly.
-Deterministic rollup of 4 record(s) from `.agents/plans` (period `2026-12+`).
-Generated directly from source structure with zero LLM calls; demoted 1 stale-anchor item(s) to Cold Archive.
+Deterministic rollup of 16 record(s) from `.agents/plans` (period `2026-12+`).
+Generated directly from source structure with zero LLM calls.
 
 ## Accomplished
 - Plan artifact system (consolidates.2026-11-01.md, via DIGEST-plans-2026-11.md, source 2026-11-08-plans-artifact.plan.md, status done, branch feat/agents-plans-artifact, worktree D:\Code\ainish-coder-plans): `question-me` emits `.agents/plans/{YYYY-MM-DD}-{slug}.plan.md` with 8-key frontmatter and 7 numbered sections. Landed: `read_plan_frontmatter` and `count_plan_todos` in `src/rag/rag.py`; orientation prints newest plan + todo counts (rag.py ~5382); packet section `--- plan_state ---` (bin/context-packet.sh:54); templates (`.agents/templates/plan.md`, `plans/llms.txt`, `skills/question-me/references/plan-artifacts.md`); five test cases (src/rag/tests/test_context_injection.py:639); deploy-map extensions across bin/ainish-coder:273,281, src/deploy_*.sh, src/verify_skills.sh, scripts/test-pqc-dist.sh:629. Invariants: unknown `status` reads as `designing`; rag.py stays stdlib-only.
@@ -43,6 +55,16 @@ Generated directly from source structure with zero LLM calls; demoted 1 stale-an
 - Plan: Fix Real-World Context Precision Defects Found in Field Review | status: done | todos: 5 done / 0 open | branch: `fix/context-field-review` | task: `.agents/tasks/2026-12-21-18-context-tooling-field-review.md` | Live field testing of `ainish-coder --context` (`6abf3f3f3`) surfaced 5 real-world precision gaps missed by coarse recall checks: wrong snippet window (`L921` i (`2026-12-21-18-context-field-review.md`)
 - Plan: SOTERIA-Style Guarded Transitions & OutfitterBench Commitment-Conflict Monitor | status: done | todos: 5 done / 0 open | branch: `feat/gts-invariants-and-conflicts` | task: `.agents/tasks/2026-12-21-18-gts-invariants-and-conflicts.md` | Two Nov 2026 papers reviewed in operator-supplied material (Discover AI, `3wPMjytbJdM`) identify two distinct failure modes that current passive orientation/ret (`2026-12-21-18-gts-invariants-and-conflicts.md`)
 - Plan: Deterministic Consolidation Sweep & Gate Status Refresh | status: done | todos: 3 done / 0 open | branch: `chore/consolidate-and-gate-refresh` | task: `.agents/tasks/2026-12-22-00-consolidate-and-gate-refresh.md` | 41 aged coordination files across `.agents/{memories,comms,tasks,suggestions,plans}` await consolidation beyond the 3 newest originals per folder, and `.agents/ (`2026-12-22-00-consolidate-and-gate-refresh.md`)
+- Plan: Gitignored Daily Context Log (`.agents/context-log/`) & Agent Usage Articulation | status: done | todos: 4 done / 0 open | branch: `feat/context-log-and-guidance` | task: `.agents/tasks/2026-12-22-23-context-log-and-guidance.md` | Agents across multiple harnesses invoke `ainish-coder --context "<input>"` once and lose visibility into what prior agents/harnesses recently queried, focused o (`2026-12-22-23-context-log-and-guidance.md`)
+- Plan: Deterministic Context Compiler v2 (Local-Model & Long-Horizon Architecture) | status: done | todos: 7 done / 0 open | branch: `feat/context-compiler-v2` | task: `.agents/tasks/2026-12-23-02-context-compiler-v2.md` | Audit of `ainish-coder --context` (`f4e50fe88`) revealed six structural defects that degrade local models and long-lived repositories: (`2026-12-23-02-context-compiler-v2.md`)
+- Plan: Live Evergreen `--context-consolidate` Sweep & Post-v2 Repo Cleanup | status: done | todos: 4 done / 0 open | branch: `chore/consolidate-v2-sweep` | task: `.agents/tasks/2026-12-23-22-consolidate-v2-sweep.md` | Following merge of PR #68 (`befc48b16`, Deterministic Context Compiler v2), `.agents/{memories,comms,tasks,plans}` have accumulated originals beyond the 3-newes (`2026-12-23-22-consolidate-v2-sweep.md`)
+- Plan: Fortune-500 Enterprise Security Skill (`ainish-security`) & Distributed CI / OpSec / Worktree / Merge Security Pip | status: done | todos: 8 done / 0 open | branch: `feat/enterprise-owasp-security-ci` | task: `.agents/tasks/2026-12-24-19-enterprise-security-owasp-ci-pipeline.md` | `ainish-coder` distributes the mandatory `ainish-security` skill (`skills-to-distribute/skills/ainish-security/`) and the PR CI OpSec/security suite (`src/deplo (`2026-12-24-19-enterprise-security-owasp-ci-pipeline.md`)
+- Plan: Symbol-Level `[STALE-REF]` Liveness in Evergreen Rollup & Lockfile Audit Check | status: done | todos: 5 done / 0 open | branch: `feat/evergreen-symbol-liveness` | task: `.agents/tasks/2026-12-24-19-evergreen-symbol-liveness.md` | During the live Deterministic Context Compiler v2 consolidation sweep (PR #70, `37996d081`), `src/context/evergreen.py` automatically demoted all 8 bullets citi (`2026-12-24-19-evergreen-symbol-liveness.md`)
+- Plan: Fix broken `ainish-rules-sync` refresher brace so fleet `--rules-sync --all` can run | status: done | todos: 3 done / 0 open | branch: `fix/rules-sync-refresher-brace` | task: `.agents/tasks/2026-12-25-03-rules-sync-refresher-brace.md` | After PR #74 merged, `ainish-coder --rules-sync --all` failed every remaining enrolled target. The generated `.agents/bin/ainish-rules-sync` is not valid POSIX (`2026-12-25-03-rules-sync-refresher-brace.md`)
+- Plan: Record merge, fleet distribution, and leftover findings | status: done | todos: 2 done / 0 open | branch: `docs/close-fleet-merge-distribute` | task: `.agents/tasks/2026-12-25-23-close-fleet-merge-distribute.md` | The operator asked to merge remaining work to `main` and distribute it to enrolled repos on this Mac and the Windows machine. The code and pins are already on ` (`2026-12-25-23-close-fleet-merge-distribute.md`)
+- Plan: Land Dependabot GitHub Action SHA bumps with matching version comments | status: done | todos: 3 done / 0 open | branch: `chore/github-actions-sha-comments` | task: `.agents/tasks/2026-12-25-23-github-actions-sha-comments.md` | Dependabot PR #80 updates nine GitHub Action SHAs, but CI fails zizmor `ref-version-mismatch` and several comments still name the previous major. The operator a (`2026-12-25-23-github-actions-sha-comments.md`)
+- Plan: High-Precision RPA Context Architecture & Relative-Citation SIM Integration | status: done | todos: 7 done / 0 open | branch: `feat/rpa-sim-precision-and-plans` | task: `.agents/tasks/2026-12-28-05-rpa-sim-precision-and-plans.md` | Prior passes completed the Docling intake of *Self-Improvement Memory Enables Continual Recursive Self-Improvement* (`arXiv:2611.18856v2`) and landed an initial (`2026-12-28-05-rpa-sim-precision-architecture.md`)
+- Plan: Lane 0 Hotfix — Fleet-Safe OpSec SIM Gate, Fail-Closed Contract Check, aiRPC Sweep, and P1 Hygiene | status: done | todos: 4 done / 0 open | branch: `fix/lane0-fleet-ci-sim-contract` | task: `.agents/tasks/2026-12-29-22-lane0-fleet-ci-sim-hotfix.md` | Following the merge of PR #87 (`c8bd15bc0`) and PR #95 (`5ede3db89`), four concrete operational defects are live on `main`: (1) `.github/workflows/opsec-pr-gate (`2026-12-29-22-lane0-fleet-ci-sim-hotfix.md`)
 
 ## Unfinished
 - Fleet-sync reliability plan - 2026-11-21-00-fleet-sync-reliability.md (status ready, branch feat/fleet-sync-reliability, worktree ~/code/ainish-coder, task record .agents/tasks/2026-11-21-00-fleet-sync-reliability.md): requirements only, nothing implemented (also recorded as unstarted with 0 branch commits at 2026-11-21-05's writing; its watcher defects were folded into T6 of 2026-11-21-05, but no source states the plan is otherwise complete). Goals: per-repo scheduling so a failing repo backs off independently and every repo in links.txt is attempted each cycle; quarantine after `--quarantine-after N` consecutive failures (default 5) with a long retry interval, surfaced in `--status`; edit quiet period (skip a repo edited within the window; prove by touching a file and confirming no auto-commit that cycle); replace the real-index `git add -A` in the auto-commit path with the temp-index plumbing `_ms_wip_snapshot` so a concurrent commit cannot hit index.lock; honest watch.state (atomic write of pid, started, per-repo last_outcome + consecutive_failures); `--auto-commit` authors as `Nanoboozhoo - embodied by {machine}`. Todos T1-T4 recorded unchecked. Files: src/machine_watch.sh (cycle loop, `_mw_ssh_health`, state writer, launchd unit), src/machine_sync.sh (`--auto-commit` block ~L1095; `_ms_wip_snapshot`). Companion plan: .agents/plans/2026-11-21-00-local-router-sync.md for the repo-specific local-router failure. Non-goals: fixing ainish-coder's unrelated histories (operator decision which history to keep), sync speed, bundle transport change. Constraints: peers may run older ainish-coder; PowerShell on Windows (no `&&`, no `>/dev/null` remotely); operator identity never for machine commits; fail closed on claims. Rejected alternatives: timer restart (hides starvation), dropping local-router from links.txt (symptom not defect), disabling `--auto-commit` everywhere (loses the only unattended path for uncommitted work). Risks: quarantine hiding a recoverable repo (long-interval retry; `--status` names quarantined prominently); quiet period delaying legit sync (seconds, not minutes; next cycle catches up); identity change breaking author-matching consumers (grep author assertions before merge - contract requirement, not preference).
@@ -55,6 +77,18 @@ Generated directly from source structure with zero LLM calls; demoted 1 stale-an
 - Prior merge incomplete: DIGEST-plans-2026-11.md notes its own merge step did not pass review; partial digests were kept as written, with the count recorded inconsistently ("13 verified partial digests" in one place, "three partial digests covering the 15 records" in another).
 - Plan: Track All Mandatory Skills in `--rules-status` and `--rules-sync` | status: active | todos: 0 done / 0 open | branch: `fix/rules-mandatory-skills-sync` (`2026-11-27-20-rules-mandatory-skills-sync.md`)
 - Plan: Make `browser-use` and `computer-use` Selectable in `ainish-coder --skills` | status: active | todos: 0 done / 0 open | branch: `feat/selectable-browser-computer-skills` (`2026-11-28-14-selectable-browser-computer-skills.md`)
+- Plan: Review SIM/CRSI paper and add a memory schema | status: implementing | todos: 5 done / 0 open | branch: `docs/sim-crsi-review` | task: `.agents/tasks/2026-12-26-20-sim-crsi-review.md` | Harness changes in this repository keep the evolved artifact without a structured record of why an edit was made, what it was predicted to fix, what actually ha (`2026-12-26-20-sim-crsi-review.md`)
+- Deterministic context with SIM integration — RPA orchestration | status: unknown | todos: 0 done / 0 open | The last pass captured arXiv 2611.18856 with Docling and added an empty SIM schema on unmerged [PR #84](https://github.com/nbiish/ainish-coder/pull/84). That is (`2026-12-26-23-deterministic-rpa-context.md`)
+- Comprehensive SIM/CRSI review — research, implementation, and the road ahead | status: unknown | todos: 0 done / 0 open | | Landmark | State | (`2026-12-27-19-sim-crsi-comprehensive-review.md`)
+- SIM hit render budget + token-overlap scoring fix | status: unknown | todos: 0 done / 0 open (`2026-12-27-19-sim-hit-render-budget.md`)
+- Plan: Cross-Agent SIM/RPA Research Review & Full-Implementation Integration Master Plan | status: ready | todos: 0 done / 7 open | branch: `feat/rpa-sim-precision-and-plans` | task: `.agents/tasks/2026-12-28-05-rpa-sim-precision-and-plans.md` | Seven distinct agent passes across multiple models and harnesses have now analyzed `arXiv:2611.18856v2` (SIM/CRSI), its relative citations, and this repository' (`2026-12-28-05-cross-agent-sim-rpa-synthesis.md`)
+- open todo: **W0-1** Land Lane 0 hotfix PR #96 (`fix/lane0-fleet-ci-sim-contract`): consumer-repo `opsec-pr-gate.yml` guard, fail-closed `verify.py` + expanded `HARNESS_SUR (`2026-12-28-05-cross-agent-sim-rpa-synthesis.md`)
+- open todo: **W0-2** Land Lane 1 PR #89 (`feat/rpa-sim-precision-and-plans`, updated onto `5ede3db89` with PR #88's three operator decisions folded into §4.2–§4.4) and reti (`2026-12-28-05-cross-agent-sim-rpa-synthesis.md`)
+- open todo: **W1-1** Implement `ainish-rag/sim/v2` with separate `sim-append` (pending) vs `sim-sign` (authorized operator ML-DSA-65 signer), real FIPS 204 cryptographic ve (`2026-12-28-05-cross-agent-sim-rpa-synthesis.md`)
+- open todo: **W1-2** Complete `CloseHarnessEdit` audited waiver mechanism and migrate `prime-profile.json` + `src/context/context_harness.py` to v2 `section_caps` (`orienta (`2026-12-28-05-cross-agent-sim-rpa-synthesis.md`)
+- open todo: **W2-1** Add Wave 2 research semantics to `sim/v2`: problem lifecycle `status`, Table 8 `transfer_class`, ModularRSI `module`, AHE `predicted_at`/`evaluated_at` (`2026-12-28-05-cross-agent-sim-rpa-synthesis.md`)
+- open todo: **W3-1** Prototype and probe provenance-aware `SimMatch` + age decay and build the Harmony Harness multi-objective Pareto + Source-Retention `--compare-baseline (`2026-12-28-05-cross-agent-sim-rpa-synthesis.md`)
+- open todo: **W4-1** Synchronize `AGENTS.md` (`<= 160` lines), `llms.txt`, `src/templates/llms.txt`, `.agents/` DOX, and `research/sim-crsi-2611.18856/` dossier; verify fle (`2026-12-28-05-cross-agent-sim-rpa-synthesis.md`)
 
 ## Insights
 - `build_wiki_graph` (rag.py:5026) extracts edges only from `(path.md)` via `re.findall(r"\(([^)\s]+\.(?:md|txt))\)", ...)` - emitting Obsidian `[[wikilinks]]` before teaching the parser would silently drop every explicit edge, degrading `--context` to shared-terms-only while the vault looks correct in Obsidian. Every `## ` heading also becomes a node (rag.py:4955, 5000), so `## Related` would become a retrievable node unless excluded. (consolidates.2026-11-01.md)
@@ -86,7 +120,19 @@ Generated directly from source structure with zero LLM calls; demoted 1 stale-an
 - [STALE-REF: missing src/rag/src/wiki.rs] Obsidian-native wiki (consolidates.2026-11-01.md, source 2026-11-11-rag-obsidian-wiki.plan.md, status implementing): nothing marked done. Scope: YAML frontmatter + `[[wikilinks]]` + tags/aliases + `## Related` + one-time `.obsidian/` config across both engines (src/rag/src/wiki.rs `WikiGenerator` and rag.py's six `.agents/wiki` paths), a prerequisite teaching `build_wiki_graph` the `[[...]]` syntax, and decision-driven salience. Blockers: both decisions-capable models (openrouter/jev-1.14, zenmux/jev-1.14) return 401 "User not found" / 403 `payg` despite keys in PQC; AGENTS.md is at 118/120 lines so any new rule must reclaim space first. ledger.md/ledger.sig must remain untouched.
 
 ## Source Index
-- `consolidates.2026-11-03.md`
-- `2026-12-21-18-context-field-review.md`
-- `2026-12-21-18-gts-invariants-and-conflicts.md`
-- `2026-12-22-00-consolidate-and-gate-refresh.md`
+- `consolidates.2026-12-04.md`
+- `2026-12-22-23-context-log-and-guidance.md`
+- `2026-12-23-02-context-compiler-v2.md`
+- `2026-12-23-22-consolidate-v2-sweep.md`
+- `2026-12-24-19-enterprise-security-owasp-ci-pipeline.md`
+- `2026-12-24-19-evergreen-symbol-liveness.md`
+- `2026-12-25-03-rules-sync-refresher-brace.md`
+- `2026-12-25-23-close-fleet-merge-distribute.md`
+- `2026-12-25-23-github-actions-sha-comments.md`
+- `2026-12-26-20-sim-crsi-review.md`
+- `2026-12-26-23-deterministic-rpa-context.md`
+- `2026-12-27-19-sim-crsi-comprehensive-review.md`
+- `2026-12-27-19-sim-hit-render-budget.md`
+- `2026-12-28-05-cross-agent-sim-rpa-synthesis.md`
+- `2026-12-28-05-rpa-sim-precision-architecture.md`
+- `2026-12-29-22-lane0-fleet-ci-sim-hotfix.md`

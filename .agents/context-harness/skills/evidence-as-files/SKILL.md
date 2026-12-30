@@ -6,6 +6,7 @@ trigger: [evidence, prompt, truncate, context window, attach, trajectory, dossie
 source: "google-research/harness2 core/context.py + spec.py obs_trunc guard"
 evidence: "research/context-priming-master/02-harness2-mechanics.md §3"
 confidence: high
+sim_problem: P3
 ---
 
 # Evidence as files, prompt as pointer

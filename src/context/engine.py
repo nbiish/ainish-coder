@@ -44,6 +44,7 @@ import invariants  # noqa: E402
 import context_log  # noqa: E402
 import evergreen  # noqa: E402
 import index as ctx_index  # noqa: E402
+import collective as ctx_collective  # noqa: E402
 import verify as ctx_verify  # noqa: E402
 
 # Embedding constants (DEFAULT_EMBED_DIM, DEFAULT_SERVER_PORT) were removed with the vector
@@ -1477,7 +1478,7 @@ flowchart TB
 
   subgraph output [Advisory Envelope and Goldfish Verification]
     ENV["CONTEXT_INJECTION v2 (orientation 15% | scaffold 25% | invariants 15% | retrieval 45%)"]
-    VER["verify.py: --context-verify (plan anchors, diff scope, tests, DOX, gotchas) + --context-review-packet"]
+    VER["verify.py + collective.py: --context-verify + multi-lens --context-review-packet + --context-drift + --context-synthesis-check"]
   end
 
   subgraph agent [Single-Agent Working Loop]
@@ -1568,7 +1569,8 @@ Codebase components in `{repo_name}` communicate across well-defined interfaces 
 | One-call context | `src/context/engine.py` (`run_context_command`) | Zero LLM calls, offline-ready, `mode=deterministic`, `<CONTEXT_INJECTION>` v2 (`orientation`, `scaffold`, `invariants_and_gotchas`, `retrieval`); `--profile`, `--history`, `--read-only` |
 | Incremental index | `src/context/index.py` (`ContextIndex`) | Pure-stdlib SQLite FTS5/BM25 (with Python BM25 fallback) over full split `consolidates.*.md`, post-`</PROTOCOL>` federation/comms, jobs/skills, and repo-agnostic AST/regex code symbols & call/test edges |
 | Evergreen rollup | `src/context/evergreen.py` + `consolidate_folder_deterministic` | 3-tier Hot/Warm/Cold lifecycle; protects 3 newest originals per folder; demotes anchor-dead `[STALE-REF]` entries to Cold Archive; fail-closed read-back verification before unlink |
-| Deterministic Goldfish | `src/context/verify.py` (`run_verify`, `build_review_packet`) | Read-only `--context-verify` (plan anchor facts, diff scope, blast-radius/missing tests, DOX drift, live memory gotchas, GTS/hygiene) + session-stripped `--context-review-packet` |
+| Deterministic Goldfish & Collective | `src/context/verify.py` + `src/context/collective.py` | Read-only `--context-verify` (plan anchor facts, diff scope, blast-radius/missing tests, DOX drift, live memory gotchas, GTS/hygiene, audited `waivers.json`), multi-lens `--context-review-packet --phase <brainstorm\\|review\\|drift> --lens <...>` carrying `GoldfishSimSelector`, deterministic `--context-drift`, and `--context-synthesis-check` |
+| Self-Improvement Memory (SIM) | `src/context/sim.py` + `src/context/sim_crypto.py` | Problem-grouped harness-edit memory (`ainish-rag/sim/v1` and FIPS 204 ML-DSA-65 signed `ainish-rag/sim/v2`), `O_EXCL` locking, `sim-show`, `sim-migrate`, operator `sim-sign`, operator `sim-promote-lesson`, and consumer-repo `.github/scripts/opsec/sim-gate.py` |
 | Digest curation | `src/context/engine.py` (`run_context_digest`) | `--review` read-only inventory, `--check`/`--uncheck`, fail-closed `--prune` removing only `- [x]` items |
 | Wiki refresh | `src/context/engine.py` (`run_wiki_review`) | Deterministic `generate_wiki()` + `build_wiki_graph()`; never overwrites `.agents/wiki/ledger.md` or `ledger.sig` |
 | Cross-machine feed | `src/federation_pqc.py` via `--machine-sync` | Gitignored, OS-locked read-only `.agents/federation/{{date}}.md` exchanged inside ML-KEM-768 + ML-DSA-65 + AES-256-GCM envelopes |
@@ -1608,9 +1610,10 @@ Codebase components in `{repo_name}` communicate across well-defined interfaces 
 ## 2. Deterministic Context Compiler, Model-Floor Scaffolding & Goldfish Gate
 - **One-Call Envelope v2:** `ainish-coder --context "<task>" [--profile compact|standard|deep] [--history] [--read-only]` allocates 100% of token budget across `orientation` (15%), `scaffold` (25%), `invariants_and_gotchas` (15% — live anchor-verified memory gotchas + open suggestions + matched staged skills + matched `[sim]` harness-edit memory), and `retrieval` (45%), resolving file-less conceptual queries via symbol/BM25 discovery. `--context` reads SIM; it never writes it — writes go through `ainish-context sim-append` off the compiler.
 - **Model-Floor Scaffolding (`src/context/scaffold.py`):** Works across arbitrary consumer repository layouts (`git ls-files`) with 5-line IDF snippet windows, symbol outlines, reverse callers, owning tests, exact `verify:` commands, Trojan Source / prompt-injection neutralization, and reproducible `context_sha256` digests.
-- **Deterministic Goldfish Verification (`src/context/verify.py`):** Replaces fragile Hermes/LLM review loops with read-only `--context-verify` (plan anchor-fact verification, diff-vs-plan alignment, blast-radius/test coverage, DOX freshness, live memory gotchas, GTS/hygiene) plus session-stripped `--context-review-packet` carrying Google EGM's 3-step stateless rubric for any harness subagent or local model.
+- **Deterministic Goldfish & Multi-Lens Collective (`src/context/verify.py`, `src/context/collective.py`):** Replaces fragile Hermes/LLM review loops with read-only `--context-verify` (plan anchor-fact verification, diff-vs-plan alignment, blast-radius/test coverage, DOX freshness, live memory gotchas, audited `waivers.json`, GTS/hygiene), multi-lens `--context-review-packet --phase <brainstorm|review|drift> --lens <...>` realizing Google EGM's 7 read-only personas + Domas Security Auditor + Nine Canonical Masters + `GoldfishSimSelector`, deterministic `--context-drift` (EGM Drift Report), and `--context-synthesis-check` (enforcing `Blocker/Major/Nit` + explicit `## Preserved Dissent`).
+- **Signed Self-Improvement Memory (`src/context/sim.py`, `src/context/sim_crypto.py`):** Realizes `arXiv:2611.18856v2` (SIM/CRSI, Table 8 transfer taxonomy, E.4.1 micro-evidence, F.2–F.6) and `arXiv:2604.14004` (abstract-only cross-repo promotion via `sim-promote-lesson`) with `O_EXCL` write locking, separate working-agent `sim-append` vs operator FIPS 204 ML-DSA-65 `sim-sign` (zero silent `sha256` downgrade), SkillHone `sim_problem:` staged-skill lineage, `aiRPA` lane 9 read-only `SIM.md` projection, and consumer-repo stdlib `sim-gate.py`.
 - **Guarded Workflow Transitions & Commitment-Conflict Monitor (`src/context/invariants.py`):** Grounded in **SOTERIA** (He, Desai, Malik, Gupta — Princeton & Snowflake, Nov 2026) and **OutfitterBench** (Huang, Hong, Chen, Jiao, Liu, Ye — HIT, PKU, USTC, Nov 2026). Computes `ALLOWED` vs `BLOCKED` workflow transitions with executable recovery commands and catches cross-lane double-booking conflicts.
-- **Methodological Distinction (Compliance ≠ Utility):** Per SOTERIA Table 2 and OutfitterBench, guard compliance is necessary for safety, never sufficient for correctness. `scripts/bench-context.py` evaluates Compliance/Safety, Retrieval Utility (including file-less, consolidated-memory, stale-ref, and consumer-repo probes), and Token Efficiency offline with `AINISH_CONTEXT_LOG=off`.
+- **Methodological Distinction (Compliance ≠ Utility):** Per SOTERIA Table 2, OutfitterBench, and Harmony Harness (`arXiv:2610.15150`), guard compliance is necessary for safety, never sufficient for correctness. `scripts/bench-context.py --compare-baseline .agents/rag/bench-baseline.json` enforces paired Pareto non-regression across Compliance/Safety, Retrieval Utility (9 frozen tasks + 7 deterministic compiler probes), and Token Efficiency offline with `AINISH_CONTEXT_LOG=off`.
 """,
         "06-marketing-and-positioning.md": f"""# 06. Marketing & Positioning — {repo_name}
 
@@ -3779,90 +3782,8 @@ CONTEXT_SECTION_CAPS = {
     "invariants": 0.15,
     "retrieval": 0.45,
 }
-SESSION_FORMAT = "ainish-rag/elephant-session/v1"
-SESSION_SUMMARY_LIMIT = 1600
-SESSION_MAX_TURNS = 40
-
-
-def default_session_id(repo_root: Path) -> str:
-    """A session id stable across calls in one working stretch: the current branch, sanitised."""
-    branch = ""
-    try:
-        res = subprocess.run(
-            ["git", "rev-parse", "--abbrev-ref", "HEAD"],
-            cwd=str(repo_root),
-            capture_output=True,
-            text=True,
-            stdin=subprocess.DEVNULL,
-            timeout=5,
-        )
-        if res.returncode == 0:
-            branch = res.stdout.strip()
-    except Exception:
-        branch = ""
-    raw = branch or "detached"
-    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "-", raw).strip("-")[:60] or "default"
-    return cleaned
-
-
-def session_path(repo_root: Path, session_id: str) -> Path:
-    safe = re.sub(r"[^A-Za-z0-9._-]+", "-", session_id or "default").strip("-")[:60] or "default"
-    # Strip leading dots so an id like `../../etc/passwd` can never read as a traversal segment.
-    safe = safe.lstrip(".-") or "default"
-    return repo_root / ".agents" / "rag" / "sessions" / f"{safe}.json"
-
-
-def load_elephant_session(repo_root: Path, session_id: str) -> Dict[str, Any]:
-    path = session_path(repo_root, session_id)
-    empty = {
-        "format": SESSION_FORMAT,
-        "session": session_id,
-        "turns": 0,
-        "summary": "",
-        "established": [],
-        "updated_at": None,
-    }
-    if not path.is_file():
-        return empty
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return empty
-    if not isinstance(data, dict):
-        return empty
-    return {
-        "format": SESSION_FORMAT,
-        "session": str(data.get("session") or session_id),
-        "turns": int(data.get("turns") or 0),
-        "summary": scrub_sensitive_content(str(data.get("summary") or ""))[:SESSION_SUMMARY_LIMIT],
-        "established": [sanitize_note_input(str(x))[:200] for x in (data.get("established") or [])][-12:],
-        "updated_at": data.get("updated_at"),
-    }
-
-
-def save_elephant_session(repo_root: Path, state: Dict[str, Any]) -> Optional[Path]:
-    """Persists the rolling Elephant summary. Contains no secrets, no transcript, no diff."""
-    session_id = str(state.get("session") or "default")
-    path = session_path(repo_root, session_id)
-    payload = {
-        "format": SESSION_FORMAT,
-        "session": session_id,
-        "turns": min(SESSION_MAX_TURNS, int(state.get("turns") or 0)),
-        "summary": scrub_sensitive_content(str(state.get("summary") or ""))[:SESSION_SUMMARY_LIMIT],
-        "established": [
-            sanitize_note_input(str(x))[:200]
-            for x in list(state.get("established") or [])[-12:]
-        ],
-        "updated_at": datetime.now(timezone.utc).isoformat(),
-    }
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-        if os.name != "nt":
-            os.chmod(path, 0o600)
-        return path
-    except OSError:
-        return None
+# Legacy hidden `.agents/rag/sessions/*.json` Elephant session helpers were retired in favor of
+# committed, human-inspectable specs in `.agents/plans/`, `.agents/context-harness/sim.json`, and `aiRPA`.
 
 
 # ── wiki knowledge graph (embedding-free retrieval) ──────────────────────────
@@ -9071,6 +8992,33 @@ def run_gate(repo_root: Path, patch_arg: Optional[str], bell: bool = False, noti
                 except Exception:
                     pass
 
+        def _verify_audit_sig_file(target_file: Path, sig_file: Path) -> str:
+            """Verify detached audit .sig via sha256 + real FIPS 204 ML-DSA-65 when anchor is pinned."""
+            try:
+                s_data = json.loads(sig_file.read_text(encoding="utf-8"))
+                raw_bytes = target_file.read_bytes()
+            except Exception:
+                return "invalid"
+            if str(s_data.get("sha256") or "").lower() != hashlib.sha256(raw_bytes).hexdigest().lower():
+                return "invalid"
+            sig_b64 = str(s_data.get("signature") or "").strip()
+            fp = str(s_data.get("public_key_fingerprint") or "").strip().lower()
+            pub_raw, _, _ = context_sim.sim_crypto.load_pinned_public_key(
+                repo_root, expected_fingerprint=fp or None
+            )
+            if pub_raw is not None and sig_b64:
+                try:
+                    sig_bytes = base64.b64decode(sig_b64.encode("ascii"), validate=True)
+                except Exception:
+                    return "invalid"
+                v_state, _ = context_sim.sim_crypto.verify_mldsa_detached(raw_bytes, sig_bytes, pub_raw)
+                if v_state == "valid":
+                    return "verified"
+                if v_state == "invalid":
+                    return "invalid"
+                return "digest_only"
+            return "digest_only"
+
         audit_dir = repo_root / ".agents" / "audit"
         audit_receipts_passed = 0
         audit_receipts_failed = 0
@@ -9079,26 +9027,15 @@ def run_gate(repo_root: Path, patch_arg: Optional[str], bell: bool = False, noti
                 if f.name not in ("model-manifest.json", "lockfile-manifest.json", "privacy-budget.json", "crates-sparse-snapshot.json"):
                     sig_file = f.with_suffix(".sig")
                     if sig_file.exists():
-                        try:
-                            s_data = json.loads(sig_file.read_text(encoding="utf-8"))
-                            if s_data.get("sha256", "").lower() == hashlib.sha256(f.read_bytes()).hexdigest().lower():
-                                audit_receipts_passed += 1
-                            else:
-                                audit_receipts_failed += 1
-                        except Exception:
+                        if _verify_audit_sig_file(f, sig_file) in ("verified", "digest_only"):
+                            audit_receipts_passed += 1
+                        else:
                             audit_receipts_failed += 1
         ledger_f = repo_root / ".agents" / "wiki" / "ledger.md"
         if any(str(mf).endswith("ledger.md") for mf in patch_eval.get("files_modified", [])) and ledger_f.is_file():
             l_sig = ledger_f.with_suffix(".sig")
-            if l_sig.is_file():
-                try:
-                    ls_data = json.loads(l_sig.read_text(encoding="utf-8"))
-                    if ls_data.get("sha256", "").lower() == hashlib.sha256(ledger_f.read_bytes()).hexdigest().lower():
-                        audit_receipts_passed += 1
-                    else:
-                        audit_receipts_failed += 1
-                except Exception:
-                    audit_receipts_failed += 1
+            if l_sig.is_file() and _verify_audit_sig_file(ledger_f, l_sig) in ("verified", "digest_only"):
+                audit_receipts_passed += 1
             else:
                 audit_receipts_failed += 1
 
@@ -9106,17 +9043,8 @@ def run_gate(repo_root: Path, patch_arg: Optional[str], bell: bool = False, noti
         model_manifest_sig_ok = True
         if model_manifest_f.is_file():
             mm_sig = model_manifest_f.with_suffix(".sig")
-            if mm_sig.is_file():
-                try:
-                    ms_data = json.loads(mm_sig.read_text(encoding="utf-8"))
-                    if ms_data.get("sha256", "").lower() == hashlib.sha256(model_manifest_f.read_bytes()).hexdigest().lower():
-                        audit_receipts_passed += 1
-                    else:
-                        audit_receipts_failed += 1
-                        model_manifest_sig_ok = False
-                except Exception:
-                    audit_receipts_failed += 1
-                    model_manifest_sig_ok = False
+            if mm_sig.is_file() and _verify_audit_sig_file(model_manifest_f, mm_sig) in ("verified", "digest_only"):
+                audit_receipts_passed += 1
             else:
                 audit_receipts_failed += 1
                 model_manifest_sig_ok = False
@@ -9125,17 +9053,8 @@ def run_gate(repo_root: Path, patch_arg: Optional[str], bell: bool = False, noti
         privacy_budget_sig_ok = True
         if privacy_budget_f.is_file():
             pb_sig = privacy_budget_f.with_suffix(".sig")
-            if pb_sig.is_file():
-                try:
-                    pbs = json.loads(pb_sig.read_text(encoding="utf-8"))
-                    if pbs.get("sha256", "").lower() == hashlib.sha256(privacy_budget_f.read_bytes()).hexdigest().lower():
-                        audit_receipts_passed += 1
-                    else:
-                        audit_receipts_failed += 1
-                        privacy_budget_sig_ok = False
-                except Exception:
-                    audit_receipts_failed += 1
-                    privacy_budget_sig_ok = False
+            if pb_sig.is_file() and _verify_audit_sig_file(privacy_budget_f, pb_sig) in ("verified", "digest_only"):
+                audit_receipts_passed += 1
             else:
                 audit_receipts_failed += 1
                 privacy_budget_sig_ok = False
@@ -9642,6 +9561,15 @@ def main():
     sim_sign_p.add_argument("--rotate-anchor", action="store_true", help="Explicitly replace pinned sim-signer.mldsa65.pub")
     sim_sign_p.add_argument("--json", action="store_true")
 
+    sim_prom_p = sub.add_parser(
+        "sim-promote-lesson",
+        help="Operator-only promotion of a reusable SIM lesson (transfer_class=reused_*) to a staged skill scaffold",
+    )
+    sim_prom_p.add_argument("problem_id", help="SIM problem ID (e.g. P5; resolves aliases)")
+    sim_prom_p.add_argument("--slug", required=True, help="Lowercase kebab-case slug (written as learned-<slug>)")
+    sim_prom_p.add_argument("--dry-run", action="store_true", help="Preview generated SKILL.md without writing")
+    sim_prom_p.add_argument("--json", action="store_true")
+
     sim_append_p = sub.add_parser(
         "sim-append",
         help="Append one SIM attempt, merging identical root-cause names",
@@ -9806,8 +9734,27 @@ def main():
     pkt_p.add_argument("--diff", dest="mode_diff", action="store_true", help="Shortcut for --mode diff")
     pkt_p.add_argument("--plan", type=Path, default=None, help="Explicit `.agents/plans/*.md` path (switches to plan mode unless --diff is passed)")
     pkt_p.add_argument("--base", default="origin/main", help="Git base ref for diff mode (default: origin/main)")
-    pkt_p.add_argument("--budget", type=int, default=2400, help="Approximate token cap for the review packet (default: 2400)")
+    pkt_p.add_argument("--budget", type=int, default=None, help="Approximate token cap for the review packet (default: profile cap)")
+    pkt_p.add_argument("--profile", choices=list(ctx_collective.PROFILE_BUDGETS.keys()), default=None, help="SLM/frontier budget profile (compact=1200, standard=2400, deep=4200)")
+    pkt_p.add_argument("--lens", choices=list(ctx_collective.VALID_LENSES), default="default", help="Goldfish specialist lens (default, all, comprehension, design_critic, codebase_details, structural, zoom_out, readiness, inventive, security_auditor, masters)")
+    pkt_p.add_argument("--phase", choices=list(ctx_collective.PHASES), default="review", help="Google EGM phase (review, brainstorm, drift)")
     pkt_p.add_argument("--json", action="store_true", help="Emit ainish-coder/goldfish-review-packet/v1 JSON")
+
+    drift_p = sub.add_parser(
+        "context-drift",
+        help="Deterministic Google EGM Drift Report comparing checked-in plans, DOX, and wiki against live code",
+    )
+    drift_p.add_argument("--paths", nargs="*", default=None, help="Optional repo-relative files/directories to scan")
+    drift_p.add_argument("--stale-commits", type=int, default=5, help="Commit lag threshold flagging stale wiki pages (default: 5)")
+    drift_p.add_argument("--json", action="store_true", help="Emit ainish-coder/context-drift/v1 JSON")
+
+    synth_p = sub.add_parser(
+        "context-synthesis-check",
+        help="Validate an EGM Synthesizer deliberation markdown file (provenance, severity buckets, preserved dissent, hygiene)",
+    )
+    synth_p.add_argument("file", type=Path, help="Path to the deliberation/synthesis markdown file")
+    synth_p.add_argument("--packet-sha", default=None, help="Optional expected packet_sha256 to bind against")
+    synth_p.add_argument("--json", action="store_true", help="Emit ainish-coder/synthesis-check/v1 JSON")
 
     wiki_rev_p = sub.add_parser(
         "context-wiki-review",
@@ -10153,7 +10100,10 @@ def main():
             mode=mode_arg,
             plan_path=plan_arg,
             base_ref=str(getattr(args, "base", "origin/main") or "origin/main"),
-            budget=int(getattr(args, "budget", 2400) or 2400),
+            budget=getattr(args, "budget", None),
+            lens=str(getattr(args, "lens", "default") or "default"),
+            phase=str(getattr(args, "phase", "review") or "review"),
+            profile=getattr(args, "profile", None),
             redact_sensitive=scrub_sensitive_content,
             redact_paths=redact_local_user_paths,
         )
@@ -10161,6 +10111,69 @@ def main():
             print(json.dumps(packet, indent=2))
         else:
             print(ctx_verify.render_review_packet_text(packet))
+
+    elif args.subcommand == "context-drift":
+        work_root = _learned_root(repo_root)
+        report = ctx_collective.run_drift_report(
+            work_root,
+            paths=getattr(args, "paths", None),
+            stale_wiki_commits=int(getattr(args, "stale_commits", 5) or 5),
+        )
+        if getattr(args, "json", False):
+            print(json.dumps(report, indent=2))
+        else:
+            print(ctx_collective.render_drift_text(report))
+
+    elif args.subcommand == "context-synthesis-check":
+        target = Path(args.file)
+        if not target.is_file():
+            err_doc = {
+                "format": ctx_collective.SYNTHESIS_CHECK_FORMAT,
+                "ok": False,
+                "source": str(target),
+                "errors": [f"file not found: {target}"],
+                "warnings": [],
+            }
+            if getattr(args, "json", False):
+                print(json.dumps(err_doc, indent=2))
+            else:
+                print(f"synthesis-check: FAIL ({err_doc['errors'][0]})", file=sys.stderr)
+            sys.exit(1)
+        res = ctx_collective.validate_synthesis(
+            target.read_text(encoding="utf-8", errors="replace"),
+            source=str(target),
+            expected_packet_sha=getattr(args, "packet_sha", None),
+        )
+        if getattr(args, "json", False):
+            print(json.dumps(res, indent=2))
+        elif res["ok"]:
+            print(f"synthesis-check: PASS (sha={res['sha256']} | verdict={res.get('verdict') or 'unspecified'})")
+            for w in res.get("warnings") or []:
+                print(f"  WARN: {w}")
+        else:
+            print("synthesis-check: FAIL", file=sys.stderr)
+            for e in res["errors"]:
+                print(f"  - {e}", file=sys.stderr)
+        if not res["ok"]:
+            sys.exit(1)
+
+    elif args.subcommand == "sim-promote-lesson":
+        res = ctx_collective.promote_sim_lesson(
+            _learned_root(repo_root),
+            problem_id=str(args.problem_id),
+            slug=str(args.slug),
+            dry_run=bool(getattr(args, "dry_run", False)),
+        )
+        if getattr(args, "json", False):
+            print(json.dumps(res, indent=2))
+        elif res.get("ok"):
+            verb = "would stage" if res.get("dry_run") else "staged"
+            print(f"sim-promote-lesson: {verb} {res['skill_name']} from {res['problem_id']} ({res['transfer_class']}) -> {res['path']}")
+        else:
+            for e in res.get("errors") or ["promotion failed"]:
+                print(f"[sim:error] {e}", file=sys.stderr)
+        if not res.get("ok"):
+            sys.exit(1)
 
     elif args.subcommand == "context-wiki-review":
         result = run_wiki_review(

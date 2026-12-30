@@ -1024,18 +1024,60 @@ def _match_score(
     return sum(weights.values()) + exact_file_bonus
 
 
+def _recorded_epoch(value: Any) -> float:
+    if not isinstance(value, str) or not value.strip():
+        return 0.0
+    try:
+        dt = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.timestamp()
+    except ValueError:
+        return 0.0
+
+
+def _provenance_bonus(
+    task_tokens: set,
+    problem: Dict[str, Any],
+    *,
+    current_generation: Optional[int] = None,
+) -> int:
+    """Deterministic provenance tie-breaker (arXiv:2611.18856 D.2 rules 2/8, F.5).
+
+    Applied ONLY after a problem clears `MATCH_MIN_SCORE` so provenance never
+    manufactures false-positive hits on unrelated tasks.
+    """
+    attempts = problem.get("attempts") or []
+    latest = attempts[-1] if attempts else {}
+    bonus = 0
+    mod = str(latest.get("module") or "")
+    if mod and any(tok in task_tokens for tok in _tokens(mod)):
+        bonus += 1
+    dom = str(latest.get("domain") or "")
+    if dom and any(tok in task_tokens for tok in _tokens(dom)):
+        bonus += 1
+    if current_generation is not None and latest.get("harness_generation") == current_generation:
+        bonus += 1
+    if latest.get("transfer_class") in ("reused_directly", "reused_with_adaptation"):
+        bonus += 1
+    return bonus
+
+
 def match_problems(
     data: Dict[str, Any],
     task: str,
     *,
     limit: int = MATCH_MAX_HITS,
     include_history: bool = False,
+    current_generation: Optional[int] = None,
 ) -> List[Dict[str, Any]]:
-    """Rank problems by deterministic token overlap with `task`; best first.
+    """Rank problems by deterministic token overlap with `task`, refined by provenance & recency.
 
     Problems marked `resolved` or `superseded` are filtered out by default so
     retired failure modes do not crowd active guidance unless `include_history=True`.
-    Ties keep store order. No embeddings, no model call.
+    Token overlap (`>= MATCH_MIN_SCORE`) is the primary key; provenance match
+    (`module`/`domain`/`harness_generation`/`transfer_class`) and `recorded_at`
+    recency break ties deterministically. No embeddings, no model call.
     """
     task_tokens = set(_tokens(task))
     task_paths = _path_tokens(task)
@@ -1048,9 +1090,13 @@ def match_problems(
             continue
         score = _match_score(task_tokens, problem, task_paths=task_paths)
         if score >= MATCH_MIN_SCORE:
-            scored.append((score, problem))
-    scored.sort(key=lambda pair: -pair[0])
-    return [problem for _, problem in scored[: max(0, limit)]]
+            attempts = problem.get("attempts") or []
+            latest = attempts[-1] if attempts else {}
+            prov = _provenance_bonus(task_tokens, problem, current_generation=current_generation)
+            rec = _recorded_epoch(latest.get("recorded_at"))
+            scored.append((score, prov, rec, problem))
+    scored.sort(key=lambda tup: (-tup[0], -tup[1], -tup[2]))
+    return [problem for _, _, _, problem in scored[: max(0, limit)]]
 
 
 def _clip(text: str, limit: int) -> str:

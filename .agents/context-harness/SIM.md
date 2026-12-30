@@ -1,8 +1,8 @@
 # Self-Improvement Memory
 
-- format: `ainish-rag/sim/v1`
-- next_id: 6
-- problems: 5
+- format: `ainish-rag/sim/v2`
+- next_id: 8
+- problems: 7
 
 This file is generated from `sim.json`. Do not edit it by hand.
 Memory belongs to the harness optimizer, not the task-solving policy.
@@ -10,6 +10,7 @@ Memory belongs to the harness optimizer, not the task-solving policy.
 ## P1: --context could not see past harness edits, so a fresh agent repeated or second-guessed them
 
 - opened_round: 1
+- status: active
 - attempts: 4
 
 ### Attempt 1 (round 1)
@@ -22,6 +23,7 @@ Memory belongs to the harness optimizer, not the task-solving policy.
 - fixed: sim-read-path-tests, dist-gate-sim-seed, agpats-160-line-gate
 - missed: (none)
 - passed/total: 3/3
+- metadata: outcome_state=evaluated
 - provenance: domain=context-compiler; benchmark=unittest test_sim.py+test_index.py; scripts/test-pqc-dist.sh; policy=deterministic-v2; harness_generation=0; recorded_at=2026-12-26T21:55:00Z
 
 ### Attempt 2 (round 2)
@@ -34,6 +36,7 @@ Memory belongs to the harness optimizer, not the task-solving policy.
 - fixed: hit-visible-at-default-route, hit-visible-at-compact-profile, generic-single-token-no-hit, untrusted-sim-scrubbed, dist-471-pass
 - missed: (none)
 - passed/total: 5/5
+- metadata: outcome_state=evaluated
 - provenance: domain=context-compiler; benchmark=unittest 23/23 + 156/156; scripts/test-pqc-dist.sh 471/471; end-to-end default route [sim] hit; opsec-gate [pr] PASS; policy=deterministic-v2; harness_generation=0; recorded_at=2026-12-27T19:48:00Z
 
 ### Attempt 3 (round 3)
@@ -46,6 +49,7 @@ Memory belongs to the harness optimizer, not the task-solving policy.
 - fixed: verify-blocks-harness-edit-without-sim, sim-validate-detects-md-drift, dist-471-pass, own-pr-passes-sim-contract
 - missed: (none)
 - passed/total: 4/4
+- metadata: outcome_state=evaluated
 - provenance: domain=context-compiler; benchmark=unittest 159/159; scripts/test-pqc-dist.sh 471/471; --context-verify sim_contract PASS; sim-validate drift negative test; policy=deterministic-v2; harness_generation=0; recorded_at=2026-12-27T20:15:00Z
 
 ### Attempt 4 (round 4)
@@ -58,11 +62,13 @@ Memory belongs to the harness optimizer, not the task-solving policy.
 - fixed: consumer-ci-sim-step-guarded, verify-blocks-invalid-sim-and-bad-base-ref, verify-covers-expanded-harness-surfaces, deploy-sweeps-retired-airpc, p1-latest-restored-and-p2-preserved
 - missed: (none)
 - passed/total: 5/5
+- metadata: outcome_state=evaluated
 - provenance: domain=context-compiler; benchmark=unittest test_verify.py+discover; scripts/test-pqc-dist.sh; --context-verify sim_contract PASS; policy=deterministic-v2; harness_generation=0; recorded_at=2026-12-29T22:36:00Z
 
 ## P2: Distributed skill aiRPC carried legacy RPC naming instead of RPA
 
 - opened_round: 4
+- status: active
 - attempts: 1
 
 ### Attempt 1 (round 4)
@@ -75,11 +81,13 @@ Memory belongs to the harness optimizer, not the task-solving policy.
 - fixed: no-live-airpc-brand-refs, bridge-live-smoke-pass, dist-471-pass, sim-contract-pass
 - missed: (none)
 - passed/total: 4/4
+- metadata: outcome_state=evaluated
 - provenance: domain=context-compiler; benchmark=node --check bridge.mjs; live serve/status/stop smoke under AIRPA_HOME; scripts/test-pqc-dist.sh 471/471; --context-verify sim_contract PASS; policy=deterministic-v2; harness_generation=0; recorded_at=2026-12-29T03:40:00Z
 
 ## P3: SimMatch compact hits regressed to Problem-Only Memory with a dead sim-status pointer, could starve sibling gotchas, and Goldfish review packets lacked SIM history
 
 - opened_round: 1
+- status: active
 - attempts: 1
 
 ### Attempt 1 (round 1)
@@ -92,11 +100,13 @@ Memory belongs to the harness optimizer, not the task-solving policy.
 - fixed: sim-show-drilldown-works, compact-hit-carries-micro-evidence, invariants-non-starvation-at-135-tok, goldfish-review-packet-surfaces-sim, cold-tier-indexes-sim-md, bench-5-of-5-v2-probes
 - missed: (none)
 - passed/total: 6/6
+- metadata: outcome_state=evaluated
 - provenance: domain=context-compiler; benchmark=unittest 162/162; bench-context.py 9/9 recall=1.000 + 5/5 v2 probes; policy=deterministic-v2; harness_generation=0; recorded_at=2026-12-28T05:35:00Z
 
 ## P4: Ambiguous AGENTS.md worktree/PR lifecycle caused hanging PRs across iterative chats, and dead non-deterministic Hermes/pi remnants remained in context tooling
 
 - opened_round: 1
+- status: active
 - attempts: 1
 
 ### Attempt 1 (round 1)
@@ -109,11 +119,13 @@ Memory belongs to the harness optimizer, not the task-solving policy.
 - fixed: agents-md-stays-at-160-lines, orientation-flags-active-and-merged-worktrees, dead-hermes-pi-remnants-removed-keeping-egm-sim, context-harness-v2-v1-compat-caps-pass, dist-gate-and-unittest-pass
 - missed: (none)
 - passed/total: 5/5
+- metadata: outcome_state=evaluated
 - provenance: domain=context-compiler; benchmark=unittest discover; bench-context.py; scripts/test-pqc-dist.sh; context-verify; opsec-gate; policy=deterministic-v2; harness_generation=0; recorded_at=2026-12-30T01:52:00Z
 
 ## P5: SIM lacked signed v2 integrity, atomic write locking, audited CloseHarnessEdit waivers, lifecycle/Wave 2 semantics, paired Pareto benchmarking, and aiRPA harness projection
 
 - opened_round: 1
+- status: active
 - attempts: 1
 
 ### Attempt 1 (round 1)
@@ -128,3 +140,41 @@ Memory belongs to the harness optimizer, not the task-solving policy.
 - passed/total: 6/6
 - metadata: transfer_class=inherited_and_extended; module=invariants_sim; outcome_state=evaluated
 - provenance: domain=context-compiler; benchmark=unittest discover; bench-context.py 6/6+--compare-baseline; aiRPA live smoke; test-pqc-dist.sh; context-verify; opsec-gate; policy=deterministic-v2; harness_generation=0; recorded_at=2026-12-30T03:18:00Z
+
+## P6: Collective review lacked multi-lens EGM Goldfish packets, deterministic drift/synthesis checks, consumer sim-gate CI, frozen Pareto CI baseline, and signed repo sim/v2
+
+- opened_round: 1
+- status: active
+- attempts: 1
+
+### Attempt 1 (round 1)
+
+- accepted: true
+- what: Add src/context/collective.py (9 specialized read-only Goldfish lenses across review/brainstorm/drift phases, deterministic --context-drift, --context-synthesis-check enforcing Preserved Dissent, operator-only abstract sim-promote-lesson), remove dead save/load_elephant_session helpers, ship optional collective-review skill, distribute zero-dep consumer scripts/opsec/sim-gate.py via deploy_opsec_ci.sh, add Probe 7 + frozen .agents/rag/bench-baseline.json CI gate + provenance tie-breaking in sim.py, fix test-pqc-dist.sh HOME leak, harden run_gate ML-DSA-65 audit receipt checks, link staged skills with sim_problem:, consolidate aged .agents/ records, refresh .agents/wiki/, and migrate+sign repo sim/v2
+- rationale: Final 9-Master Council deliberation combining Google EGM (7 personas + Synthesizer + Drift), Harness2, SIM/CRSI Table 8 + D.2/F.5, arXiv:2604.14004 abstract transfer boundary, Harmony Harness Pareto gating, and Domas security auditing with live post-PR #98 audit findings; operator approved A1-A4.
+- files: src/context/collective.py, src/context/verify.py, src/context/engine.py, src/context/sim.py, bin/ainish-context, bin/ainish-coder, scripts/opsec/sim-gate.py, src/deploy_opsec_ci.sh, .github/workflows/opsec-pr-gate.yml, scripts/bench-context.py, .agents/rag/bench-baseline.json, skills-to-distribute/skills/collective-review/SKILL.md, scripts/test-pqc-dist.sh, src/context/tests/test_collective.py, src/context/tests/test_sim.py
+- predicted: multi-lens-goldfish-drift-and-synthesis-tests-pass, consumer-sim-gate-validates-and-fails-closed, bench-7-of-7-probes-and-frozen-pareto-baseline-pass, dist-suite-hermetic-with-zero-targets-leak, repo-sim-v2-signed-and-verified-fips204, unittest-verify-opsec-ci-all-green
+- fixed: multi-lens-goldfish-drift-and-synthesis-tests-pass, consumer-sim-gate-validates-and-fails-closed, bench-7-of-7-probes-and-frozen-pareto-baseline-pass, dist-suite-hermetic-with-zero-targets-leak, repo-sim-v2-signed-and-verified-fips204, unittest-verify-opsec-ci-all-green
+- missed: (none)
+- passed/total: 6/6
+- metadata: transfer_class=reused_with_adaptation; module=verify_completion; outcome_state=evaluated
+- provenance: domain=context-compiler; benchmark=unittest discover; bench-context.py 7/7+--compare-baseline; sim-gate.py; test-pqc-dist.sh; sim-validate --require-signed; context-verify; context-drift; opsec-gate; policy=deterministic-v2; harness_generation=0; recorded_at=2026-12-30T06:45:00Z
+
+## P7: index.py MAX_CODE_FILE_BYTES (512 KiB) silently skipped indexing engine.py once it crossed 524,288 bytes
+
+- opened_round: 1
+- status: active
+- attempts: 1
+
+### Attempt 1 (round 1)
+
+- accepted: true
+- what: Raise MAX_CODE_FILE_BYTES in src/context/index.py from 512 KiB to 1 MiB (matching MAX_DOC_FILE_BYTES)
+- rationale: Harmony Harness source-retention benchmark caught fileless-consolidation-bug recall dropping from 1.00 to 0.00 the moment src/context/engine.py reached 524,582 bytes (+294 bytes over 512 KiB); raising the code-file ceiling prevents silent index drops on large source modules.
+- files: src/context/index.py
+- predicted: fileless-consolidation-bug-recall-1.000, bench-7-of-7-probes-pass
+- fixed: fileless-consolidation-bug-recall-1.000, bench-7-of-7-probes-pass
+- missed: (none)
+- passed/total: 2/2
+- metadata: transfer_class=reused_directly; module=retrieval_index; outcome_state=evaluated
+- provenance: domain=context-compiler; benchmark=scripts/bench-context.py --compare-baseline .agents/rag/bench-baseline.json; policy=deterministic-v2; harness_generation=0; recorded_at=2026-12-30T06:46:00Z

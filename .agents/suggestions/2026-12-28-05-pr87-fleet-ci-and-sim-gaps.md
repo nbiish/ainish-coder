@@ -1,14 +1,15 @@
 ---
 date: 2026-12-28
 topic: Pre-merge blockers found in PR #87 and live harness signing/profile gaps
-status: open
+status: resolved
+resolved_by: ["PR #96 (d7dfc3d02)", "PR #97 (d7151812c)", "PR #98 (6b3ed5eb1)", "PR #99 (sim-gate.py)"]
 severity: high
-related_prs: ["#87", "#88"]
+related_prs: ["#87", "#88", "#96", "#97", "#98", "#99"]
 ---
 
-# Pre-Merge Blockers in PR #87 (`feat/sim-enforcement-and-docs`) & Live Harness Gaps
+# [RESOLVED] Pre-Merge Blockers in PR #87 (`feat/sim-enforcement-and-docs`) & Live Harness Gaps
 
-Discovered during independent diverse-intelligence review of `arXiv:2611.18856v2`, `main` @ `3083c393d`, PR #87, and PR #88.
+All four findings below are resolved on `main`: (1) consumer CI guard landed in PR #96 and standalone `.github/scripts/opsec/sim-gate.py` in PR #99; (2) fail-closed `verify.py` + expanded `HARNESS_SURFACE_PATHS` landed in PR #96; (3) real FIPS 204 ML-DSA-65 `sim_crypto.py` + honest `AGENTS.sig` / audit-receipt verification landed in PR #98 & PR #99; (4) `prime-profile.json` v2 `section_caps` migrated in PR #97.
 
 ## 1. [CRITICAL — Fix before merging PR #87] Fleet-breaking CI command in `.github/workflows/opsec-pr-gate.yml`
 
