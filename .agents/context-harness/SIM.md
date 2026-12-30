@@ -1,8 +1,8 @@
 # Self-Improvement Memory
 
 - format: `ainish-rag/sim/v2`
-- next_id: 8
-- problems: 7
+- next_id: 9
+- problems: 8
 
 This file is generated from `sim.json`. Do not edit it by hand.
 Memory belongs to the harness optimizer, not the task-solving policy.
@@ -178,3 +178,21 @@ Memory belongs to the harness optimizer, not the task-solving policy.
 - passed/total: 2/2
 - metadata: transfer_class=reused_directly; module=retrieval_index; outcome_state=evaluated
 - provenance: domain=context-compiler; benchmark=scripts/bench-context.py --compare-baseline .agents/rag/bench-baseline.json; policy=deterministic-v2; harness_generation=0; recorded_at=2026-12-30T06:46:00Z
+
+## P8: Windows/WSL rules-sync --all silently skipped live targets after fd-0 stdin drain and cross-env source_repo path mismatch
+
+- opened_round: 1
+- status: active
+- attempts: 1
+
+### Attempt 1 (round 1)
+
+- accepted: true
+- what: Isolated registry while-read loops onto fd 3 with </dev/null, CRLF/no-EOF safety, POSIX resolve_src() for WSL/Git-Bash/drive paths, AINISH_SOURCE_REPO fallback, strict mode, UNREADABLE diagnostics, and rules_doctor source_opsec_ci_sha256 parity
+- rationale: On windows-128gb, rules_sync_all read targets.txt on fd 0 without detaching child stdin, causing a child refresher to drain stdin and abort the loop after target 2 with exit 0; manifests carrying /d/... paths also silently no-oped when refreshed from WSL
+- files: src/deploy_rules_sync.sh, scripts/test-pqc-dist.sh, .agents/suggestions/2026-12-25-23-windows-rules-sync-all-skip.md
+- predicted: rules-sync-all-visits-all-targets, cross-env-resolve-src, strict-mode-fail-closed, unreadable-diagnostic
+- fixed: rules-sync-all-visits-all-targets, cross-env-resolve-src, strict-mode-fail-closed, unreadable-diagnostic
+- missed: (none)
+- passed/total: 521/521
+- provenance: domain=fleet-rules-sync; benchmark=scripts/test-pqc-dist.sh; policy=deterministic-v2; harness_generation=0; recorded_at=2026-12-30T22:27:17Z

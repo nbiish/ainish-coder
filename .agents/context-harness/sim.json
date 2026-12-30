@@ -2,7 +2,7 @@
   "aliases": {},
   "carried_from": {},
   "format": "ainish-rag/sim/v2",
-  "next_id": 8,
+  "next_id": 9,
   "problems": [
     {
       "attempts": [
@@ -440,6 +440,45 @@
       ],
       "id": "P7",
       "name": "index.py MAX_CODE_FILE_BYTES (512 KiB) silently skipped indexing engine.py once it crossed 524,288 bytes",
+      "opened_round": 1,
+      "status": "active"
+    },
+    {
+      "attempts": [
+        {
+          "accepted": true,
+          "benchmark": "scripts/test-pqc-dist.sh",
+          "domain": "fleet-rules-sync",
+          "files": [
+            "src/deploy_rules_sync.sh",
+            "scripts/test-pqc-dist.sh",
+            ".agents/suggestions/2026-12-25-23-windows-rules-sync-all-skip.md"
+          ],
+          "fixed": [
+            "rules-sync-all-visits-all-targets",
+            "cross-env-resolve-src",
+            "strict-mode-fail-closed",
+            "unreadable-diagnostic"
+          ],
+          "harness_generation": 0,
+          "missed": [],
+          "passed": 521,
+          "policy": "deterministic-v2",
+          "predicted": [
+            "rules-sync-all-visits-all-targets",
+            "cross-env-resolve-src",
+            "strict-mode-fail-closed",
+            "unreadable-diagnostic"
+          ],
+          "rationale": "On windows-128gb, rules_sync_all read targets.txt on fd 0 without detaching child stdin, causing a child refresher to drain stdin and abort the loop after target 2 with exit 0; manifests carrying /d/... paths also silently no-oped when refreshed from WSL",
+          "recorded_at": "2026-12-30T22:27:17Z",
+          "round": 1,
+          "total": 521,
+          "what": "Isolated registry while-read loops onto fd 3 with </dev/null, CRLF/no-EOF safety, POSIX resolve_src() for WSL/Git-Bash/drive paths, AINISH_SOURCE_REPO fallback, strict mode, UNREADABLE diagnostics, and rules_doctor source_opsec_ci_sha256 parity"
+        }
+      ],
+      "id": "P8",
+      "name": "Windows/WSL rules-sync --all silently skipped live targets after fd-0 stdin drain and cross-env source_repo path mismatch",
       "opened_round": 1,
       "status": "active"
     }
