@@ -1,8 +1,8 @@
 # Self-Improvement Memory
 
 - format: `ainish-rag/sim/v1`
-- next_id: 6
-- problems: 5
+- next_id: 7
+- problems: 6
 
 This file is generated from `sim.json`. Do not edit it by hand.
 Memory belongs to the harness optimizer, not the task-solving policy.
@@ -128,3 +128,20 @@ Memory belongs to the harness optimizer, not the task-solving policy.
 - passed/total: 6/6
 - metadata: transfer_class=inherited_and_extended; module=invariants_sim; outcome_state=evaluated
 - provenance: domain=context-compiler; benchmark=unittest discover; bench-context.py 6/6+--compare-baseline; aiRPA live smoke; test-pqc-dist.sh; context-verify; opsec-gate; policy=deterministic-v2; harness_generation=0; recorded_at=2026-12-30T03:18:00Z
+
+## P6: Distributable skill payload lacked a security-hardened TailRemote remote desktop skill for federated cross-machine work
+
+- opened_round: 1
+- attempts: 1
+
+### Attempt 1 (round 1)
+
+- accepted: true
+- what: Add hardened selectable tailremote distributable skill pack (skills-to-distribute/skills/tailremote/SKILL.md), update mirrored skill indexes (skills-to-distribute/skills/llms.txt and .agents/skills/llms.txt), update src/help.sh catalog, and add regression assertions in scripts/test-pqc-dist.sh
+- rationale: Operator requested TailRemote packaged as a selectable distributable skill for cross-machine federation while keeping local .agents/skills at 5/6 packs. Upstream tailremote.com/SKILL.md conflicted with AGENTS.md English-only policy and lacked ainish-security fail-closed checksum/signature, Direct token redaction, and explicit operator-approval stop conditions.
+- files: skills-to-distribute/skills/tailremote/SKILL.md, skills-to-distribute/skills/llms.txt, .agents/skills/llms.txt, src/help.sh, scripts/test-pqc-dist.sh
+- predicted: tailremote-selectable-pack, mirrored-skill-indexes-byte-identical, dist-501-pass, opsec-gate-pass, sim-contract-pass
+- fixed: tailremote-selectable-pack, mirrored-skill-indexes-byte-identical, dist-501-pass, opsec-gate-pass, sim-contract-pass
+- missed: (none)
+- passed/total: 5/5
+- provenance: domain=skills-distribution; benchmark=scripts/test-pqc-dist.sh 501/501; unittest; security_gate.py; opsec-gate.mjs --pr; policy=deterministic-v2; harness_generation=0; recorded_at=2026-12-30T18:42:56Z

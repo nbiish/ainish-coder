@@ -2,7 +2,7 @@
   "aliases": {},
   "carried_from": {},
   "format": "ainish-rag/sim/v1",
-  "next_id": 6,
+  "next_id": 7,
   "problems": [
     {
       "attempts": [
@@ -335,6 +335,48 @@
       ],
       "id": "P5",
       "name": "SIM lacked signed v2 integrity, atomic write locking, audited CloseHarnessEdit waivers, lifecycle/Wave 2 semantics, paired Pareto benchmarking, and aiRPA harness projection",
+      "opened_round": 1
+    },
+    {
+      "attempts": [
+        {
+          "accepted": true,
+          "benchmark": "scripts/test-pqc-dist.sh 501/501; unittest; security_gate.py; opsec-gate.mjs --pr",
+          "domain": "skills-distribution",
+          "files": [
+            "skills-to-distribute/skills/tailremote/SKILL.md",
+            "skills-to-distribute/skills/llms.txt",
+            ".agents/skills/llms.txt",
+            "src/help.sh",
+            "scripts/test-pqc-dist.sh"
+          ],
+          "fixed": [
+            "tailremote-selectable-pack",
+            "mirrored-skill-indexes-byte-identical",
+            "dist-501-pass",
+            "opsec-gate-pass",
+            "sim-contract-pass"
+          ],
+          "harness_generation": 0,
+          "missed": [],
+          "passed": 5,
+          "policy": "deterministic-v2",
+          "predicted": [
+            "tailremote-selectable-pack",
+            "mirrored-skill-indexes-byte-identical",
+            "dist-501-pass",
+            "opsec-gate-pass",
+            "sim-contract-pass"
+          ],
+          "rationale": "Operator requested TailRemote packaged as a selectable distributable skill for cross-machine federation while keeping local .agents/skills at 5/6 packs. Upstream tailremote.com/SKILL.md conflicted with AGENTS.md English-only policy and lacked ainish-security fail-closed checksum/signature, Direct token redaction, and explicit operator-approval stop conditions.",
+          "recorded_at": "2026-12-30T18:42:56Z",
+          "round": 1,
+          "total": 5,
+          "what": "Add hardened selectable tailremote distributable skill pack (skills-to-distribute/skills/tailremote/SKILL.md), update mirrored skill indexes (skills-to-distribute/skills/llms.txt and .agents/skills/llms.txt), update src/help.sh catalog, and add regression assertions in scripts/test-pqc-dist.sh"
+        }
+      ],
+      "id": "P6",
+      "name": "Distributable skill payload lacked a security-hardened TailRemote remote desktop skill for federated cross-machine work",
       "opened_round": 1
     }
   ]

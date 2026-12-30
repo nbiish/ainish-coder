@@ -132,7 +132,7 @@ if _skill_mandatory typesafe-jev; then
 else
     ok "an optional pack is not mandatory"
 fi
-for _opt in browser-use computer-use; do
+for _opt in browser-use computer-use tailremote; do
     if _skill_mandatory "$_opt"; then
         not_ok "${_opt} is selectable (not mandatory)"
     else
@@ -157,7 +157,7 @@ for _p in pqc-secrets ainish-security; do
     printf '%s\n' "$_selection_list" | grep -q "[[:space:]]${_p}\$" && selector_leaks=1
 done
 check "selector list hides every mandatory pack" "$selector_leaks" "0"
-for _opt in typesafe-jev browser-use computer-use; do
+for _opt in typesafe-jev browser-use computer-use tailremote; do
     if printf '%s\n' "$_selection_list" | grep -q "[[:space:]]${_opt}\$"; then
         ok "selector list shows optional pack: ${_opt}"
     else
@@ -546,8 +546,13 @@ for surfacedoc in "${REPO}/README.md" "${REPO}/skills-to-distribute/skills/llms.
     done < <(grep -oE '\.agents/skills/[a-z0-9-]+/' "$surfacedoc" 2>/dev/null | sed 's#.*/skills/##; s#/$##' | sort -u)
 done
 check "no surface names a nonexistent skill pack" "$stale_pack_refs" "0"
-# The wtf pack must stay discoverable: it is a distributed pack, so the skills index names it.
+# The wtf and tailremote packs must stay discoverable: both are distributed cross-machine packs.
 contains "skills index lists the wtf pack" "$(cat "${REPO}/skills-to-distribute/skills/llms.txt")" "wtf-is-going-on-mcp"
+contains "skills index lists the tailremote pack" "$(cat "${REPO}/skills-to-distribute/skills/llms.txt")" "tailremote"
+contains "tailremote pack requires SHA256SUMS verification" "$(cat "${REPO}/skills-to-distribute/skills/tailremote/SKILL.md")" "SHA256SUMS.txt"
+contains "tailremote pack enforces Direct token redaction" "$(cat "${REPO}/skills-to-distribute/skills/tailremote/SKILL.md")" "rotate-token"
+check "tailremote pack is selectable (not mirrored into local .agents/skills)" \
+    "$([[ ! -d "${REPO}/.agents/skills/tailremote" ]] && echo yes || echo no)" "yes"
 # No surface may cite a lens set that nothing defines.
 dangling=0
 for f in "${REPO}/AGENTS.md" "${REPO}/.agents/llms.txt" "${REPO}/llms.txt" \
