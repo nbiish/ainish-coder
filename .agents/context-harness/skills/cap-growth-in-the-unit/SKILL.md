@@ -6,6 +6,7 @@ trigger: [bloat, grow, cap, budget, reflection, hook, checklist, accumulate]
 source: "https://www.youtube.com/watch?v=XaJi7a0UChs (round 3) + harness2 tree.py always_on_max"
 evidence: "research/context-priming-master/03-practitioner-evidence.md; sources/video1-XaJi7a0UChs-transcript.txt"
 confidence: high
+sim_problem: P1
 ---
 
 # Cap growth in the unit being grown

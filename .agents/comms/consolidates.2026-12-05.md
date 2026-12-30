@@ -3,19 +3,24 @@ format: ainish/context-digest/v1
 schema: consolidates.{naming}.md
 engine: deterministic-rollup
 folder: comms
-period: 2026-11+
-records_consolidated: 2
-consolidated_at: 2026-12-23T22:45:26.211787+00:00
+period: 2026-12+
+records_consolidated: 7
+consolidated_at: 2026-12-30T06:41:00.906576+00:00
 sources:
-  - consolidates.2026-11-03.md
-  - 2026-11-29-team.md
+  - consolidates.2026-11-04.md
+  - 2026-12-16-team.md
+  - 2026-12-17-team.md
+  - 2026-12-23-team.md
+  - 2026-12-25-team.md
+  - 2026-12-26-team.md
+  - 2026-12-27-team.md
 ---
 
-# Digest — `.agents/comms`, 2026-11+
+# Digest — `.agents/comms`, 2026-12+
 
-This digest replaces 2 record(s) from 2026-11+. Each one is recoverable from
+This digest replaces 7 record(s) from 2026-12+. Each one is recoverable from
 git history; the `sources:` list above names them exactly.
-Deterministic rollup of 2 record(s) from `.agents/comms` (period `2026-11+`).
+Deterministic rollup of 7 record(s) from `.agents/comms` (period `2026-12+`).
 Generated directly from source structure with zero LLM calls.
 
 ## Accomplished
@@ -32,6 +37,8 @@ Generated directly from source structure with zero LLM calls.
 - Skill at `.agents/skills/aiRPC/` (`SKILL.md`, `references/protocol.md` v1, `bridge.mjs`, `canvas-app.tsx`), bridge smoke 8/8, merged 22ef539. Live demo on 127.0.0.1:7331: tldraw 5.6.2, 323 blocks across two repos (ainish-coder 311, mai-agentic 12), stop/status/shutdown, restart-resume, multi-repo `project --from`, `kind: "query"`; smoke 28/28, browser-verified twice with `errors: []`; merged 48207bc, 3ca9e46. Bridge stopped (pid 38656, port free); `aiRPC/` moved to `skills-to-distribute/skills/aiRPC/` (07416aa, merged 2f23e86). `DIGEST-suggestions-01.md` (ainish/context-digest/v1) consolidated 3 suggestion records, sources removed via `git rm` (recoverable via `git show 0a01084^:<path>`).
 - [2026-11-28T15:17:00Z] feat | branch:feat/context-cod-and-digest-review | wt:~/code/ainish-coder-cod-context | status: done (PR opening) | rebuild: no-rebuild-needed | verified: 170/170 context tests OK without AINISH_RAG_NO_PQC=1; live `--context` 974/1200 tok degraded=false; pre-existing baseline failure in `test_gate_ready.py` unchanged. | Make `ainish-coder --context` concise and Chain-of-Draft-like (fix orientation truncation, retrieval starvation, goldfish token_cap, envelop (`2026-11-28-team.md`)
 - [2026-11-28T15:37:00Z] refactor | branch:refactor/wiki-tooling-focus | wt:~/code/ainish-coder-wiki-focus | status: done (PR opening) | rebuild: no-rebuild-needed | verified: ZERO_SCROLLS_IN_WIKI; ledger.md/ledger.sig untouched; 171/171 context tests OK; `--context --retrieval-only` grounded in refactored wiki. | Refactor `.agents/wiki/` to focus solely on `ainish-coder` `--rules`/`--skills`/`--context`/`--context-digest`/`--machine-sync`/`pqc-secrets (`2026-11-28-team.md`)
+- [<ISO-8601 timestamp>] <EVENT> | branch:<branch> | wt:<worktree-path> | status: <new|in-progress|blocked|verifying|merged|abandoned> | <one line> (`2026-12-26-team.md`)
+- [2026-12-26T21:24Z] done | branch:docs/sim-crsi-review | wt:../ainish-coder-wt-sim-review | status: in-progress | Open PR for SIM/CRSI review and schema (`2026-12-26-team.md`)
 
 ## Unfinished
 - Signing anchor drift: live local signing seed `69e7233d…` ≠ committed trust anchor `d98405ea3684…`; `audit verify` fails on two artefacts. Explicitly not fixed (2026-11-17-team.md, 2026-11-18-team.md).
@@ -44,6 +51,15 @@ Generated directly from source structure with zero LLM calls.
 - `canvas-app.tsx` is syntax-checked only — no tldraw scaffold built on this host (2026-11-21-team.md).
 - New finding filed: `.agents/suggestions/2026-11-21-15-background-pass-clobber.md` (background pass clobber) (2026-11-21-team.md).
 - omp async daemon broker failed to start during distribute (likely disk-full aftermath); backgrounded bash jobs still ran (2026-11-21-team.md).
+- [2026-12-26T21:12Z] start | branch:docs/sim-crsi-review | wt:../ainish-coder-wt-sim-review | status: in-progress | Intake arXiv 2611.18856 with Docling, review SIM/CRSI, add deterministic SIM schema (`2026-12-26-team.md`)
+- [2026-12-26T21:32Z] verify | branch:docs/sim-crsi-review | wt:../ainish-coder-wt-sim-review | status: verifying | Prove Docling intake and SIM schema gates (`2026-12-26-team.md`)
+- [2026-12-26T22:05Z] start | branch:docs/sim-crsi-review | wt:../ainish-coder-wt-sim-review | status: in-progress | Deterministic SIM read path in --context + --rules seeding, per plan 2026-12-26-23-deterministic-rpa-context (RPA blocks) (`2026-12-26-team.md`)
+- [2026-12-26T22:55Z] verify | branch:docs/sim-crsi-review | wt:../ainish-coder-wt-sim-review | status: verifying | Prove the read path, seeding, and contract gates (`2026-12-26-team.md`)
+- [2026-12-27T19:16Z] start | branch:fix/sim-hit-render-budget | wt:../ainish-coder-wt-sim-fix | status: in-progress | Fix post-merge defects in PR #84's SimMatch read path (211-token hit block cannot fit the 180/135-token invariants cap; per-field token accu (`2026-12-27-team.md`)
+- [2026-12-27T19:50Z] verify | branch:fix/sim-hit-render-budget | wt:../ainish-coder-wt-sim-fix | status: verifying | Repair SimMatch render-budget, scoring-inflation, and untrusted-text scrub defects; fix dist-gate HOME isolation; record P1 attempt 2 via si (`2026-12-27-team.md`)
+- [2026-12-27T19:58Z] start | branch:docs/sim-crsi-comprehensive-review | wt:../ainish-coder-wt-sim-review-plan | status: in-progress | Consolidate the full SIM/CRSI research dossier, PR #84 as-built audit, PR #85 fixes, and prioritized SOTA-derived improvement roadmap into o (`2026-12-27-team.md`)
+- [2026-12-27T20:18Z] start | branch:feat/sim-enforcement-and-docs | wt:../ainish-coder-wt-sim-enforce | status: verifying | Implement roadmap suggestions P0-1/P1-5 (SIM contract enforcement), P1-4 (SIM.md drift + CLI examples), P1-6 (stale post-#84 claims) (`2026-12-27-team.md`)
+- [2026-12-29T03:40Z] start | branch:chore/airpa-rename | wt:../ainish-coder-wt-airpa | status: verifying | Operator-confirmed aiRPC -> aiRPA skill rename on its own branch/PR (`2026-12-27-team.md`)
 
 ## Insights
 - Acceptance signals can be self-fulfilling: Phase 0 measured rho up to 1.000 between each proposed signal and its own knob, so the gate was rebuilt on an external referent and refuses when none exists (2026-11-17-team.md, `08-phase0-findings.md`, `09-as-built.md`).
@@ -61,6 +77,10 @@ Generated directly from source structure with zero LLM calls.
 - Agent Coordination Ledger — 2026-11-25 UTC (`2026-11-25-team.md`)
 - Agent Coordination Ledger — 2026-11-26 UTC (`2026-11-26-team.md`)
 - 2026-11-29-team.md (`2026-11-29-team.md`)
+- COMMS — 2026-12-16 (`2026-12-16-team.md`)
+- COMMS — 2026-12-17 (`2026-12-17-team.md`)
+- COMMS — 2026-12-23 (`2026-12-23-team.md`)
+- COMMS — 2026-12-25 (`2026-12-25-team.md`)
 
 ## Recurring
 - The `AGENTS.md` 160-line gate held across every merge of 2026-11-17/-18 (federation row, single-command paragraph "paid for by compression", harness work) and again in the 2026-11-20 internals removal (159 → 160, "the honest size") (2026-11-17-team.md, 2026-11-18-team.md, 2026-11-20-team.md).
@@ -68,7 +88,13 @@ Generated directly from source structure with zero LLM calls.
 - Commit-identity/attribution drift recurred until the guard, then the `commit-msg` hook and Rule 4 were built for it — yet one sibling attribution drift remains red in `test-pqc-dist.sh` (2026-11-18-team.md, 2026-11-20-team.md, 2026-11-21-team.md).
 - Follow-up threads outliving their deliverables: every major push (federation, context-priming, context-agent, retire-rag, identity-trailer, aiRPC) left `.agents/suggestions/2026-*-followups.md` files still open outside comms (2026-11-19-team.md, 2026-11-20-team.md, 2026-11-21-team.md).
 - Disk-full fallout appearing in more than one record: the failed omp daemon broker during distribute and the open disk decision item trace to the same incident window (2026-11-21-team.md).
+- [seen 2x] [<ISO-8601 timestamp>] <EVENT> | branch:<branch> | wt:<worktree-path> | status: <new|in-progress|blocked|verifying|merged|abandoned> | <one line> (`2026-12-26-team.md`)
 
 ## Source Index
-- `consolidates.2026-11-03.md`
-- `2026-11-29-team.md`
+- `consolidates.2026-11-04.md`
+- `2026-12-16-team.md`
+- `2026-12-17-team.md`
+- `2026-12-23-team.md`
+- `2026-12-25-team.md`
+- `2026-12-26-team.md`
+- `2026-12-27-team.md`

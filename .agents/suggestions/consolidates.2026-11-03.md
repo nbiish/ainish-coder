@@ -4,20 +4,23 @@ schema: consolidates.{naming}.md
 engine: deterministic-rollup
 folder: suggestions
 period: 2026-11+
-records_consolidated: 3
-consolidated_at: 2026-12-22T00:13:55.073790+00:00
+records_consolidated: 6
+consolidated_at: 2026-12-30T06:41:00.933253+00:00
 sources:
-  - consolidates.2026-11-01.md
-  - 2026-11-25-18-local-router-chain-drift-and-health-401s.md
-  - 2026-11-25-18-pair-transport-durability.md
+  - consolidates.2026-11-02.md
+  - 2026-11-26-14-local-router-stale-build-trap.md
+  - 2026-11-29-02-federation-enum-findings.md
+  - 2026-12-19-23-context-tooling-live-audit.md
+  - 2026-12-24-19-security-skill-and-ci-hardening-gaps.md
+  - 2026-12-25-03-orphan-gitlinks-checkout.md
 ---
 
 # Digest — `.agents/suggestions`, 2026-11+
 
-This digest replaces 3 record(s) from 2026-11+. Each one is recoverable from
+This digest replaces 6 record(s) from 2026-11+. Each one is recoverable from
 git history; the `sources:` list above names them exactly.
-Deterministic rollup of 3 record(s) from `.agents/suggestions` (period `2026-11+`).
-Generated directly from source structure with zero LLM calls.
+Deterministic rollup of 6 record(s) from `.agents/suggestions` (period `2026-11+`).
+Generated directly from source structure with zero LLM calls; demoted 5 stale-anchor item(s) to Cold Archive.
 
 ## Accomplished
 - Restored the nine advisory masters to `AGENTS.md` as dual-expertise pairs with an on-the-fly expert constitution; added `.agents/templates/masters.md` as the canonical definition, emitted pairs inline in `context-packet.sh`, and fixed a dangling citation in `context-orchestration`. Six assertions back it; "nine core lenses" was retired, not aliased (`2026-11-06-suggestions.txt`).
@@ -32,6 +35,8 @@ Generated directly from source structure with zero LLM calls.
 - aiRPC canvas app browser-verified against tldraw 5.6.2: the v5 `ShapeUtil` change (`indicator()` → `getIndicatorPath(): Path2D`) surfaced as a runtime console error and was fixed against the installed `.d.ts`; version pinned in skill and module header (`2026-11-21-14-airpc-followups.md`, resolved 2026-11-21).
 - Attribution table/test drift resolved: neither literal was canonical; the operator set the author form to `Nanoboozhoo embodied by: {agent harness}` and `scripts/test-pqc-dist.sh` now clears harness env markers and forces one known marker before asserting. Suite passes 441/441 (`2026-11-21-15-attribution-table-test-drift.md`, resolved 2026-11-22).
 - Nothing is recorded as landed for the background-pass-clobber incident period (`2026-11-21-15-background-pass-clobber.md`).
+- Live Audit: `ainish-coder --context` Quality, Latency, and Parser Findings — Ran live tests of `./bin/ainish-coder --context`, `--context-consolidate --dry-run`, and `--context-digest --review` on `main` (`21afd3021`). The deterministic (`2026-12-19-23-context-tooling-live-audit.md`)
+- Verified Security Skill & Distributed CI Hardening Gaps (2026-12-24 Audit) — Full remediation is planned in `.agents/plans/2026-12-24-19-enterprise-security-owasp-ci-pipeline.md`. Key verified findings on `main` (`37996d081`): (`2026-12-24-19-security-skill-and-ci-hardening-gaps.md`)
 
 ## Unfinished
 - **Un-summarized sources — recover before deleting anything else.** These 11 records were consolidated into DIGEST-suggestions-2026-11.md but their content never reached this draft (supplied excerpt cut mid-file). Nothing about their substance is asserted; each is recoverable from git history under its exact filename and summarized in the full text of DIGEST-suggestions-2026-11.md (its partial digests 2–4), itself in git:
@@ -46,11 +51,9 @@ Generated directly from source structure with zero LLM calls.
 - `2026-11-19-15-context-agent-followups.md` — read from git.
 - `2026-11-19-16-retire-rag-followups.md` — read from git.
 - `2026-11-20-15-identity-trailer-followups.md` — read from git.
-- Six RAG subcommands still carry the clap `default_value_t = true` defect (`orient.inject`, `orient.task_conditioned`, `cleanup.compact`, `cleanup.prune_worktrees`, `gate.verify`, `monitor.once` in `src/rag/src/main.rs`); only `orient.include_symbols` is genuinely configurable. `orient.inject` is highest-priority (agent-facing, `--inject false` inexpressible). Recommended fix: `ArgAction::Set` accepting `--flag true|false` (`2026-11-12-clap-bool-default-true-flags.md`).
 - The vault/wiki generator is native-only; `rag.py`'s `generate_wiki` emits plain markdown and `bin/ainish-rag` routes plain invocations to Python. The reachable `wiki` cannot produce a vault; the fail-closed guard prevents damage but the split needs a decision (`2026-11-12-generated-artifact-churn.md`, `2026-11-12-rag-engine-authority-unstated.md`).
 - `--machine-sync` two-lane divergence, verified live: WSL and Mac both committed atop `f104102`, `main` stayed diverged while peers reported `✓ synced`. Proposed fix in `_ms_pull` (merge peer ref when not an ancestor and tree clean; abort and report lanes on conflict; skip dirty trees with a reason). Until then check `git merge-base --is-ancestor <peer>/main HEAD` (`2026-11-11-federation-gaps.md`).
 - Other federation/context gaps: `--capture`-after-UI-edit is habit, not enforced; `--context` prints the embed-provider banner on graph-only runs; Windows' embedding index is stale by construction; the router chain in `~/.config/local-router` silently diverges (`2026-11-11-federation-gaps.md`).
-- Bench corpus too small (three saturated queries) — expand before Phase 2. Mirror the harness into the Rust engine or rebuild `ainish-rag.exe` (stale since 2026-10-31) (`2026-11-06-suggestions.txt`).
 - A refused contract edit is invisible (`uchg` lock, byte-identical file, intent silently lost — already happened once). Open: (a) whether `ainish-coder --edit-rules` should be the only documented edit path, (b) whether a stale mtime-vs-intent check is possible, (c) at minimum the lock error should name the unlock command (`2026-11-20-16-contract-deploy-followups.md` §1).
 - Deployed targets' identity scripts can go stale with nothing reporting it. Proposed: stamp the table with the source commit and have `--rules-doctor` compare (`2026-11-20-16-contract-deploy-followups.md` §2).
 - Non-git targets get no identity hooks and the warning conflates "auto-sync not installed" with "identity hooks not installed". Proposed: split the warning (`2026-11-20-16-contract-deploy-followups.md` §3).
@@ -68,14 +71,15 @@ Generated directly from source structure with zero LLM calls.
 - The consolidation pair does not self-improve: nothing writes a lesson back when the reviewer catches something twice, despite the operator's ask for recursive self-improvement. Settled by feeding `rejected/` back into the next draft for the same folder (`context-learn`) (`2026-11-21-03-consolidation-gate-followups.md`).
 - The main checkout is on `feat/fleet-sync-reliability`, auto-created by machine-watch auto-commit machinery, not the operator; worktree operations keyed on `main` then behaved unexpectedly. Settled by checking whether `--auto-commit` uses `git checkout -b` and whether the watcher should refuse to act mid-task (`2026-11-21-03-consolidation-gate-followups.md`).
 - The consolidation pass is best-effort: a detached child, so machine sleep loses the pass and folders stay over cap until the next `--context` call; the throttle records nothing because the attempt is only recorded on successful spawn. Settled by whether a durable queue is worth the machinery (`2026-11-21-09-context-consolidation-jobs-followups.md`).
-- `.agents/jobs/` is invisible to retrieval (deliberately inert, but nothing indexes it). Settled by adding `("jobs", ".agents/jobs", True)` to `GRAPH_EXTRA_SOURCES` — a one-line change deliberately not made because the operator said no further configuration (`2026-11-21-09-context-consolidation-jobs-followups.md`).
 - The watcher still runs a stale binary: plan item T7 (log the source commit at startup) is not implemented, and it runs under launchd from a checkout that may predate merged fixes. Settled by the operator restarting the watcher and confirming the new `watch.state` format (`started=`, `note=` keys) (`2026-11-21-09-context-consolidation-jobs-followups.md`).
 - The aiRPC block manifest is still assembled by hand (SKILL.md §4), where a hand-rolled digest could silently diverge from the protocol. Settled when the operator asks for projection automation (`2026-11-21-14-airpc-followups.md`).
 - aiRPC distribution is deliberately untouched (ships only in this repo's `.agents/skills/`). When the operator wants it in consumer repos, add to `skills-to-distribute/skills/` and decide bridge form then (`2026-11-21-14-airpc-followups.md`).
 - Decide whether a digest's frontmatter should carry provenance (`written_by:` plus run id or pid/session) so a clobber is detectable after the fact (`2026-11-21-15-background-pass-clobber.md`).
-- Decide whether `_digest_path` should refuse to overwrite an existing digest; sequence numbering prevents run collisions but does not extend to a same-index write (`2026-11-21-15-background-pass-clobber.md`).
 - local-router chain drift and the z.ai 401 health spam — Investigating the degraded context injection on 2026-11-25 (`wsl-94gb`), three local-router (`2026-11-25-18-local-router-chain-drift-and-health-401s.md`)
 - Pair transport durability on `wsl-94gb`: `pi` empty blocks and a 300s Hermes timeout — On the live smokes of the pinned-runtimes pair (2026-11-25, `wsl-94gb`, real (`2026-11-25-18-pair-transport-durability.md`)
+- Suggestion: local-router on macOS serves a stale build after every pull — date: 2026-11-26 (`2026-11-26-14-local-router-stale-build-trap.md`)
+- Findings from the federation automation-enum task (2026-11-29) — Outliving findings, one file for this topic. None is fixed by the task; each is (`2026-11-29-02-federation-enum-findings.md`)
+- Orphan gitlinks break `actions/checkout` when `persist-credentials: false` — `git ls-files -s` shows 15 gitlinks under `seven-fires-prophecy-prompt-research/.scrolls-ceremony/repos/` with no matching `.gitmodules` URL. `actions/checkout` (`2026-12-25-03-orphan-gitlinks-checkout.md`)
 
 ## Insights
 - Documentation degrades silently when the contract is refactored — a skill kept citing the removed nine lenses for weeks. The fix is a test, not a reminder (`2026-11-06-suggestions.txt`).
@@ -100,7 +104,6 @@ Generated directly from source structure with zero LLM calls.
 - The throttle is silent on failure: attempts are recorded only on successful spawn, so lost passes leave no trace (`2026-11-21-09-context-consolidation-jobs-followups.md`).
 - tldraw 5.x changed the `ShapeUtil` contract (`indicator()` → `getIndicatorPath(): Path2D`); syntax checks alone don't catch API drift — the runtime console did (`2026-11-21-14-airpc-followups.md`).
 - When a test and a data table disagree after a merge, neither side is necessarily canonical — the resolution here was a third, harness-independent author form (`2026-11-21-15-attribution-table-test-drift.md`).
-- `_digest_path` produces a deterministic sequence name (`DIGEST-<folder>-01.md`) for a given folder state, so two runs over the same folder collide on the same path (`2026-11-21-15-background-pass-clobber.md`).
 - `run_context_consolidate`'s lock covers only its own invocations; a manual write path has no lock against it (`2026-11-21-15-background-pass-clobber.md`).
 - A clobber is invisible in the file and in `git status` — the only signal is a modified file whose `consolidated_at` stamp moved (`2026-11-21-15-background-pass-clobber.md`).
 
@@ -113,7 +116,17 @@ Generated directly from source structure with zero LLM calls.
 - The machine-watch watcher causes trouble in two separate records: auto-creating a branch in the operator's checkout (`feat/fleet-sync-reliability`) and running a stale binary under launchd with no startup commit logging (`2026-11-21-03-consolidation-gate-followups.md`, `2026-11-21-09-context-consolidation-jobs-followups.md`).
 - Reviewer catches of genuine omissions during consolidation drafting (a design question, a 24-key secrets-store incident) echo the under-specified drafter prompt — the checklist pass is the recurring proposed remedy (`2026-11-21-03-consolidation-gate-followups.md`).
 
+## Archived / Stale
+- [STALE-REF: missing src/rag/src/main.rs] Six RAG subcommands still carry the clap `default_value_t = true` defect (`orient.inject`, `orient.task_conditioned`, `cleanup.compact`, `cleanup.prune_worktrees`, `gate.verify`, `monitor.once` in `src/rag/src/main.rs`); only `orient.include_symbols` is genuinely configurable. `orient.inject` is highest-priority (agent-facing, `--inject false` inexpressible). Recommended fix: `ArgAction::Set` accepting `--flag true|false` (`2026-11-12-clap-bool-default-true-flags.md`).
+- [STALE-REF: missing ainish-rag.exe] Bench corpus too small (three saturated queries) — expand before Phase 2. Mirror the harness into the Rust engine or rebuild `ainish-rag.exe` (stale since 2026-10-31) (`2026-11-06-suggestions.txt`).
+- [STALE-REF: missing symbol GRAPH_EXTRA_SOURCES] `.agents/jobs/` is invisible to retrieval (deliberately inert, but nothing indexes it). Settled by adding `("jobs", ".agents/jobs", True)` to `GRAPH_EXTRA_SOURCES` — a one-line change deliberately not made because the operator said no further configuration (`2026-11-21-09-context-consolidation-jobs-followups.md`).
+- [STALE-REF: missing symbol _digest_path] Decide whether `_digest_path` should refuse to overwrite an existing digest; sequence numbering prevents run collisions but does not extend to a same-index write (`2026-11-21-15-background-pass-clobber.md`).
+- [STALE-REF: missing symbol _digest_path] `_digest_path` produces a deterministic sequence name (`DIGEST-<folder>-01.md`) for a given folder state, so two runs over the same folder collide on the same path (`2026-11-21-15-background-pass-clobber.md`).
+
 ## Source Index
-- `consolidates.2026-11-01.md`
-- `2026-11-25-18-local-router-chain-drift-and-health-401s.md`
-- `2026-11-25-18-pair-transport-durability.md`
+- `consolidates.2026-11-02.md`
+- `2026-11-26-14-local-router-stale-build-trap.md`
+- `2026-11-29-02-federation-enum-findings.md`
+- `2026-12-19-23-context-tooling-live-audit.md`
+- `2026-12-24-19-security-skill-and-ci-hardening-gaps.md`
+- `2026-12-25-03-orphan-gitlinks-checkout.md`

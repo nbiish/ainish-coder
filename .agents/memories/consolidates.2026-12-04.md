@@ -3,23 +3,23 @@ format: ainish/context-digest/v1
 schema: consolidates.{naming}.md
 engine: deterministic-rollup
 folder: memories
-period: 2026-11+
-records_consolidated: 2
-consolidated_at: 2026-12-23T22:45:26.209596+00:00
-last_reviewed_at: 2026-12-23T22:46:33.151040+00:00
-last_pruned_at: 2026-12-23T22:46:33.151040+00:00
-pruned_count: 18
+period: 2026-12+
+records_consolidated: 5
+consolidated_at: 2026-12-30T06:41:00.902245+00:00
 sources:
-  - consolidates.2026-11-02.md
-  - 2026-11-28-15-memory.md
+  - consolidates.2026-11-03.md
+  - 2026-12-16-20-memory.md
+  - 2026-12-17-21-memory.md
+  - 2026-12-23-02-memory.md
+  - 2026-12-25-02-memory.md
 ---
 
-# Digest — `.agents/memories`, 2026-11+
+# Digest — `.agents/memories`, 2026-12+
 
-This digest replaces 2 record(s) from 2026-11+. Each one is recoverable from
+This digest replaces 5 record(s) from 2026-12+. Each one is recoverable from
 git history; the `sources:` list above names them exactly.
-Deterministic rollup of 2 record(s) from `.agents/memories` (period `2026-11+`).
-Generated directly from source structure with zero LLM calls; demoted 2 stale-anchor item(s) to Cold Archive.
+Deterministic rollup of 5 record(s) from `.agents/memories` (period `2026-12+`).
+Generated directly from source structure with zero LLM calls; demoted 3 stale-anchor item(s) to Cold Archive.
 
 ## Accomplished
 - Memory cutover to dated {date}-memory.txt / {date}-suggestions.txt under format law AGENTS.md <REPO_MEMORY>; repo-memory-graph doctrine, GitNexus and the memorix/reference_memory/engram MCP plane removed outright; portable SHA-256 chain (sha256sum→shasum→openssl→python3→python→powershell→cksum), portable git hooks (while-read, not xargs -r), Darwin chmod/uchg ordering fixed (2026-09-23-memory.txt).
@@ -53,7 +53,6 @@ Generated directly from source structure with zero LLM calls; demoted 2 stale-an
 - ainish-coder --rules <dir> --headless exits 2 after successful deployments (all 13 fleet targets + fresh /tmp probe; --help exits 0); root cause untraced; interim guidance: treat the exit code as unreliable, verify deployed copies in bin/ainish-coder (2026-09-23-memory.txt).
 - Local Router interception is a requirement, not a confirmed landing: serveSubcommands must include start and run so the shim intercepts the Unsloth CLI on 8888 (2026-09-23-memory.txt).
 - Signer/trust-anchor mismatch: local ML-DSA-65 signer 69e7233d… ≠ committed anchor d98405ea…, so --rules exits 1 after deploying and .agents/canonical lags until the operator's anchor rotation re-signs; deploy-path refreshes append local-signer artifacts to .agents/audit/contract-history.jsonl the rotation must also re-sign (suggestions/2026-11-12-rules-signing-anchor-mismatch.txt; DIGEST-memories-2026-11.md).
-- Truncated insight fragment, remainder not recoverable: "Compare models with `driver_model_matches`/`_same_model`, never strings: `zai-g…" — do not infer the missing example or its reasoning (DIGEST-memories-2026-11.md, 2026-11-12).
 - Round 14 record ends "(record truncated)"; items after the audit-manifest verification are unknown — check git history if they matter (DIGEST-memories-2026-10.md).
 - wsl.exe -l -q output decoding still assumes UTF-16-LE while this Windows build emits UTF-8 (mojibake distro names, never-matching \\wsl.localhost\<distro> probe, Windows silently on a 0-key local store beside 13 WSL keys); byte-shape detection plus trying both wsl.localhost and legacy wsl$ shares is the stated requirement, not a recorded landing (2026-11-06-memory.txt).
 - Windows key-store isolation: HOME= does not isolate (Python reads USERPROFILE; pathlib.Path.home() ignores HOME); pinning "the program's own documented override" is stated, not recorded landed (2026-11-06-memory.txt).
@@ -106,6 +105,19 @@ Generated directly from source structure with zero LLM calls; demoted 2 stale-an
 - Added `--pull-interval`/`--pull-now` + Windows Task Scheduler (`AinishMachineWatch`) & Linux/WSL cron installers to `--machine-watch`, `--bootstrap` + incremental 0-byte no-op / delta bundles to `--machine-sync`, and `--machine-pick` / `--machine-run` (`src/machine_run.sh`). (`2026-11-27-15-memory.md`)
 - 2026-11-28: `ainish-coder --context` now emits Chain-of-Draft (CoD) orientation, retrieval pointer index (demoting `AGENTS.md` for non-rule tasks), CoD elephant/goldfish respecting `token_cap`, and detaches `pqc-secrets` from `/dev/tty` (`start_new_session=True`) so locked vaults never hang non-interactive calls. (`2026-11-28-15-memory.md`)
 - 2026-11-28: `ainish-coder --context-digest` (`--review`, `--check`, `--uncheck`, `--prune`, `--dry-run`, `--json`) audits and fail-closed prunes `- [x]` items in `.agents/*/consolidates.*.md`, stamps frontmatter, refreshes the wiki graph, and instructs future consolidation sweeps to omit checked-off items. (`2026-11-28-15-memory.md`)
+- `deploy_rules_bundle()` in `bin/ainish-coder` and `deploy_github_actions()` in `src/deploy_github_actions.sh` now call `deploy_opsec_ci` (`src/deploy_opsec_ci.sh`), distributing `.github/scripts/opsec/*`, `.github/workflows/opsec-pr-{gate,crawler}.yml`, `.gitleaks.toml`, merge-preserved `opsec-rules.json`, and a local staged `pre-commit` OpSec gate block. (`2026-12-16-20-memory.md`)
+- `src/deploy_rules_sync.sh` tracks `source_opsec_ci_sha256` across `.agents/ainish-deploy.json`, `.agents/bin/ainish-rules-sync` (`sha_opsec`), `_ainish_rules_refresher_needs_upgrade()`, `rules_status()`, and the root `post-commit` fast-path regex. Any enrolled target whose refresher lacks `source_opsec_ci_sha256` is automatically upgraded on `ainish-coder --rules-sync --all`. (`2026-12-16-20-memory.md`)
+- `skills-to-distribute/skills/pqc-secrets/scripts/pqc_secrets.py` supports `vault-rekey [--no-mirror]` (exposed as `pqc-secrets vault rekey [--no-mirror]` in `bin/pqc-secrets`), re-wrapping the existing ML-KEM-768 (64 B) and ML-DSA-65 (32 B) seeds under a fresh Argon2id salt and AES-256-GCM nonces while preserving the v1 schema keys and signed audit chain. (`2026-12-16-20-memory.md`)
+- `bin/pqc-secrets` bootstrap is eval-free (`</dev/null`, direct `PQC_VAULT_PASSPHRASE` env assignment) and runs on `set`/`del`/`store`/`sync`/`pack --merge`/`export --json`/`vault rekey`. (`2026-12-16-20-memory.md`)
+- `src/pqc_dist.sh` `_pqc_store_json()` and WSL `store --json` probes now route through `bin/pqc-secrets store --json </dev/null` when executable, so `ainish-coder --pqc-status` uses `pqc_bootstrap env` and never blocks on `Vault passphrase:` when `vault.pqc` is active. (`2026-12-17-21-memory.md`)
+- `src/context/index.py`: pure-stdlib incremental SQLite FTS5/BM25 + AST/regex symbol & call/test index at `.agents/rag/context-index.db` (automatic pure-Python BM25 fallback when FTS5 is absent) replaces the 1,400-char truncation black hole on `consolidates.*.md` and `<PROTOCOL>`-only indexing on `.agents/federation/*.md`; use `tokenize='porter unicode61'` (never unquoted `tokenchars`) and safe `while s.startswith("./"): s = s[2:]` instead of `.lstrip("./")` so `.agents/` and `.github/` preserve their leading dot. (`2026-12-23-02-memory.md`)
+- `src/context/verify.py`: zero-LLM `--context-verify` runs structural Goldfish checks (GTS/conflicts, plan anchor-fact paths, diff scope, blast-radius/missing tests, DOX freshness, live memory gotchas, Trojan Source/secret hygiene), and `--context-review-packet` emits a session-stripped `<GOLDFISH_REVIEW_PACKET>` for any harness or local model offline. (`2026-12-23-02-memory.md`)
+- `src/context/engine.py`: `<CONTEXT_INJECTION>` v2 allocates 100% of budget across `orientation` (15%), `scaffold` (25%), `invariants_and_gotchas` (15%, wiring `context_harness.settings_for()` and `render_staged_skills()`), and `retrieval` (45%); `--profile compact|standard|deep`, `--history`, and `--read-only` (`AINISH_CONTEXT_READONLY=1`) are supported end-to-end. (`2026-12-23-02-memory.md`)
+- `rtk 1.4.0` `rtk hook cursor` unconditionally returns `{"continue":true,"permission":"ask","updated_input":...}` on rewritten Shell commands, which Grok Build's `preToolUse` runner rejects because interactive approval is unsupported there; backup saved at `~/.cursor/hooks.json.bak-2026-12-24` with Orca hooks preserved. (`2026-12-25-02-memory.md`)
+- `skills-to-distribute/skills/ainish-security/` + `.github/workflows/` + `config/opsec-rules.json` + `src/security_posture.py`: upgraded to verified 2026-12 OWASP Top 10:2025, API Top 10, LLM Top 10 2026 v1.0 (8 drifted rows fixed), ASI01–10, CICD-SEC-1–10, 29-rule SARIF 2.1.0 OpSec gate, 40-char SHA-pinned Actions, private-repo-safe CodeQL gating, worktree-safe non-mutating hooks (`</dev/null`), `pqc-gate.py` (`EXCLUDED_FILES` includes `pqc-gate.py`), governance templates (`SECURITY.md`, `CODEOWNERS`, `dependabot.yml` 7d cooldown), and read-only `ainish-coder --security-posture`. (`2026-12-25-02-memory.md`)
+- License-sync PR #73 merged (`ea4c3fb`); `LICENSE` sha256 `2fc937b8d58c3c266122ceec39174a95df2b3564ab417c07733c08ade2d825b3` matches canonical. GitHub dependency graph enabled via `PUT /vulnerability-alerts`. Cursor `rtk` hook left disabled so Shell stays usable. `opsec-pr-gate.yml` now runs checksum-pinned actionlint 1.7.12 + zizmor-action v0.9.2 (`min-severity: medium`); supply-chain workflow auto-detects Cargo.lock/go.mod and fail-closes through `check_cargo_audit.py`. (`2026-12-25-02-memory.md`)
+- Dependabot cargo PRs #75–#79 merged to `main` at `5808df738` (`aes-gcm 0.11.1`, `ml-kem 0.3.3`, `fips203 0.5.0`, `ml-dsa 0.1.3`, `zeroize 1.9.2`); `src/pqc-secrets` `cargo test --locked` stayed 25/25, including `fips203_encaps_ml_kem_seed_decaps_interop`. PR #80 cannot merge as-is: zizmor `ref-version-mismatch` plus checkout comment `# v4.2.2` on SHA `3d3c42e5` which is tag `v7.0.1`; `maintainerCanModify` is false. (`2026-12-25-02-memory.md`)
+- PR #82 replaced #80 and merged as `056e87f87`. Fleet `--rules-status` after distribute: Mac 18 CURRENT, Windows 4 CURRENT, WSL 6 CURRENT. Missing registry paths were left enrolled. `--machine-sync --both` fast-forwards a clean peer `main`; a dirty Windows `AGENTS.sig` blocked the first post-#82 ff until the signature files were left untouched and `git merge --ff-only origin/main` ran on the peer. (`2026-12-25-02-memory.md`)
 
 ## Recurring
 - Environment divergence as the default suspicion: Darwin/BSD shell-level failures (xargs -r, chmod/uchg ordering), WSL-is-not-Git-Bash, WSL↔Windows interop silent wrongness (SIGTTIN stops, wsl.exe encoding, .exe path conversion), and MSYS2 invocation traps (2026-09-23-memory.txt; 2026-11-01/04/05/06, 2026-11-25-12 records).
@@ -119,7 +131,13 @@ Generated directly from source structure with zero LLM calls; demoted 2 stale-an
 ## Archived / Stale
 - [STALE-REF: missing src/rag/src/main.rs] Seven clap bool flags remain in src/rag/src/main.rs (default_value_t = true yields no --no-x); only wiki --index fixed (DIGEST-memories-2026-11.md, 2026-11-12).
 - [STALE-REF: missing bin/ainish-rag.exe] SIGTTIN, not slowness, caused the WSL hang: /init reads inherited stdin, the child stops (state T) and takes its timeout watchdog with it; </dev/null completes in 1s; bin/ainish-rag.exe can stay locked by a lingering CLI process — kill the exact PID before copying (2026-11-01, 2026-11-05-memory.txt).
+- [STALE-REF: missing symbol _same_model] Truncated insight fragment, remainder not recoverable: "Compare models with `driver_model_matches`/`_same_model`, never strings: `zai-g…" — do not infer the missing example or its reasoning (DIGEST-memories-2026-11.md, 2026-11-12).
+- `src/context/evergreen.py`: 3-tier Hot/Warm/Cold `.agents/` lifecycle demotes dead-anchor digest entries (`[STALE-REF: missing <path>]`) into Cold Archive (`## Archived / Stale`), keeping multi-year repositories contradiction-free in default retrieval while preserving opt-in history via `--history`. (`2026-12-23-02-memory.md`)
+- `src/context/evergreen.py` + `src/context/index.py`: 3-layer zero-false-positive symbol-level `[STALE-REF]` liveness (`extract_code_symbol_refs` + `symbols` table -> `chunks_fts(kind IN ('code','test'))` 2-stage probe) auto-demotes deleted internal symbols with 0 false positives across 381 live digest bullets; `generate_sbom()` now uses `resolve_canonical_repo_root().name` so worktree names never leak into SBOMs. (`2026-12-25-02-memory.md`)
 
 ## Source Index
-- `consolidates.2026-11-02.md`
-- `2026-11-28-15-memory.md`
+- `consolidates.2026-11-03.md`
+- `2026-12-16-20-memory.md`
+- `2026-12-17-21-memory.md`
+- `2026-12-23-02-memory.md`
+- `2026-12-25-02-memory.md`

@@ -3,8 +3,8 @@ title: System Architecture
 aliases: ["architecture", "arch", "layout"]
 tags: [ainish/wiki/architecture, ainish/wiki/generated]
 up: "[[README]]"
-generated: 2026-12-23T02:54:11.882414+00:00
-source_commit: f4e50fe
+generated: 2026-12-30T06:41:38.535042+00:00
+source_commit: 6b3ed5eb1
 decision_source: structural
 ---
 # 01. System Architecture — ainish-coder
@@ -13,9 +13,9 @@ decision_source: structural
 `ainish-coder` is engineered with modular boundaries, strict separation of concerns, and reproducible deployment artifacts.
 
 ## 2. Repository Asset Distribution
-- **Total Tracked Files:** 470
-- **Source Code Files:** 143
-- **Documentation & Notes:** 234
+- **Total Tracked Files:** 505
+- **Source Code Files:** 154
+- **Documentation & Notes:** 246
 - **Image Assets:** 3
 
 ## 3. Communication & State
@@ -46,7 +46,7 @@ flowchart TB
     IDX["index.py: SQLite FTS5 BM25 + AST/Regex Symbol Graph (.agents/rag/context-index.db)"]
     ORIENT["render_orientation_section()"]
     SCAF["scaffold.py + invariants.py: File-less Discovery + GTS + Conflicts"]
-    INV["render_invariants_section(): Live Memory Gotchas + Staged Skills"]
+    INV["render_invariants_section(): Live Memory Gotchas + Matched Harness-Edit Memory + Staged Skills"]
     ASM["assemble_injection() + render_injection_text()"]
     ENG --> ROUTE
     ENG --> IDX
@@ -60,7 +60,7 @@ flowchart TB
 
   subgraph output [Advisory Envelope and Goldfish Verification]
     ENV["CONTEXT_INJECTION v2 (orientation 15% | scaffold 25% | invariants 15% | retrieval 45%)"]
-    VER["verify.py: --context-verify (plan anchors, diff scope, tests, DOX, gotchas) + --context-review-packet"]
+    VER["verify.py + collective.py: --context-verify + multi-lens --context-review-packet + --context-drift + --context-synthesis-check"]
   end
 
   subgraph agent [Single-Agent Working Loop]

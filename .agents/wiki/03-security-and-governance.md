@@ -3,8 +3,8 @@ title: Security & Governance
 aliases: ["security", "governance", "pqc"]
 tags: [ainish/wiki/security, ainish/wiki/generated]
 up: "[[README]]"
-generated: 2026-12-23T02:54:11.882732+00:00
-source_commit: f4e50fe
+generated: 2026-12-30T06:41:38.535604+00:00
+source_commit: 6b3ed5eb1
 decision_source: structural
 ---
 # 03. Security & Governance — ainish-coder

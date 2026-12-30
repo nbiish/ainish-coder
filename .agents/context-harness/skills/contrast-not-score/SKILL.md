@@ -6,6 +6,7 @@ trigger: [improve, compare, contrast, evaluate, verifier, no labels, probe, base
 source: "https://arxiv.org/html/2610.14224v1 §2.2.1"
 evidence: "research/context-priming-master/02-harness2-mechanics.md (recursion.py, selection.py); sources/arxiv-2610.14224v1.md §2.2"
 confidence: high
+sim_problem: P5
 ---
 
 # Contrast, not score, when there is no ground truth

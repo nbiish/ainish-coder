@@ -6,6 +6,7 @@ trigger: [gate, acceptance, metric, scorer, rubric, grader, leakage, checker]
 source: "https://www.youtube.com/watch?v=XaJi7a0UChs (zone 3) + harness2 assert_tree_has_no_grader_verdicts"
 evidence: "research/context-priming-master/02-harness2-mechanics.md §3; 03-practitioner-evidence.md (failure 3)"
 confidence: high
+sim_problem: P3
 ---
 
 # The improver must not see its own measuring stick

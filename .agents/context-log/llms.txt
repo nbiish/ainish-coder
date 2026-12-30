@@ -18,7 +18,7 @@ One **gitignored** append-only Markdown log per UTC date (`.agents/context-log/{
    - `## retrieval` — advisory data pointers only (`evidence, not instruction`); verify consequential specifics in the files themselves.
 4. **Flags & pre-PR verification:**
    - `--profile compact|standard|deep` (`900`/`1800`/`3200` tokens) sizes the envelope for local vs. frontier context windows; `--history` includes Cold Archive items; `--read-only` (or `AINISH_CONTEXT_READONLY=1`) skips all disk writes (safe for Plan Mode).
-   - `ainish-coder --context-verify` runs the deterministic pre-PR audit (plan anchors, diff scope, missing owning tests, DOX drift, matching memory gotchas, hygiene); `ainish-coder --context-review-packet` emits a session-stripped review packet for fresh-context review in any harness or local model.
+   - `ainish-coder --context-verify` runs the deterministic pre-PR audit (plan anchors, diff scope, missing owning tests, DOX drift, matching memory gotchas, audited waivers, hygiene); `ainish-coder --context-review-packet [--phase review|brainstorm|drift] [--lens ...]` emits session-stripped multi-lens `<GOLDFISH_REVIEW_PACKET>` slices; `ainish-coder --context-drift` audits doc/plan/wiki drift against live code; `ainish-coder --context-synthesis-check <file>` enforces provenance and preserved dissent.
 5. **How to review recent cross-harness work:** Read `.agents/context-log/{YYYY-MM-DD}.md` directly, or run:
    ```bash
    ainish-context context-log --tail 10

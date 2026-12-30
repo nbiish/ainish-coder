@@ -57,8 +57,8 @@
 
 | Insight | Landed in |
 |---|---|
-| Compiler-introduced TOCTOU + triggers + checklist | `.agents/skills/code-security/SKILL.md` §2; `AGENTS_CODE_SECURITY.md` §Compiler Integrity |
-| Secret-wipe barriers (`memset_s`/`explicit_bzero`/volatile) | `code-security` §2 |
-| CI gates: warnings-as-errors, sanitizers, test-what-you-ship, toolchain pinning | `.agents/skills/production-security/SKILL.md` Pre-Commit & CI/CD Gates |
-| AI dual-use analyzer doctrine + defender framing | `.agents/skills/llm-security/SKILL.md` §15; `AGENTS_LLM_SECURITY.md` §AI as Security Analyzer |
-| CWE-367 quick-reference row | `code-security` §14 CWE Top 25 table |
+| Compiler-introduced TOCTOU + triggers + checklist | `skills-to-distribute/skills/ainish-security/references/code-and-infrastructure.md`; `AGENTS_SECURITY.md` |
+| Secret-wipe barriers (`memset_s`/`explicit_bzero`/volatile) | `skills-to-distribute/skills/ainish-security/references/code-and-infrastructure.md` |
+| CI gates: warnings-as-errors, sanitizers, test-what-you-ship, toolchain pinning | `skills-to-distribute/skills/ainish-security/references/cicd-worktree-and-sdlc.md` |
+| AI dual-use analyzer doctrine + defender framing | `skills-to-distribute/skills/ainish-security/references/ai-and-agentic.md`; `src/context/collective.py` (`security_auditor` Goldfish lens); `skills-to-distribute/skills/collective-review/SKILL.md` |
+| CWE-367 quick-reference & OWASP/PQC audit contract | `skills-to-distribute/skills/ainish-security/SKILL.md` |
