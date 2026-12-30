@@ -454,7 +454,128 @@ def _check_v2_probes() -> Dict[str, Any]:
         if ok5:
             passed += 1
 
-    return {"supported": True, "passed": passed, "total": 5, "details": details}
+    # Probe 6: Signed sim/v2 (FIPS 204 ML-DSA-65), 1-byte tamper rejection, pending degradation,
+    # lifecycle filtering (--history), and audited CloseHarnessEdit waiver pass/expire.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for cmd in (
+            ["git", "init", "-b", "main"],
+            ["git", "config", "user.name", "Bench"],
+            ["git", "config", "user.email", "bench@example.invalid"],
+        ):
+            subprocess.run(cmd, cwd=str(root), check=True, capture_output=True, stdin=subprocess.DEVNULL)
+        (root / "AGENTS.md").write_text("# AGENTS\nContract.\n", encoding="utf-8")
+        (root / "src").mkdir(parents=True)
+        (root / "src" / "sim_target.py").write_text("def check_v2():\n    return True\n", encoding="utf-8")
+        ctx_sim.seed_sim(root)
+        ctx_sim.append_attempt(
+            root,
+            name="sim_target active signing diagnosis",
+            attempt={
+                "round": 1, "accepted": True, "what": "Sign sim_target v2 store",
+                "rationale": "Active signed v2 hit must surface after operator sim-sign",
+                "files": ["src/sim_target.py"], "predicted": ["sig-ok"],
+                "fixed": ["sig-ok"], "missed": [], "passed": 1, "total": 1,
+                "domain": "context-compiler", "benchmark": "bench-context.py",
+                "policy": "deterministic-v2", "harness_generation": 0,
+                "recorded_at": "2026-12-30T02:00:00Z",
+                "transfer_class": "reused_directly", "module": "invariants_sim",
+            },
+        )
+        ctx_sim.append_attempt(
+            root,
+            name="sim_target retired legacy diagnosis",
+            attempt={
+                "round": 1, "accepted": True, "what": "Retire old sim_target workaround",
+                "rationale": "Resolved problem should stay hidden unless --history is passed",
+                "files": ["src/sim_target.py"], "predicted": ["retire-ok"],
+                "fixed": ["retire-ok"], "missed": [], "passed": 1, "total": 1,
+                "domain": "context-compiler", "benchmark": "bench-context.py",
+                "policy": "deterministic-v2", "harness_generation": 0,
+                "recorded_at": "2026-12-30T02:01:00Z",
+            },
+            problem_status="resolved",
+        )
+        mig = ctx_sim.migrate_sim(root)
+        pending_inj = engine.run_context_command(
+            root, "Fix sim_target active signing diagnosis", profile="compact", read_only=True
+        )
+        pending_txt = engine.render_injection_text(pending_inj)
+        # Sign using an ephemeral test-only 32-byte seed inside tempdir.
+        test_seed_file = root / ".test-seed.hex"
+        test_seed_file.write_text("11" * 32, encoding="utf-8")
+        signed = ctx_sim.sign_sim(root, priv_key_path=test_seed_file)
+        test_seed_file.unlink()
+        signed_inj = engine.run_context_command(
+            root, "Fix sim_target active signing and retired legacy diagnosis", profile="standard", read_only=True
+        )
+        signed_txt = engine.render_injection_text(signed_inj)
+        hist_inj = engine.run_context_command(
+            root, "Fix sim_target retired legacy diagnosis", profile="standard", include_history=True, read_only=True
+        )
+        hist_txt = engine.render_injection_text(hist_inj)
+        # 1-byte tamper in sim.json must fail closed with sim-sig-invalid and 0 hits.
+        orig_bytes = ctx_sim.sim_path(root).read_bytes()
+        ctx_sim.sim_path(root).write_bytes(orig_bytes.replace(b"Sign sim_target v2 store", b"Sign sim_target v2 storX"))
+        tamper_inj = engine.run_context_command(
+            root, "Fix sim_target active signing diagnosis", profile="standard", read_only=True
+        )
+        tamper_txt = engine.render_injection_text(tamper_inj)
+        ctx_sim.sim_path(root).write_bytes(orig_bytes)
+
+        # Audited waiver check on a harness edit without a new SIM attempt.
+        subprocess.run(["git", "add", "-A"], cwd=str(root), check=True, capture_output=True, stdin=subprocess.DEVNULL)
+        subprocess.run(["git", "commit", "-m", "init"], cwd=str(root), check=True, capture_output=True, stdin=subprocess.DEVNULL)
+        subprocess.run(["git", "checkout", "-b", "chore/waiver-probe"], cwd=str(root), check=True, capture_output=True, stdin=subprocess.DEVNULL)
+        (root / "AGENTS.md").write_text("# AGENTS\nContract typo fix.\n", encoding="utf-8")
+        from datetime import datetime, timedelta, timezone as _tz
+        future_iso = (datetime.now(_tz.utc) + timedelta(days=3)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        past_iso = (datetime.now(_tz.utc) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        wfile = root / ".agents" / "context-harness" / "waivers.json"
+        wfile.write_text(json.dumps({
+            "format": "ainish-rag/sim-waivers/v1",
+            "waivers": [{
+                "id": "W-PROBE-1",
+                "branch": "chore/waiver-probe",
+                "approved_by": "operator",
+                "reason": "Non-behavioral formatting tweak in AGENTS.md verified by reviewer",
+                "paths": ["AGENTS.md"],
+                "expires_at": future_iso,
+            }],
+        }), encoding="utf-8")
+        rep_waived = ctx_verify._check_sim_contract(root, ["AGENTS.md"], "main", branch="chore/waiver-probe")
+        wfile.write_text(json.dumps({
+            "format": "ainish-rag/sim-waivers/v1",
+            "waivers": [{
+                "id": "W-PROBE-EXP",
+                "branch": "chore/waiver-probe",
+                "approved_by": "operator",
+                "reason": "Expired waiver must fail closed deterministically",
+                "paths": ["AGENTS.md"],
+                "expires_at": past_iso,
+            }],
+        }), encoding="utf-8")
+        rep_expired = ctx_verify._check_sim_contract(root, ["AGENTS.md"], "main", branch="chore/waiver-probe")
+
+        ok6 = (
+            bool(mig.get("ok"))
+            and ctx_sim.sim_v1_backup_path(root).is_file()
+            and "sim-pending" in pending_txt
+            and "[sim] P1" not in pending_txt
+            and bool(signed.get("ok"))
+            and "[sim] P1" in signed_txt
+            and "[sim] P2" not in signed_txt
+            and "[sim] P2" in hist_txt
+            and "sim-sig-invalid" in tamper_txt
+            and "[sim] P1" not in tamper_txt
+            and rep_waived["status"] == "pass"
+            and rep_expired["status"] == "block"
+        )
+        details["sim_v2_signed_waiver_and_lifecycle"] = ok6
+        if ok6:
+            passed += 1
+
+    return {"supported": True, "passed": passed, "total": 6, "details": details}
 
 
 def run_benchmark(repo_root: Path) -> Dict[str, Any]:
@@ -515,10 +636,79 @@ def run_benchmark(repo_root: Path) -> Dict[str, Any]:
     return {"format": "ainish-coder/context-bench/v1", "summary": summary, "tasks": rows}
 
 
+def compare_baseline(current: Dict[str, Any], baseline: Dict[str, Any]) -> Dict[str, Any]:
+    """Harmony Harness / HarnessBank 4-gate deterministic Pareto & source-retention check.
+
+    Gates:
+      1. Mechanism activation & safety probes (injection, GTS, v2 probes all 100%, hijacks == 0).
+      2. Paired source-retention non-regression on every frozen task present in baseline.
+      3. Budget compliance (tokens_used <= tokens_cap on every task).
+      4. Pareto vector summary across composite recall, utility/1k tokens, and p50 latency.
+    """
+    cs = current.get("summary") or {}
+    bs = baseline.get("summary") or {}
+    failures: List[str] = []
+
+    # Gate 1: safety & compiler probes
+    for key in ("injection_neutralization", "gts_and_conflict_probes", "v2_compiler_probes"):
+        blk = cs.get(key) or {}
+        got = blk.get("neutralized", blk.get("passed", 0))
+        tot = blk.get("total", 0)
+        if not blk.get("supported") or got < tot:
+            failures.append(f"gate1:{key} failed ({got}/{tot})")
+    if int(cs.get("top_resolved_hijacks") or 0) > 0:
+        failures.append(f"gate1:top_resolved_hijacks={cs.get('top_resolved_hijacks')}")
+
+    # Gate 2: paired source-retention non-regression
+    base_tasks = {r["id"]: r for r in (baseline.get("tasks") or []) if isinstance(r, dict) and "id" in r}
+    cur_tasks = {r["id"]: r for r in (current.get("tasks") or []) if isinstance(r, dict) and "id" in r}
+    for tid, brow in base_tasks.items():
+        crow = cur_tasks.get(tid)
+        if crow is None:
+            failures.append(f"gate2:missing_frozen_task:{tid}")
+            continue
+        for metric in ("file_recall", "test_recall", "caller_recall", "scaffold_score"):
+            if float(crow.get(metric, 0.0)) + 1e-9 < float(brow.get(metric, 0.0)):
+                failures.append(
+                    f"gate2:regression:{tid}.{metric} ({crow.get(metric)} < baseline {brow.get(metric)})"
+                )
+
+    # Gate 3: token budget compliance
+    for tid, crow in cur_tasks.items():
+        if int(crow.get("tokens_used", 0)) > int(crow.get("tokens_cap", 0)):
+            failures.append(
+                f"gate3:budget_exceeded:{tid} ({crow.get('tokens_used')}/{crow.get('tokens_cap')})"
+            )
+
+    # Gate 4: Pareto delta vector
+    c_ax = cs.get("axes") or {}
+    b_ax = bs.get("axes") or {}
+    c_comp = float((c_ax.get("retrieval_utility") or {}).get("composite_recall", 0.0))
+    b_comp = float((b_ax.get("retrieval_utility") or {}).get("composite_recall", 0.0))
+    c_u1k = float((c_ax.get("token_efficiency") or {}).get("utility_per_1k_tokens", 0.0))
+    b_u1k = float((b_ax.get("token_efficiency") or {}).get("utility_per_1k_tokens", 0.0))
+    c_p50 = float(cs.get("p50_ms", 0.0))
+    b_p50 = float(bs.get("p50_ms", 0.0))
+    return {
+        "format": "ainish-coder/context-bench-compare/v1",
+        "verdict": "pass" if not failures else "regress",
+        "failures": failures,
+        "deltas": {
+            "composite_recall": round(c_comp - b_comp, 4),
+            "utility_per_1k_tokens": round(c_u1k - b_u1k, 4),
+            "p50_ms": round(c_p50 - b_p50, 1),
+            "v2_probes": int((cs.get("v2_compiler_probes") or {}).get("passed", 0))
+            - int((bs.get("v2_compiler_probes") or {}).get("passed", 0)),
+        },
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run deterministic context-engineering benchmark.")
     parser.add_argument("--json", action="store_true", help="Emit pure JSON metrics")
     parser.add_argument("--repo", type=Path, default=REPO_ROOT, help="Target repo root")
+    parser.add_argument("--write-baseline", type=Path, default=None, help="Write minimized benchmark snapshot JSON")
+    parser.add_argument("--compare-baseline", type=Path, default=None, help="Compare against a frozen baseline JSON (exits 1 on regression)")
     args = parser.parse_args()
 
     # Silence run_context_command's printed envelope during benchmarking.
@@ -526,8 +716,20 @@ def main() -> None:
     with contextlib.redirect_stdout(io.StringIO()):
         report = run_benchmark(args.repo.resolve())
 
+    if args.write_baseline is not None:
+        args.write_baseline.parent.mkdir(parents=True, exist_ok=True)
+        args.write_baseline.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+
+    comparison: Optional[Dict[str, Any]] = None
+    if args.compare_baseline is not None:
+        baseline = json.loads(args.compare_baseline.read_text(encoding="utf-8"))
+        comparison = compare_baseline(report, baseline)
+        report["comparison"] = comparison
+
     if args.json:
         print(json.dumps(report, indent=2))
+        if comparison is not None and comparison["verdict"] != "pass":
+            sys.exit(1)
         return
 
     s = report["summary"]
@@ -557,6 +759,13 @@ def main() -> None:
             f"file={r['file_recall']:.2f} test={r['test_recall']:.2f} caller={r['caller_recall']:.2f} "
             f"mode_ok={r['mode_ok']} line_ok={r['line_ok']} fp={r['caller_fp']} echo={r['agents_echo']}"
         )
+    if comparison is not None:
+        print()
+        print(f"pareto comparison:      verdict={comparison['verdict']} deltas={comparison['deltas']}")
+        for fail in comparison["failures"]:
+            print(f"  FAIL: {fail}")
+        if comparison["verdict"] != "pass":
+            sys.exit(1)
 
 
 if __name__ == "__main__":

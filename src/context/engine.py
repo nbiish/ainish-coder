@@ -4994,13 +4994,16 @@ def _sim_orientation_line(repo_root: Path, sim_info: Optional[Dict[str, Any]] = 
         return "absent"
     if state_name == "invalid":
         return "invalid"
+    if state_name in ("pending", "invalid_sig", "unverified"):
+        return state_name
     if state_name == "error":
         errs = sim_info.get("errors") or []
         return f"error ({errs[0][:40]})" if errs else "error"
     data = sim_info.get("data") or {}
     problems = len(data.get("problems") or [])
     attempts = sum(len(p.get("attempts") or []) for p in data.get("problems") or [])
-    return f"{problems} problems / {attempts} attempts"
+    ver_tag = " [v2 signed]" if data.get("format") == context_sim.SIM_FORMAT_V2 else ""
+    return f"{problems} problems / {attempts} attempts{ver_tag}"
 
 
 def render_orientation_section(
@@ -5363,6 +5366,7 @@ def render_invariants_section(
     token_cap: int,
     *,
     sim_info: Optional[Dict[str, Any]] = None,
+    include_history: bool = False,
 ) -> Tuple[str, List[str], List[str], int, str]:
     """Render live, anchor-verified `.agents/` gotchas, open suggestions, matched staged skills,
     and matched harness-edit memory (`[sim]`).
@@ -5407,6 +5411,7 @@ def render_invariants_section(
             estimate=estimate_tokens,
             scrub=scaffold.scrub_untrusted_excerpt,
             flag_sink=flags,
+            include_history=include_history,
         )
         if sim_text:
             lines.append(sim_text)
@@ -5517,10 +5522,13 @@ def run_sim_status(repo_root: Path, json_out: bool = False) -> Dict[str, Any]:
         for err in info.get("errors") or []:
             print(f"  {err}", file=sys.stderr)
         return info
+    sig_bit = f" | sig={info.get('signature_status')}" if info.get("signature_status") else ""
     print(
         f"SIM: {info['problems']} problem(s), {info['attempts']} attempt(s), "
-        f"next_id={info.get('next_id')}"
+        f"next_id={info.get('next_id')}{sig_bit}"
     )
+    if info.get("signature_detail"):
+        print(f"  sig note: {info['signature_detail']}")
     if info.get("problem_ids"):
         print("  ids: " + ", ".join(str(x) for x in info["problem_ids"]))
     return info
@@ -5530,6 +5538,7 @@ def run_sim_show(
     repo_root: Path,
     problem_id: Optional[str] = None,
     json_out: bool = False,
+    include_history: bool = True,
 ) -> Dict[str, Any]:
     """Read-only drill-down into SIM problems/attempts (resolves aliases; scrubs prose)."""
     data, errors = context_sim.load_sim(repo_root, missing_ok=False)
@@ -5549,6 +5558,7 @@ def run_sim_show(
             data,
             problem_id=problem_id,
             scrub=scaffold.scrub_untrusted_excerpt,
+            include_history=include_history,
         )
     if json_out:
         print(json.dumps(result, indent=2))
@@ -5560,26 +5570,97 @@ def run_sim_show(
     return result
 
 
-def run_sim_validate(repo_root: Path, json_out: bool = False) -> Dict[str, Any]:
+def run_sim_validate(
+    repo_root: Path,
+    json_out: bool = False,
+    require_signed: bool = False,
+) -> Dict[str, Any]:
     data, errors = context_sim.load_sim(repo_root, missing_ok=False)
+    sig_status = "absent"
+    sig_detail = ""
     if data is not None:
         errors = list(errors) + context_sim.check_sim_md_drift(repo_root, data)
+        if data.get("format") == context_sim.SIM_FORMAT_V2:
+            sig_status, sig_detail = context_sim.sim_crypto.verify_sim_signature(
+                repo_root, context_sim.sim_path(repo_root)
+            )
+            if sig_status == "invalid_sig":
+                errors.append(f"SIM v2 signature invalid: {sig_detail}")
+            elif require_signed and sig_status != "ok":
+                errors.append(f"SIM v2 requires valid signature (state={sig_status}: {sig_detail})")
+        else:
+            sig_status = "unsigned-v1"
+            if require_signed:
+                errors.append("SIM v1 is unsigned; migrate via `ainish-context sim-migrate` and sign via `sim-sign`")
     result = {
         "format": "ainish-rag/sim-validate/v1",
+        "sim_format": None if data is None else data.get("format"),
         "ok": not errors,
         "errors": errors,
         "path": str(context_sim.sim_path(repo_root)),
         "problems": 0 if data is None else len(data.get("problems") or []),
         "sim_md_current": bool(data is not None and not any("SIM.md" in e for e in errors)),
+        "signature_status": sig_status,
+        "signature_detail": sig_detail,
     }
     if json_out:
         print(json.dumps(result, indent=2))
     elif result["ok"]:
-        print(f"SIM valid: {result['problems']} problem(s) at {result['path']}")
+        print(f"SIM valid: {result['problems']} problem(s) at {result['path']} (sig={sig_status})")
     else:
         print("SIM invalid:", file=sys.stderr)
         for err in errors:
             print(f"  {err}", file=sys.stderr)
+    return result
+
+
+def run_sim_migrate(
+    repo_root: Path,
+    *,
+    force_backup: bool = False,
+    json_out: bool = False,
+) -> Dict[str, Any]:
+    """Explicit non-mutating migration from `ainish-rag/sim/v1` to `ainish-rag/sim/v2`."""
+    result = context_sim.migrate_sim(repo_root, force_backup=force_backup)
+    if json_out:
+        print(json.dumps(result, indent=2))
+    elif result.get("ok"):
+        if result.get("migrated"):
+            print(
+                f"SIM migrated to {result['format']} (v1 backup preserved at {result['backup_path']})\n"
+                "  status: pending operator signature — run `ainish-context sim-sign` to authorize reads"
+            )
+        else:
+            print(f"SIM already on {result.get('format')} (pending_signature={result.get('pending_signature')})")
+    else:
+        for err in result.get("errors") or ["sim-migrate failed"]:
+            print(f"[sim:error] {err}", file=sys.stderr)
+    return result
+
+
+def run_sim_sign(
+    repo_root: Path,
+    *,
+    priv_key_path: Optional[Path] = None,
+    rotate_anchor: bool = False,
+    json_out: bool = False,
+) -> Dict[str, Any]:
+    """Operator-only FIPS 204 ML-DSA-65 signing for canonical `sim.json`."""
+    result = context_sim.sign_sim(
+        repo_root,
+        priv_key_path=priv_key_path,
+        rotate_anchor=rotate_anchor,
+    )
+    if json_out:
+        print(json.dumps(result, indent=2))
+    elif result.get("ok"):
+        print(
+            f"SIM signed (FIPS 204 ML-DSA-65): {result['sig_path']}\n"
+            f"  anchor: {result['anchor_path']} (fp={str(result.get('fingerprint') or '')[:12]})"
+        )
+    else:
+        for err in result.get("errors") or ["sim-sign failed"]:
+            print(f"[sim:error] {err}", file=sys.stderr)
     return result
 
 
@@ -5601,6 +5682,8 @@ def run_sim_append(repo_root: Path, args: Any, json_out: bool = False) -> Dict[s
                 repo_root,
                 name=str(payload.get("name") or ""),
                 attempt=payload.get("attempt") if isinstance(payload.get("attempt"), dict) else {},
+                problem_status=payload.get("status") if isinstance(payload.get("status"), str) else None,
+                superseded_by=payload.get("superseded_by") if isinstance(payload.get("superseded_by"), str) else None,
             )
     else:
         if bool(getattr(args, "accepted", False)) and bool(getattr(args, "rejected", False)):
@@ -5641,9 +5724,10 @@ def run_sim_append(repo_root: Path, args: Any, json_out: bool = False) -> Dict[s
     if json_out:
         print(json.dumps(result, indent=2))
     elif result.get("ok"):
+        pending_note = " — pending operator `ainish-context sim-sign`" if result.get("pending_signature") else ""
         print(
             f"SIM appended {result.get('problem_id')} "
-            f"({result.get('attempts')} attempt(s), merged={result.get('merged')})"
+            f"({result.get('attempts')} attempt(s), merged={result.get('merged')}){pending_note}"
         )
     else:
         for err in result.get("errors") or ["append failed"]:
@@ -7407,13 +7491,26 @@ def run_context_command(
 
         invariants_cap = max(80, caps["invariants"])
         invariants_text, staged_skills, inv_flags, inv_count, sim_state = render_invariants_section(
-            repo_root, task, direct_paths, ctx_idx, invariants_cap, sim_info=sim_info
+            repo_root,
+            task,
+            direct_paths,
+            ctx_idx,
+            invariants_cap,
+            sim_info=sim_info,
+            include_history=include_history,
         )
         if inv_flags:
             injection_flags = list(dict.fromkeys(injection_flags + inv_flags))
-        # A present-but-broken SIM is reported, never passed off as "no harness-edit history".
-        if sim_state in ("invalid", "error"):
-            degrade_notes.append(f"sim-{sim_state} (run `ainish-context sim-status`)")
+        # A present-but-broken, pending, or unverified SIM is reported, never passed off as clean.
+        _sim_degrade_tags = {
+            "invalid": "sim-invalid (run `ainish-context sim-status`)",
+            "error": "sim-error (run `ainish-context sim-status`)",
+            "pending": "sim-pending (awaiting operator `ainish-context sim-sign`)",
+            "invalid_sig": "sim-sig-invalid (tampered or unanchored `.sig`; run `ainish-context sim-status`)",
+            "unverified": "sim-sig-unverified (no FIPS 204 ML-DSA-65 verifier on this host; refusing downgrade)",
+        }
+        if sim_state in _sim_degrade_tags:
+            degrade_notes.append(_sim_degrade_tags[sim_state])
             degraded = True
 
     # Roll true unused invariants budget into retrieval so partial invariants usage never wastes tokens.
@@ -8938,12 +9035,38 @@ def run_gate(repo_root: Path, patch_arg: Optional[str], bell: bool = False, noti
                         n = len(sig_data.get("signatures", []))
                         if n >= k:
                             canon_pass = True
-                            canon_label = f"\033[32mPASS (FIPS 204 ML-DSA-65 {n}-of-{k} threshold signed)\033[0m"
+                            canon_label = f"\033[32mPASS (FIPS 204 ML-DSA-65 {n}-of-{k} threshold digest-matched)\033[0m"
                             break
                         canon_label = f"\033[31mFAIL (threshold {n}-of-{k} unmet)\033[0m"
                     else:
+                        # Honestly distinguish real FIPS 204 cryptographic verification from digest-only match
+                        # (AGENTS.md #11: never claim cryptographic ML-DSA-65 verification without verifying).
+                        fp = str(sig_data.get("public_key_fingerprint") or "").strip().lower()
+                        sig_b64 = str(sig_data.get("signature") or "").strip()
+                        pub_raw, _, _ = context_sim.sim_crypto.load_pinned_public_key(
+                            repo_root, expected_fingerprint=fp or None
+                        )
+                        if pub_raw is not None and sig_b64:
+                            try:
+                                v_state, _ = context_sim.sim_crypto.verify_mldsa_detached(
+                                    canon_file.read_bytes(),
+                                    base64.b64decode(sig_b64.encode("ascii"), validate=True),
+                                    pub_raw,
+                                )
+                            except Exception:
+                                v_state = "invalid"
+                            if v_state == "valid":
+                                canon_pass = True
+                                canon_label = "\033[32mPASS (FIPS 204 ML-DSA-65 cryptographically verified)\033[0m"
+                                break
+                            if v_state == "invalid":
+                                canon_label = "\033[31mFAIL (FIPS 204 ML-DSA-65 signature invalid)\033[0m"
+                                break
+                            canon_pass = True
+                            canon_label = "\033[33mWARN (sha256 matched; ML-DSA-65 verifier unavailable on host)\033[0m"
+                            break
                         canon_pass = True
-                        canon_label = "\033[32mPASS (FIPS 204 ML-DSA-65 signed)\033[0m"
+                        canon_label = "\033[33mWARN (sha256 matched; ML-DSA-65 signature unverified — no matching .pub anchor)\033[0m"
                         break
                 except Exception:
                     pass
@@ -9499,9 +9622,25 @@ def main():
 
     sim_validate_p = sub.add_parser(
         "sim-validate",
-        help="Validate .agents/context-harness/sim.json and fail closed on schema errors",
+        help="Validate .agents/context-harness/sim.json and fail closed on schema/drift/signature errors",
     )
     sim_validate_p.add_argument("--json", action="store_true")
+    sim_validate_p.add_argument("--require-signed", action="store_true", help="Fail unless sim/v2 signature verifies")
+
+    sim_migrate_p = sub.add_parser(
+        "sim-migrate",
+        help="Explicitly migrate ainish-rag/sim/v1 to ainish-rag/sim/v2 (preserves sim.v1.backup.json; leaves pending sim-sign)",
+    )
+    sim_migrate_p.add_argument("--force-backup", action="store_true", help="Overwrite an existing sim.v1.backup.json")
+    sim_migrate_p.add_argument("--json", action="store_true")
+
+    sim_sign_p = sub.add_parser(
+        "sim-sign",
+        help="Operator-only FIPS 204 ML-DSA-65 signing for canonical .agents/context-harness/sim.json",
+    )
+    sim_sign_p.add_argument("--priv-key", default=None, help="Optional path to 32-byte hex ML-DSA-65 seed file")
+    sim_sign_p.add_argument("--rotate-anchor", action="store_true", help="Explicitly replace pinned sim-signer.mldsa65.pub")
+    sim_sign_p.add_argument("--json", action="store_true")
 
     sim_append_p = sub.add_parser(
         "sim-append",
@@ -9835,7 +9974,31 @@ def main():
             sys.exit(1)
 
     elif args.subcommand == "sim-validate":
-        result = run_sim_validate(_learned_root(repo_root), json_out=bool(getattr(args, "json", False)))
+        result = run_sim_validate(
+            _learned_root(repo_root),
+            json_out=bool(getattr(args, "json", False)),
+            require_signed=bool(getattr(args, "require_signed", False)),
+        )
+        if not result.get("ok"):
+            sys.exit(1)
+
+    elif args.subcommand == "sim-migrate":
+        result = run_sim_migrate(
+            _learned_root(repo_root),
+            force_backup=bool(getattr(args, "force_backup", False)),
+            json_out=bool(getattr(args, "json", False)),
+        )
+        if not result.get("ok"):
+            sys.exit(1)
+
+    elif args.subcommand == "sim-sign":
+        pk = Path(args.priv_key).expanduser() if getattr(args, "priv_key", None) else None
+        result = run_sim_sign(
+            _learned_root(repo_root),
+            priv_key_path=pk,
+            rotate_anchor=bool(getattr(args, "rotate_anchor", False)),
+            json_out=bool(getattr(args, "json", False)),
+        )
         if not result.get("ok"):
             sys.exit(1)
 
@@ -9991,7 +10154,7 @@ def main():
             plan_path=plan_arg,
             base_ref=str(getattr(args, "base", "origin/main") or "origin/main"),
             budget=int(getattr(args, "budget", 2400) or 2400),
-            scrub_secrets=scrub_sensitive_content,
+            redact_sensitive=scrub_sensitive_content,
             redact_paths=redact_local_user_paths,
         )
         if getattr(args, "json", False):

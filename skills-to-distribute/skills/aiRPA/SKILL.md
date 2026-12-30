@@ -108,8 +108,9 @@ faithful: block bodies are the record's own text, verbatim, never paraphrased.
 | `comms` | `.agents/comms/*` | 6 |
 | `memory` | `.agents/memories/*` | 7 |
 | `suggestion` | `.agents/suggestions/*.md` | 8 |
+| `harness` | `.agents/context-harness/SIM.md`, `.agents/context-harness/README.md`, `.agents/context-harness/EXPERIENCE.md`, `.agents/context-log/llms.txt` | 9 |
 
-Layout is the canvas's job; the manifest supplies `lane` (`kindLane + repoIndex·9`, so a second
+Layout is the canvas's job; the manifest supplies `lane` (`kindLane + repoIndex·10`, so a second
 repo gets its own column group) and order (newest first within a lane). `links` carries `id`s of
 blocks this record explicitly references (`plan:` lines, `[[wiki]]` brackets, markdown links) —
 arrows are drawn only from explicit references, never invented. Project the records the task
@@ -226,9 +227,13 @@ full contract):
 1. **Loopback only.** The bridge binds `127.0.0.1`, checks `Host`/`Origin` against its own
    address (plus explicit `--allow-origin` dev origins), and has no authentication because it is
    unreachable off-host. Never bind `0.0.0.0`.
-2. **No secrets anywhere in aiRPA.** Not in manifests, block bodies, calls, acks, or notes.
-   `.agents/canonical/`, `.agents/audit/` signed artifacts, `pqc-secrets` material, and anything
-   that resolves to a credential MUST NOT be projected.
+2. **No secrets or raw signed state anywhere in aiRPA.** Not in manifests, block bodies, calls,
+   acks, or notes. `.agents/canonical/`, `.agents/audit/`, `.agents/context-harness/sim.json`,
+   `.agents/context-harness/*.sig`, `.agents/context-harness/*.pub`, `.agents/context-harness/waivers.json`,
+   `pqc-secrets` material, and anything that resolves to a credential MUST NOT be projected.
+   `SIM.md` is projected as a read-only review surface: any edit requested on a `SIM.md` block MUST
+   be applied off the compiler via `ainish-context sim-append` (and operator `sim-sign` on v2),
+   never by hand-editing `SIM.md`.
 3. **The bridge writes only its session state** under `$AIRPA_HOME` (default `~/.airpa`) and
    serves static files only from its `--app` directory with traversal rejected. It never writes
    inside any repo. The agent is the only writer of the record.

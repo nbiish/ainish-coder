@@ -2104,6 +2104,31 @@ check "Windows launcher has zero hermes uv fallback references" \
 contains "prime-profile.json uses live deterministic section_caps" \
     "$(cat "${REPO}/.agents/context-harness/prime-profile.json")" '"invariants": 0.15'
 
+# ── Lane 2: signed sim/v2, waivers, Pareto bench & aiRPA lane 9 ──────────
+echo "== Lane 2: signed sim/v2, waivers, Pareto bench & aiRPA lane 9 =="
+check "sim_crypto.py ships in src/context" \
+    "$([[ -f "${REPO}/src/context/sim_crypto.py" ]] && echo yes || echo no)" "yes"
+contains "ainish-context dispatches sim-migrate and sim-sign" \
+    "$(cat "${REPO}/bin/ainish-context")" 'sim-migrate'
+contains "ainish-context runs sim-sign on signing dependency path" \
+    "$(cat "${REPO}/bin/ainish-context")" 'sim-sign'
+contains "verify.py enforces audited waivers schema" \
+    "$(cat "${REPO}/src/context/verify.py")" 'ainish-rag/sim-waivers/v1'
+contains "verify.py protects sim_crypto.py in HARNESS_SURFACE_PATHS" \
+    "$(cat "${REPO}/src/context/verify.py")" '"src/context/sim_crypto.py"'
+contains "bench-context.py supports Harmony Harness --compare-baseline" \
+    "$(cat "${REPO}/scripts/bench-context.py")" '--compare-baseline'
+contains "bench-context.py includes Probe 6 sim_v2_signed_waiver_and_lifecycle" \
+    "$(cat "${REPO}/scripts/bench-context.py")" 'sim_v2_signed_waiver_and_lifecycle'
+contains "aiRPA bridge defines lane 9 harness projection" \
+    "$(cat "${REPO}/skills-to-distribute/skills/aiRPA/references/bridge.mjs")" 'harness: 9'
+contains "aiRPA bridge allowlists SIM.md in harness lane" \
+    "$(cat "${REPO}/skills-to-distribute/skills/aiRPA/references/bridge.mjs")" '.agents/context-harness/SIM.md'
+contains "aiRPA protocol documents raw sim.json exclusion" \
+    "$(cat "${REPO}/skills-to-distribute/skills/aiRPA/references/protocol.md")" 'sim.json'
+contains "aiRPA SKILL.md forbids hand-editing SIM.md" \
+    "$(cat "${REPO}/skills-to-distribute/skills/aiRPA/SKILL.md")" 'ainish-context sim-append'
+
 if (( FAIL > 0 )); then
     echo "FAILED: ${FAIL} assertion(s), ${PASS} passed"
     exit 1
