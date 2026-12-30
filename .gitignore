@@ -203,6 +203,10 @@ audit.log.*
 # root DIRECTORY (not a file pattern under it) is what makes git descend at all; the nested paths above
 # stay ignored because this exception names the root exactly.
 !/.agents/wiki/
+# ...and EXCEPT the root repository's committed Pareto benchmark floor (all other .agents/rag/* stay ignored).
+!/.agents/rag/
+/.agents/rag/*
+!/.agents/rag/bench-baseline.json
 
 # Rules auto-sync runtime artifacts (manifest and sync script ARE committed)
 .agents/ainish-sync.log

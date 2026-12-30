@@ -678,6 +678,40 @@ class TestSimV2SignedAndSemantics(unittest.TestCase):
             bad_errs = context_harness.validate_tree(root)
             self.assertTrue(any("P99" in e for e in bad_errs), bad_errs)
 
+    def test_provenance_tiebreak_prefers_matching_module_generation_and_recency(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertTrue(sim.seed_sim(root)["ok"])
+            # P1 and P2 share identical token overlap for "scaffold window mismatch"
+            self.assertTrue(sim.append_attempt(
+                root,
+                name="scaffold window mismatch",
+                attempt=_attempt(
+                    recorded_at="2026-12-01T00:00:00Z",
+                    harness_generation=0,
+                    module="retrieval_index",
+                    transfer_class="setting_dependent",
+                ),
+            )["ok"])
+            self.assertTrue(sim.append_attempt(
+                root,
+                name="scaffold window mismatch v2",
+                attempt=_attempt(
+                    recorded_at="2026-12-30T01:00:00Z",
+                    harness_generation=1,
+                    module="scaffold_gts",
+                    transfer_class="reused_directly",
+                ),
+            )["ok"])
+            data, _ = sim.load_sim(root)
+            assert data is not None
+            hits = sim.match_problems(
+                data, "Fix scaffold window mismatch in scaffold_gts", current_generation=1
+            )
+            self.assertEqual([p["id"] for p in hits], ["P2", "P1"])
+            # Near-miss with zero real token overlap still returns [] (provenance never creates false hits).
+            self.assertEqual(sim.match_problems(data, "rebrand css color palette", current_generation=1), [])
+
 
 if __name__ == "__main__":
     unittest.main()
