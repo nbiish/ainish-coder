@@ -5054,23 +5054,33 @@ def count_plan_todos(text: str) -> Tuple[int, int]:
     return open_count, done_count
 
 
-def _sim_orientation_line(repo_root: Path) -> str:
-    """One `sim:` orientation token: `absent`, `invalid`, or `N problems / M attempts`."""
-    try:
-        state = context_sim.read_state(repo_root)
-    except Exception as exc:  # SIM must never break the prime.
-        return f"unreadable ({type(exc).__name__})"
-    if state["state"] == "absent":
+def _sim_orientation_line(repo_root: Path, sim_info: Optional[Dict[str, Any]] = None) -> str:
+    """One `sim:` orientation token: `absent`, `invalid`, `error`, or `N problems / M attempts`."""
+    if sim_info is None:
+        try:
+            sim_info = context_sim.read_state(repo_root)
+        except Exception as exc:  # SIM must never break the prime.
+            return f"error ({type(exc).__name__})"
+    state_name = sim_info.get("state")
+    if state_name == "absent":
         return "absent"
-    if state["state"] == "invalid":
+    if state_name == "invalid":
         return "invalid"
-    data = state["data"] or {}
+    if state_name == "error":
+        errs = sim_info.get("errors") or []
+        return f"error ({errs[0][:40]})" if errs else "error"
+    data = sim_info.get("data") or {}
     problems = len(data.get("problems") or [])
     attempts = sum(len(p.get("attempts") or []) for p in data.get("problems") or [])
     return f"{problems} problems / {attempts} attempts"
 
 
-def render_orientation_section(repo_root: Path, token_cap: int) -> str:
+def render_orientation_section(
+    repo_root: Path,
+    token_cap: int,
+    *,
+    sim_info: Optional[Dict[str, Any]] = None,
+) -> str:
     """Gathers the mechanical orientation state a fresh agent would otherwise collect by hand.
 
     This is the part of the old `context-orchestration` skill that was genuinely mechanical:
@@ -5166,7 +5176,7 @@ def render_orientation_section(repo_root: Path, token_cap: int) -> str:
     # Harness-edit memory (SIM). One line so an agent knows whether past edit rationale exists
     # before it trusts the `[sim]` lines below, or why they are missing. Never raises: a broken
     # record is reported, not hidden and not fatal.
-    parts.append(f"- sim: {_sim_orientation_line(repo_root)}")
+    parts.append(f"- sim: {_sim_orientation_line(repo_root, sim_info=sim_info)}")
 
     # Today's COMMS ledger: compact single line so it never gets crowded out.
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -5337,6 +5347,8 @@ def render_invariants_section(
     target_paths: Sequence[str],
     ctx_idx: Any,
     token_cap: int,
+    *,
+    sim_info: Optional[Dict[str, Any]] = None,
 ) -> Tuple[str, List[str], List[str], int, str]:
     """Render live, anchor-verified `.agents/` gotchas, open suggestions, matched staged skills,
     and matched harness-edit memory (`[sim]`).
@@ -5346,6 +5358,8 @@ def render_invariants_section(
     into a degrade note, because a broken record must not pass as "no history".
     Only live (`hot`/`warm`, non-`[STALE-REF]`, non-`[RESOLVED]`) entries are surfaced.
     `[sim]` blocks are advisory evidence and are read-only: nothing here writes `sim.json`.
+    When sibling live gotchas exist, SIM receives a bounded non-starving sub-budget so
+    harness history never crowds out active repo invariants (arXiv:2607.08938 / E.4.1).
     """
     if token_cap <= 0:
         return "", [], [], 0, "absent"
@@ -5354,17 +5368,28 @@ def render_invariants_section(
     used = 0
     inv_count = 0
     sim_state = "absent"
-    try:
-        sim_info = context_sim.read_state(repo_root)
-        sim_state = sim_info["state"]
-    except Exception:
-        sim_info = None
-        sim_state = "error"
-    if sim_state == "ok" and sim_info is not None:
+    if sim_info is None:
+        try:
+            sim_info = context_sim.read_state(repo_root)
+            sim_state = sim_info["state"]
+        except Exception:
+            sim_info = None
+            sim_state = "error"
+    else:
+        sim_state = str(sim_info.get("state") or "error")
+
+    live_items: List[Dict[str, Any]] = []
+    if ctx_idx is not None and hasattr(ctx_idx, "active_invariants_for"):
+        live_items = ctx_idx.active_invariants_for(target_paths, task, limit=5)
+
+    if sim_state == "ok" and sim_info is not None and sim_info.get("data") is not None:
+        # Reserve room for sibling live gotchas when they exist; keep at least 70 tok
+        # (clamped to token_cap) so an E.4.1 micro-evidence hit still fits cleanly.
+        sim_cap = min(token_cap, max(70, int(token_cap * 0.50))) if live_items else token_cap
         sim_text = context_sim.render_matches(
             sim_info["data"],
             task,
-            token_cap,
+            sim_cap,
             estimate=estimate_tokens,
             scrub=scaffold.scrub_untrusted_excerpt,
             flag_sink=flags,
@@ -5374,19 +5399,17 @@ def render_invariants_section(
             used += estimate_tokens(sim_text)
             inv_count += sim_text.count("[sim] ")
 
-    if ctx_idx is not None and hasattr(ctx_idx, "active_invariants_for"):
-        items = ctx_idx.active_invariants_for(target_paths, task, limit=5)
-        for it in items:
-            cleaned, iflags = scaffold.scrub_untrusted_excerpt(str(it.get("text") or ""))
-            if iflags:
-                flags.extend(iflags)
-            line = f"- [{it['kind']}] `{it['path']}:L{it['line']}` -> {cleaned}"
-            cost = estimate_tokens(line)
-            if used + cost > token_cap and lines:
-                break
-            lines.append(line)
-            used += cost
-            inv_count += 1
+    for it in live_items:
+        cleaned, iflags = scaffold.scrub_untrusted_excerpt(str(it.get("text") or ""))
+        if iflags:
+            flags.extend(iflags)
+        line = f"- [{it['kind']}] `{it['path']}:L{it['line']}` -> {cleaned}"
+        cost = estimate_tokens(line)
+        if used + cost > token_cap and lines:
+            break
+        lines.append(line)
+        used += cost
+        inv_count += 1
 
     remaining = max(0, token_cap - used)
     skills_text, skill_names = render_staged_skills(repo_root, task, remaining)
@@ -5487,6 +5510,40 @@ def run_sim_status(repo_root: Path, json_out: bool = False) -> Dict[str, Any]:
     if info.get("problem_ids"):
         print("  ids: " + ", ".join(str(x) for x in info["problem_ids"]))
     return info
+
+
+def run_sim_show(
+    repo_root: Path,
+    problem_id: Optional[str] = None,
+    json_out: bool = False,
+) -> Dict[str, Any]:
+    """Read-only drill-down into SIM problems/attempts (resolves aliases; scrubs prose)."""
+    data, errors = context_sim.load_sim(repo_root, missing_ok=False)
+    if data is None:
+        result = {
+            "format": "ainish-rag/sim-show/v1",
+            "ok": False,
+            "problem_id": problem_id,
+            "resolved_id": None,
+            "problems": [],
+            "text": "",
+            "flags": [],
+            "errors": errors,
+        }
+    else:
+        result = context_sim.show_problem(
+            data,
+            problem_id=problem_id,
+            scrub=scaffold.scrub_untrusted_excerpt,
+        )
+    if json_out:
+        print(json.dumps(result, indent=2))
+    elif result.get("ok"):
+        print(result["text"])
+    else:
+        for err in result.get("errors") or ["sim-show failed"]:
+            print(f"[sim:error] {err}", file=sys.stderr)
+    return result
 
 
 def run_sim_validate(repo_root: Path, json_out: bool = False) -> Dict[str, Any]:
@@ -7328,9 +7385,15 @@ def run_context_command(
             repo_root, direct_paths, ctx_idx=ctx_idx
         )
 
+        # Read SIM state once per `--context` call and share it across invariants + orientation.
+        try:
+            sim_info = context_sim.read_state(repo_root)
+        except Exception as exc:
+            sim_info = {"state": "error", "data": None, "errors": [f"{type(exc).__name__}: {exc}"]}
+
         invariants_cap = max(80, caps["invariants"])
         invariants_text, staged_skills, inv_flags, inv_count, sim_state = render_invariants_section(
-            repo_root, task, direct_paths, ctx_idx, invariants_cap
+            repo_root, task, direct_paths, ctx_idx, invariants_cap, sim_info=sim_info
         )
         if inv_flags:
             injection_flags = list(dict.fromkeys(injection_flags + inv_flags))
@@ -7339,8 +7402,10 @@ def run_context_command(
             degrade_notes.append(f"sim-{sim_state} (run `ainish-context sim-status`)")
             degraded = True
 
-    # Give retrieval any unused invariants budget so tokens are never left idle.
-    retrieval_cap = caps["retrieval"] + (0 if invariants_text else caps["invariants"])
+    # Roll true unused invariants budget into retrieval so partial invariants usage never wastes tokens.
+    inv_used_tok = estimate_tokens(invariants_text) if invariants_text else 0
+    inv_surplus = min(caps["invariants"], max(0, invariants_cap - inv_used_tok))
+    retrieval_cap = caps["retrieval"] + inv_surplus
     retrieval_text = render_retrieval_section(retrieved["hits"], repo_root, retrieval_cap, task=task)
     if not retrieval_text and retrieved["mode"] != "skipped_by_route":
         retrieval_text = render_file_fallback_section(repo_root, task, retrieval_cap)
@@ -7350,7 +7415,7 @@ def run_context_command(
 
     sections: List[Dict[str, Any]] = []
     orientation_cap = max(140, caps["orientation"])
-    orientation_text = render_orientation_section(repo_root, orientation_cap)
+    orientation_text = render_orientation_section(repo_root, orientation_cap, sim_info=sim_info)
     if orientation_text:
         sections.append(
             {
@@ -9411,6 +9476,13 @@ def main():
     )
     sim_status_p.add_argument("--json", action="store_true", help="Emit ainish-rag/sim-status/v1")
 
+    sim_show_p = sub.add_parser(
+        "sim-show",
+        help="Read-only drill-down into SIM problem(s), all attempts, unresolved predictions, and provenance",
+    )
+    sim_show_p.add_argument("problem_id", nargs="?", default=None, help="Optional problem ID (e.g. P1; resolves aliases)")
+    sim_show_p.add_argument("--json", action="store_true", help="Emit ainish-rag/sim-show/v1")
+
     sim_validate_p = sub.add_parser(
         "sim-validate",
         help="Validate .agents/context-harness/sim.json and fail closed on schema errors",
@@ -9738,6 +9810,15 @@ def main():
 
     elif args.subcommand == "sim-status":
         run_sim_status(_learned_root(repo_root), json_out=bool(getattr(args, "json", False)))
+
+    elif args.subcommand == "sim-show":
+        result = run_sim_show(
+            _learned_root(repo_root),
+            problem_id=getattr(args, "problem_id", None),
+            json_out=bool(getattr(args, "json", False)),
+        )
+        if not result.get("ok"):
+            sys.exit(1)
 
     elif args.subcommand == "sim-validate":
         result = run_sim_validate(_learned_root(repo_root), json_out=bool(getattr(args, "json", False)))

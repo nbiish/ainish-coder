@@ -704,6 +704,31 @@ def build_review_packet(
         f"- `{g['path']}:L{g['line']}` -> {g['text'][:180]}"
         for g in report["gotchas"][:6]
     ]
+    # RPA GoldfishSimSelector: realize SIM's selector half S(H_t, F_t, C_t; M_t)
+    # deterministically inside the stateless review packet so reviewers see
+    # inherited harness rationale and unresolved predictions before judging edits
+    # (arXiv:2611.18856 Appendix F.3). Strictly read-only, scrubbed, and budgeted.
+    if report["changed_files"]:
+        try:
+            sim_info = context_sim.read_state(root)
+        except Exception:
+            sim_info = {"state": "error", "data": None, "errors": []}
+        if sim_info["state"] == "ok" and sim_info.get("data") is not None:
+            sim_query = " ".join(report["changed_files"][:10])
+            sim_cap = min(240, max(90, eff_budget // 10))
+            sim_hits = context_sim.render_matches(
+                sim_info["data"],
+                sim_query,
+                sim_cap,
+                scrub=scaffold.scrub_untrusted_excerpt,
+            )
+            if sim_hits:
+                inv_lines.append(sim_hits)
+        elif sim_info["state"] in ("invalid", "error"):
+            inv_lines.append(
+                f"- [sim] WARNING: `.agents/context-harness/sim.json` is {sim_info['state']} "
+                "(run `ainish-context sim-status`)"
+            )
     invariants_block = _scrub("\n".join(inv_lines)) if inv_lines else "- (none matched)"
 
     # Gather compact referenced symbol outlines for changed files + top callers.

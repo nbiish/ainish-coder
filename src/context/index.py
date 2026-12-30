@@ -124,6 +124,7 @@ _DEFAULT_KIND_WEIGHTS: Dict[str, float] = {
     "templates": 0.95,
     "federation": 0.92,
     "tasks": 0.92,
+    "harness": 0.90,
     "comms": 0.88,
     "test": 0.85,
     "research": 0.42,
@@ -422,6 +423,8 @@ def _classify_corpus_files(
                     out[rel] = ("jobs", "hot", 0)
             elif sub == "context-harness" and len(parts) >= 4 and parts[2] == "skills" and name == "SKILL.md":
                 out[rel] = ("pseudoskill", "hot", 0)
+            elif sub == "context-harness" and len(parts) == 3 and name in ("SIM.md", "EXPERIENCE.md"):
+                out[rel] = ("harness", "cold", 0)
             elif sub == "federation" and _FED_DATE_RE.match(name):
                 tier = "hot" if rel in hot_fed else "cold"
                 out[rel] = ("federation", tier, date_sort_key(name))

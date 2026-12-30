@@ -54,9 +54,13 @@ MATCH_STOPWORDS = frozenset(
     ).split()
 )
 
-# Same gate-internal names the harness already refuses in learned artefacts.
+# Gate-internal measurement names refused in SIM records (adapted from Harness²
+# `assert_tree_has_no_grader_verdicts`). Ordinary engineering nouns like
+# `coverage` and `freshness` are intentionally omitted here: working agents
+# legitimately document test coverage and `verify.py`'s `dox_freshness` check,
+# whereas Phase-0 scorer/gate internals remain blocked.
 ACCEPTANCE_MARKERS = (
-    "coverage", "concentration", "freshness", "redundancy",
+    "concentration", "redundancy",
     "win_rate", "winrate", "noul", "decision_score",
 )
 SECRET_PATTERNS = (
@@ -453,20 +457,165 @@ def _tokens(text: str) -> List[str]:
     return tokens
 
 
-def _match_score(task_tokens: set, problem: Dict[str, Any]) -> int:
+def resolve_alias(data: Dict[str, Any], problem_id: str) -> str:
+    """Follow `data["aliases"]` chains deterministically with cycle protection."""
+    aliases = data.get("aliases") or {}
+    cur = str(problem_id or "").strip().upper()
+    seen = set()
+    while cur in aliases and cur not in seen:
+        seen.add(cur)
+        nxt = str(aliases.get(cur) or "").strip().upper()
+        if not nxt:
+            break
+        cur = nxt
+    return cur
+
+
+def _unresolved_all_missed(problem: Dict[str, Any]) -> List[str]:
+    """Return predicted targets missed in any attempt and never fixed in a later attempt.
+
+    Realizes arXiv:2611.18856 Appendix F.2 (P8) and F.4 (P3): unresolved
+    predictions stay visible even when newer attempts change focus.
+    """
+    unresolved: List[str] = []
+    for attempt in problem.get("attempts") or []:
+        for fixed_item in attempt.get("fixed") or []:
+            key = str(fixed_item)
+            if key in unresolved:
+                unresolved.remove(key)
+        for missed_item in attempt.get("missed") or []:
+            key = str(missed_item)
+            if key and key not in unresolved:
+                unresolved.append(key)
+    return unresolved
+
+
+def show_problem(
+    data: Dict[str, Any],
+    problem_id: Optional[str] = None,
+    *,
+    scrub=None,
+) -> Dict[str, Any]:
+    """Read-only drill-down for `ainish-context sim-show [P<id>]`.
+
+    Replaces the broken compact-hit pointer to `sim-status` (which only prints
+    counts/IDs). Resolves aliases, retains failed/replaced attempts and
+    unresolved predictions, and passes prose through `scrub` when provided.
+    """
+    flags: List[str] = []
+
+    def clean(text: str) -> str:
+        if scrub is None:
+            return text
+        cleaned, found = scrub(text)
+        if found:
+            flags.extend(found)
+        return cleaned
+
+    problems = data.get("problems") or []
+    if problem_id:
+        requested = str(problem_id).strip().upper()
+        resolved = resolve_alias(data, requested)
+        match = next((p for p in problems if str(p.get("id") or "").upper() == resolved), None)
+        if match is None:
+            return {
+                "format": "ainish-rag/sim-show/v1",
+                "ok": False,
+                "problem_id": requested,
+                "resolved_id": resolved,
+                "problems": [],
+                "text": "",
+                "flags": [],
+                "errors": [f"problem {requested!r} (resolved {resolved!r}) not found in SIM"],
+            }
+        selected = [match]
+    else:
+        requested = None
+        resolved = None
+        selected = list(problems)
+
+    lines: List[str] = []
+    if not selected:
+        lines.append("SIM contains no recorded problems yet.")
+    for problem in selected:
+        pid = str(problem.get("id") or "P?")
+        attempts = problem.get("attempts") or []
+        unresolved = _unresolved_all_missed(problem)
+        lines.append(f"## {pid}: {clean(str(problem.get('name') or ''))}")
+        lines.append(
+            f"- opened_round: {problem.get('opened_round')} | attempts: {len(attempts)} | "
+            f"unresolved_missed: {_join(unresolved)}"
+        )
+        for idx, attempt in enumerate(attempts, 1):
+            lines.append(
+                f"### Attempt {idx} (round {attempt.get('round')}, "
+                f"accepted={str(bool(attempt.get('accepted'))).lower()}, "
+                f"passed={attempt.get('passed')}/{attempt.get('total')})"
+            )
+            lines.append(f"- what: {clean(str(attempt.get('what') or ''))}")
+            lines.append(f"- rationale: {clean(str(attempt.get('rationale') or ''))}")
+            lines.append(f"- files: {_join(attempt.get('files'))}")
+            lines.append(f"- predicted: {clean(_join(attempt.get('predicted')))}")
+            lines.append(
+                f"- observed fixed: {clean(_join(attempt.get('fixed')))} | "
+                f"missed: {clean(_join(attempt.get('missed')))}"
+            )
+            lines.append(
+                "- provenance: "
+                f"domain={clean(str(attempt.get('domain') or ''))}; "
+                f"benchmark={clean(str(attempt.get('benchmark') or ''))}; "
+                f"policy={clean(str(attempt.get('policy') or ''))}; "
+                f"harness_generation={attempt.get('harness_generation')}; "
+                f"recorded_at={attempt.get('recorded_at')}"
+            )
+        lines.append("")
+
+    return {
+        "format": "ainish-rag/sim-show/v1",
+        "ok": True,
+        "problem_id": requested,
+        "resolved_id": resolved,
+        "problems": selected,
+        "unresolved_by_problem": {
+            str(p.get("id") or ""): _unresolved_all_missed(p) for p in selected
+        },
+        "text": "\n".join(lines).strip(),
+        "flags": list(dict.fromkeys(flags)),
+        "errors": [],
+    }
+
+
+_PATH_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_.:/-])([A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+)")
+
+
+def _path_tokens(text: str) -> set:
+    """Extract normalized repo-relative slash paths mentioned in `text`."""
+    out = set()
+    for m in _PATH_TOKEN_RE.finditer(text or ""):
+        tok = m.group(1).rstrip(".,:;)`'\"").replace("\\", "/").lstrip("./")
+        if tok and ".." not in tok and not tok.startswith(("http:", "https:")):
+            out.add(tok.lower())
+    return out
+
+
+def _match_score(
+    task_tokens: set,
+    problem: Dict[str, Any],
+    *,
+    task_paths: Optional[set] = None,
+) -> int:
     """Weighted, de-duplicated token overlap between the task and a problem.
 
-    A hit must come from the problem's substance, not from a stale early
-    attempt: the root-cause `name` weighs most, then the latest attempt's
-    `what`, then its `files`. Earlier attempts are not scored, so a problem
-    that has moved on does not keep surfacing for its old symptoms.
-
     Each distinct token counts once per problem, at the highest weight it
-    earned across fields. Accumulating once per field let a single generic
-    token (`context`, `engine`, `sim`) score up to 6 across name + what + files
-    and clear MATCH_MIN_SCORE on pure near-misses; de-duplication makes the
-    score length-insensitive and keeps repetition from manufacturing signal.
-    Shared subject tokens in the root-cause name still score legitimately.
+    earned across fields:
+      - exact repo-relative file path match against any attempt's `files`: +4 once
+      - root-cause `name`: 3
+      - latest attempt `what` and `rationale`: 2 (arXiv:2611.18856 F.6: rationale transfers)
+      - union of `files` tokens across all attempts: 1 (F.4 P3: earlier touched files stay matchable)
+
+    De-duplication prevents one generic token (`context`, `engine`, `sim`) from
+    clearing MATCH_MIN_SCORE=4 by repeating across fields, while exact path
+    matches ensure touching a SIM-tracked file surfaces its history reliably.
     """
     attempts = problem.get("attempts") or []
     latest = attempts[-1] if attempts else {}
@@ -474,15 +623,22 @@ def _match_score(task_tokens: set, problem: Dict[str, Any]) -> int:
     for text, weight in (
         (str(problem.get("name") or ""), 3),
         (str(latest.get("what") or ""), 2),
+        (str(latest.get("rationale") or ""), 2),
     ):
         for tok in _tokens(text):
             if tok in task_tokens and weights.get(tok, 0) < weight:
                 weights[tok] = weight
-    for path in latest.get("files") or []:
-        for tok in _tokens(str(path)):
-            if tok in task_tokens and weights.get(tok, 0) < 1:
-                weights[tok] = 1
-    return sum(weights.values())
+    exact_file_bonus = 0
+    norm_task_paths = task_paths or set()
+    for attempt in attempts:
+        for path in attempt.get("files") or []:
+            norm_p = str(path).replace("\\", "/").lstrip("./").lower()
+            if norm_p and norm_p in norm_task_paths:
+                exact_file_bonus = MATCH_MIN_SCORE
+            for tok in _tokens(str(path)):
+                if tok in task_tokens and weights.get(tok, 0) < 1:
+                    weights[tok] = 1
+    return sum(weights.values()) + exact_file_bonus
 
 
 def match_problems(
@@ -494,11 +650,12 @@ def match_problems(
     same hits. No embeddings, no model call.
     """
     task_tokens = set(_tokens(task))
-    if not task_tokens:
+    task_paths = _path_tokens(task)
+    if not task_tokens and not task_paths:
         return []
     scored = []
     for problem in data.get("problems") or []:
-        score = _match_score(task_tokens, problem)
+        score = _match_score(task_tokens, problem, task_paths=task_paths)
         if score >= MATCH_MIN_SCORE:
             scored.append((score, problem))
     scored.sort(key=lambda pair: -pair[0])
@@ -520,44 +677,79 @@ def _format_hit(problem: Dict[str, Any]) -> str:
     """One matched problem as a compact, evidence-shaped block.
 
     Root-cause-only memory is insufficient (paper E.4.1): the latest attempt's
-    rationale and its predicted-vs-observed outcome travel with the name.
+    rationale, predicted-vs-observed outcome, any unresolved prior missed
+    predictions (F.2/F.4), and provenance travel with the name.
     """
     attempts = problem.get("attempts") or []
     latest = attempts[-1] if attempts else {}
+    pid = str(problem.get("id") or "P?")
     name = _clip(str(problem.get("name") or ""), 160)
     count = len(attempts)
     history = f"{count} attempt" + ("s" if count != 1 else "")
-    return "\n".join(
-        [
-            f"[sim] {problem.get('id')} {name} ({history}, latest round {latest.get('round')})",
-            f"  what: {_clip(str(latest.get('what') or ''), 160)}",
-            f"  rationale: {_clip(str(latest.get('rationale') or ''), 200)}",
-            f"  predicted: {_clip(_join(latest.get('predicted')), 160)}",
-            f"  observed fixed: {_clip(_join(latest.get('fixed')), 120)}"
-            f" | missed: {_clip(_join(latest.get('missed')), 120)}",
-            "  provenance: "
-            f"domain={latest.get('domain')}; benchmark={latest.get('benchmark')}; "
-            f"policy={latest.get('policy')}; "
-            f"harness_generation={latest.get('harness_generation')}",
-        ]
+    outcome = "accepted" if bool(latest.get("accepted")) else "rejected"
+    latest_missed = set(str(x) for x in (latest.get("missed") or []))
+    prior_unresolved = [m for m in _unresolved_all_missed(problem) if m not in latest_missed]
+    lines = [
+        f"[sim] {pid} {name} ({history}, latest round {latest.get('round')} {outcome} "
+        f"{latest.get('passed', 0)}/{latest.get('total', 0)})",
+        f"  what: {_clip(str(latest.get('what') or ''), 160)}",
+        f"  rationale: {_clip(str(latest.get('rationale') or ''), 200)}",
+        f"  predicted: {_clip(_join(latest.get('predicted')), 160)}",
+        f"  observed fixed: {_clip(_join(latest.get('fixed')), 120)}"
+        f" | missed: {_clip(_join(latest.get('missed')), 120)}",
+    ]
+    if prior_unresolved:
+        lines.append(f"  unresolved prior missed: {_clip(_join(prior_unresolved), 140)}")
+    lines.append(
+        "  provenance: "
+        f"domain={latest.get('domain')}; benchmark={latest.get('benchmark')}; "
+        f"policy={latest.get('policy')}; "
+        f"harness_generation={latest.get('harness_generation')}"
     )
+    return "\n".join(lines)
 
 
 def _format_hit_compact(problem: Dict[str, Any]) -> str:
-    """One-line `[sim]` hit for tight invariants budgets.
+    """One-line E.4.1 micro-evidence `[sim]` hit for default/compact invariants budgets.
 
-    The full evidence block carries rationale and predicted-vs-observed outcome
-    (paper E.4.1); when the cap cannot hold it, this line keeps the problem
-    identity and latest action plus a pointer to the full record rather than
-    dropping the match entirely.
+    Paper E.4.1 proves root-cause-only memory underperforms Full SIM; even at
+    tight budgets (135/180 tok or 50% non-starving sub-budgets), this line
+    retains outcome (`ok|rej`, passed/total, unresolved missed), clipped
+    rationale (`why:`), provenance (`gen`/`domain`), and a working drill-down
+    command (`ainish-context sim-show P<id>`).
     """
     attempts = problem.get("attempts") or []
     latest = attempts[-1] if attempts else {}
-    name = _clip(str(problem.get("name") or ""), 100)
-    what = _clip(str(latest.get("what") or ""), 80)
+    pid = str(problem.get("id") or "P?")
+    name = _clip(str(problem.get("name") or ""), 76)
+    why = _clip(str(latest.get("rationale") or latest.get("what") or ""), 84)
+    outcome = "ok" if bool(latest.get("accepted")) else "rej"
+    passed = latest.get("passed", 0)
+    total = latest.get("total", 0)
+    unresolved = _unresolved_all_missed(problem)
+    miss_bit = (
+        f"missed:{len(unresolved)}({_clip(', '.join(unresolved), 24)})"
+        if unresolved
+        else "missed:0"
+    )
+    gen = latest.get("harness_generation", 0)
+    domain = _clip(str(latest.get("domain") or "unknown"), 22)
     return (
-        f"[sim] {problem.get('id')} {name} (latest: {what}; "
-        f"full record: `ainish-context sim-status`)"
+        f"[sim] {pid} {name} (r{latest.get('round')} {outcome} {passed}/{total}, "
+        f"{miss_bit}, gen{gen}/{domain}; why: {why}; show: `ainish-context sim-show {pid}`)"
+    )
+
+
+def _format_hit_minimal(problem: Dict[str, Any]) -> str:
+    """Ultra-compact floor when remaining invariants budget cannot fit micro-evidence."""
+    attempts = problem.get("attempts") or []
+    latest = attempts[-1] if attempts else {}
+    pid = str(problem.get("id") or "P?")
+    name = _clip(str(problem.get("name") or ""), 60)
+    outcome = "ok" if bool(latest.get("accepted")) else "rej"
+    return (
+        f"[sim] {pid} {name} (r{latest.get('round')} {outcome} "
+        f"{latest.get('passed', 0)}/{latest.get('total', 0)}; show: `ainish-context sim-show {pid}`)"
     )
 
 
@@ -572,10 +764,10 @@ def render_matches(
 ) -> str:
     """Budgeted `[sim]` lines for the `invariants_and_gotchas` section.
 
-    Returns "" when nothing matches, even the compact form exceeds the cap, or
-    there are no problems. Never emits `SIM.md` or the full record. `estimate`
-    is the engine's token estimator and `scrub` its untrusted-text scrubber,
-    passed in to avoid an import cycle; `flag_sink` collects scrub flags.
+    Returns "" when nothing matches, even the minimal form exceeds the cap, or
+    there are no problems. Never emits `SIM.md` or the full record. Packs
+    adaptively across three tiers (full -> E.4.1 micro-evidence -> minimal) and
+    continues past oversized hits so smaller matches are not suppressed.
     """
     if token_cap <= 0 or not (data.get("problems") or []):
         return ""
@@ -592,14 +784,17 @@ def render_matches(
     lines: List[str] = []
     used = 0
     for problem in match_problems(data, task):
-        block = clean(_format_hit(problem))
-        cost = cost_of(block)
-        if used + cost > token_cap:
-            compact = clean(_format_hit_compact(problem))
-            compact_cost = cost_of(compact)
-            if used + compact_cost > token_cap:
+        chosen_block = None
+        chosen_cost = 0
+        for formatter in (_format_hit, _format_hit_compact, _format_hit_minimal):
+            candidate = clean(formatter(problem))
+            cost = cost_of(candidate)
+            if used + cost <= token_cap:
+                chosen_block = candidate
+                chosen_cost = cost
                 break
-            block, cost = compact, compact_cost
-        lines.append(block)
-        used += cost
+        if chosen_block is None:
+            continue
+        lines.append(chosen_block)
+        used += chosen_cost
     return "\n\n".join(lines)

@@ -264,6 +264,62 @@ class TestContextSimReadPath(unittest.TestCase):
             self.assertIn("- sim: absent", text)
             self.assertNotIn("degraded=true", text)
 
+    def test_invariants_non_starvation_and_single_sim_read(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(root / "AGENTS.md", "# AGENTS\nContract.\n")
+            _write(root / "src" / "scaffold.py", "def render_window():\n    return 5\n")
+            _write(
+                root / ".agents" / "memories" / "2026-12-28-05-memory.md",
+                "- 05:00 `src/scaffold.py`: always preserve sibling invariant gotcha when rendering window.\n",
+            )
+            sim.seed_sim(root)
+            sim.append_attempt(
+                root,
+                name="Short retrieval windows hid the owning test in scaffold",
+                attempt=dict(self._ATTEMPT),
+            )
+            calls = []
+            orig_read = sim.read_state
+
+            def counting_read(repo_root):
+                calls.append(repo_root)
+                return orig_read(repo_root)
+
+            orig_engine_read = engine.context_sim.read_state
+            engine.context_sim.read_state = counting_read
+            try:
+                inj = engine.run_context_command(
+                    root,
+                    "Fix short retrieval windows in src/scaffold.py",
+                    profile="compact",
+                    read_only=True,
+                )
+            finally:
+                engine.context_sim.read_state = orig_engine_read
+
+            text = engine.render_injection_text(inj)
+            self.assertEqual(len(calls), 1, f"expected single read_state call, got {len(calls)}")
+            self.assertIn("[sim] P1", text)
+            self.assertIn("ainish-context sim-show P1", text)
+            self.assertIn("preserve sibling invariant gotcha", text)
+
+    def test_sim_md_indexed_in_cold_tier_for_history_only(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(root / "AGENTS.md", "# AGENTS\nContract.\n")
+            sim.seed_sim(root)
+            sim.append_attempt(
+                root,
+                name="UniqueHistoricalSimAnchor diagnosis",
+                attempt=dict(self._ATTEMPT, what="UniqueHistoricalSimAnchor edit"),
+            )
+            with ctx_index.open_index(root, read_only=False) as idx:
+                hot = idx.search_chunks("UniqueHistoricalSimAnchor", include_cold=False)
+                cold = idx.search_chunks("UniqueHistoricalSimAnchor", include_cold=True)
+            self.assertFalse(any(h["path"].endswith("SIM.md") for h in hot))
+            self.assertTrue(any(h["path"].endswith("SIM.md") for h in cold))
+
 
 if __name__ == "__main__":
     unittest.main()

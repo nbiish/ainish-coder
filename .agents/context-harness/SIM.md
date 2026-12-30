@@ -1,8 +1,8 @@
 # Self-Improvement Memory
 
 - format: `ainish-rag/sim/v1`
-- next_id: 3
-- problems: 2
+- next_id: 4
+- problems: 3
 
 This file is generated from `sim.json`. Do not edit it by hand.
 Memory belongs to the harness optimizer, not the task-solving policy.
@@ -76,3 +76,20 @@ Memory belongs to the harness optimizer, not the task-solving policy.
 - missed: (none)
 - passed/total: 4/4
 - provenance: domain=context-compiler; benchmark=node --check bridge.mjs; live serve/status/stop smoke under AIRPA_HOME; scripts/test-pqc-dist.sh 471/471; --context-verify sim_contract PASS; policy=deterministic-v2; harness_generation=0; recorded_at=2026-12-29T03:40:00Z
+
+## P3: SimMatch compact hits regressed to Problem-Only Memory with a dead sim-status pointer, could starve sibling gotchas, and Goldfish review packets lacked SIM history
+
+- opened_round: 1
+- attempts: 1
+
+### Attempt 1 (round 1)
+
+- accepted: true
+- what: Add ainish-context sim-show [P<id>] fast-path drill-down with alias resolution, upgrade compact [sim] hits to an E.4.1 micro-evidence tier, add non-starving invariants sub-budget + true unused surplus rollover + single read_state(), extend SimMatch with exact-file/rationale/prior-file scoring and unresolved prior-missed tracking, narrow ACCEPTANCE_MARKERS, wire GoldfishSimSelector into --context-review-packet, index SIM.md/EXPERIENCE.md in Cold Tier, and add SIM/non-starvation probes to bench-context.py
+- rationale: arXiv:2611.18856v2 E.4.1 proves root-cause-only memory underperforms Full SIM; F.2/F.4/F.6 require rationale, prior files, and unresolved predictions to travel; F.3 requires selector visibility (Goldfish review packet); arXiv:2607.08938 requires SLM compact-cap fairness without starving live repo gotchas; prior sim-status pointer printed only counts and broad ACCEPTANCE_MARKERS blocked recording dox_freshness or test-coverage edits.
+- files: src/context/sim.py, src/context/engine.py, src/context/verify.py, src/context/index.py, bin/ainish-context, scripts/bench-context.py, llms.txt, .agents/context-log/llms.txt
+- predicted: sim-show-drilldown-works, compact-hit-carries-micro-evidence, invariants-non-starvation-at-135-tok, goldfish-review-packet-surfaces-sim, cold-tier-indexes-sim-md, bench-5-of-5-v2-probes
+- fixed: sim-show-drilldown-works, compact-hit-carries-micro-evidence, invariants-non-starvation-at-135-tok, goldfish-review-packet-surfaces-sim, cold-tier-indexes-sim-md, bench-5-of-5-v2-probes
+- missed: (none)
+- passed/total: 6/6
+- provenance: domain=context-compiler; benchmark=unittest 162/162; bench-context.py 9/9 recall=1.000 + 5/5 v2 probes; policy=deterministic-v2; harness_generation=0; recorded_at=2026-12-28T05:35:00Z
