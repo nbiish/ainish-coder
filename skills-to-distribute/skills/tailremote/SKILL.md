@@ -143,6 +143,8 @@ tailremote wake <peer-or-mac>
 
 Install TailRemote on native Windows (`windows-128gb`), not inside `wsl-94gb`, because WSL2 does not own the physical Windows desktop compositor.
 
+> **Windows-over-SSH Session 0 isolation:** Running `tailremote start` directly inside a non-interactive OpenSSH shell starts `TailRemote.exe` in **Session 0**, which cannot access DXGI desktop capture (`Displays: none`). To start TailRemote in the logged-in user's active desktop session (Session 1) remotely over SSH, stop the Session 0 instance (`tailremote stop`) and launch `C:\Program Files\TailRemote\TailRemote.exe` via a one-shot interactive scheduled task (`New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited`), then unregister the temporary task and confirm `Get-Process TailRemote` shows `SessionId = 1` and `tailremote status` reports `Status: Ready`.
+
 ---
 
 ## 4. Handoff & Operator Permissions
