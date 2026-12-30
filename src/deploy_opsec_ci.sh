@@ -99,6 +99,10 @@ deploy_opsec_ci() {
         cp "${ainish_root}/bin/security_gate.py" "${dst_opsec}/pqc-gate.py" || return 1
         chmod 0755 "${dst_opsec}/pqc-gate.py" 2>/dev/null || true
     fi
+    if [[ -f "${src_opsec}/sim-gate.py" ]]; then
+        cp "${src_opsec}/sim-gate.py" "${dst_opsec}/sim-gate.py" || return 1
+        chmod 0755 "${dst_opsec}/sim-gate.py" 2>/dev/null || true
+    fi
     chmod 0755 "${dst_opsec}/opsec-gate.mjs" "${dst_opsec}/opsec-clean.mjs" "${dst_opsec}/opsec-crawl-prs.mjs" 2>/dev/null || true
     if [[ -f "${ainish_root}/.github/scripts/check_cargo_audit.py" ]]; then
         cp "${ainish_root}/.github/scripts/check_cargo_audit.py" "${dst_opsec}/check_cargo_audit.py" || return 1

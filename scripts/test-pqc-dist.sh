@@ -1985,6 +1985,7 @@ printf '{"source_repo":"%s","source_commit":"x","source_agents_sha256":"%s","man
 printf '#!/bin/sh\n# pre-upgrade refresher (no source_jobs_sha256)\n' > "${JOBS_TARGET}/.agents/bin/ainish-rules-sync"
 chmod 755 "${JOBS_TARGET}/.agents/bin/ainish-rules-sync"
 
+env "${mand_cli_env[@]}" \
 AINISH_RULES_REGISTRY="${JOBS_REG}" \
 AINISH_SKILLS_SELECTION="${WORK}/jobs-skills-sel.json" \
 AINISH_FEDERATION_NO_IMMUTABLE=1 \
@@ -2128,6 +2129,32 @@ contains "aiRPA protocol documents raw sim.json exclusion" \
     "$(cat "${REPO}/skills-to-distribute/skills/aiRPA/references/protocol.md")" 'sim.json'
 contains "aiRPA SKILL.md forbids hand-editing SIM.md" \
     "$(cat "${REPO}/skills-to-distribute/skills/aiRPA/SKILL.md")" 'ainish-context sim-append'
+
+# ── PR #99: Final Multi-Agent Collective Upgrade & Consumer sim-gate.py ──
+echo "== PR #99: collective multi-lens Goldfish, drift, sim-gate.py & baseline =="
+check "collective.py ships in src/context" \
+    "$([[ -f "${REPO}/src/context/collective.py" ]] && echo yes || echo no)" "yes"
+contains "ainish-context fast-paths context-drift and sim-promote-lesson" \
+    "$(cat "${REPO}/bin/ainish-context")" 'context-drift|context-synthesis-check'
+check "dead save_elephant_session removed from engine.py" \
+    "$(grep -c 'def save_elephant_session' "${REPO}/src/context/engine.py")" "0"
+check "optional collective-review skill ships in payload" \
+    "$([[ -f "${REPO}/skills-to-distribute/skills/collective-review/SKILL.md" ]] && echo yes || echo no)" "yes"
+check "collective-review is optional (not mandatory)" \
+    "$(REPO_DIR="${REPO}" bash -c '. "$REPO_DIR/src/skills_selection.sh"; _skill_mandatory collective-review && echo yes || echo no')" "no"
+check "rules deploy distributed zero-dep sim-gate.py to consumer repo" \
+    "$([[ -f "${IDDEPLOY}/.github/scripts/opsec/sim-gate.py" ]] && echo yes || echo no)" "yes"
+check "scratch consumer sim-gate.py passes valid consumer repo" \
+    "$(python3 "${IDDEPLOY}/.github/scripts/opsec/sim-gate.py" "${IDDEPLOY}" >/dev/null 2>&1; echo $?)" "0"
+check "scratch consumer sim-gate.py fails closed on corrupt sim.json" \
+    "$(mkdir -p "${IDDEPLOY}/.agents/context-harness"; \
+       cp "${IDDEPLOY}/.agents/context-harness/sim.json" "${WORK}/iddeploy-sim.bak" 2>/dev/null || true; \
+       printf '{corrupt\n' > "${IDDEPLOY}/.agents/context-harness/sim.json"; \
+       python3 "${IDDEPLOY}/.github/scripts/opsec/sim-gate.py" "${IDDEPLOY}" >/dev/null 2>&1; rc=$?; \
+       if [[ -f "${WORK}/iddeploy-sim.bak" ]]; then mv "${WORK}/iddeploy-sim.bak" "${IDDEPLOY}/.agents/context-harness/sim.json"; else rm -f "${IDDEPLOY}/.agents/context-harness/sim.json"; fi; \
+       echo "$rc")" "1"
+check "frozen Pareto benchmark baseline exists in .agents/rag/bench-baseline.json" \
+    "$([[ -f "${REPO}/.agents/rag/bench-baseline.json" ]] && echo yes || echo no)" "yes"
 
 if (( FAIL > 0 )); then
     echo "FAILED: ${FAIL} assertion(s), ${PASS} passed"
