@@ -1,9 +1,11 @@
 ---
 date: 2026-12-30
 hour: 21
-status: implementing
+status: done
 branch: fix/windows-rules-sync-stdin-and-paths
 owner: nbiish
+merged_pr: https://github.com/nbiish/ainish-coder/pull/101
+merge_commit: 7f0d75c58
 ---
 
 # Plan — Fix Windows/WSL Rules Sync and Enroll Selected Windows Fleet Repos
@@ -35,5 +37,5 @@ owner: nbiish
 - [x] **W1:** Harden `src/deploy_rules_sync.sh` (fd 3 registry loops + `</dev/null` + CRLF/last-line safety, POSIX `resolve_src()` + `AINISH_SOURCE_REPO` + `AINISH_RULES_SYNC_STRICT=1`, upgrade trigger, `UNREADABLE` check, `rules_doctor` `source_opsec_ci_sha256` parity).
 - [x] **W2:** Add targeted regression tests in `scripts/test-pqc-dist.sh` (stdin-draining refresher test, CRLF/no-EOF-newline registry test, `resolve_src` cross-env translation + strict mode, `sh -n` + `bash -n`).
 - [x] **W3:** Record SIM `P8` via `ainish-context sim-append`, ML-DSA-65 sign via `ainish-context sim-sign`, mark `2026-12-25-23-windows-rules-sync-all-skip.md` resolved, and update task/COMMS/memory records.
-- [ ] **W4:** Enroll the 13 selected Windows `D:/Code` repos on the Windows machine (`wsl-94gb` + `windows-128gb`) and verify `--rules-status` read-back (`CURRENT`).
-- [ ] **W5:** Verify all local gates (`test-pqc-dist.sh`, `unittest`, `sim-validate --require-signed`, `context-verify`, `bench-context.py --compare-baseline`, `security_gate.py`, `opsec-gate.mjs`), push, open PR, and watch CI until 100% green.
+- [x] **W4:** Enroll the 13 selected Windows `D:/Code` repos on the Windows machine (`wsl-94gb` + `windows-128gb`) and verify `--rules-status` read-back (`CURRENT`). (Closed on PR #101 merge `7f0d75c58`.)
+- [x] **W5:** Verify all local gates (`test-pqc-dist.sh`, `unittest`, `sim-validate --require-signed`, `context-verify`, `bench-context.py --compare-baseline`, `security_gate.py`, `opsec-gate.mjs`), push, open PR, and watch CI until 100% green. (Merged PR #101 at `7f0d75c58`, 2026-12-31T00:11:38Z.)

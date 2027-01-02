@@ -384,10 +384,10 @@ for p in context-elephant context-goldfish consolidate-elephant consolidate-gold
 done
 mkdir -p "$DOC_PI"
 printf '{"providers":{"local-router":{"baseUrl":"http://127.0.0.1:11434/v1"}}}\n' > "${DOC_PI}/models.json"
-DOC_JSON="$(HERMES_HOME="$DOC_HERMES" PI_CODING_AGENT_DIR="$DOC_PI" AINISH_LOCAL_ROUTER_URL="http://127.0.0.1:9" \
+DOC_JSON="$(AINISH_LOCAL_ROUTER_URL="http://127.0.0.1:9" \
     "$CLI" --machine-sync --doctor --json --machines-file "${WORK}/machines-c.txt" --links-file "$LINKS" 2>/dev/null || true)"
-if printf '%s' "$DOC_JSON" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["format"]=="ainish-coder/machine-doctor/v1"; assert d["context_agents"]["profiles_ready"]==6; assert d["context_agents"]["pi_wired"] is True' 2>/dev/null; then
-    ok "--machine-sync --doctor --json reports 6/6 Hermes profiles and pi wiring"
+if printf '%s' "$DOC_JSON" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["format"]=="ainish-coder/machine-doctor/v1"; assert d["context_agents"]["mode"]=="deterministic"; assert d["context_agents"]["engine_present"] is True' 2>/dev/null; then
+    ok "--machine-sync --doctor --json reports deterministic context engine"
 else
     bad "--machine-sync --doctor --json payload invalid"; printf '%s\n' "$DOC_JSON" | sed 's/^/    | /'
 fi
@@ -731,6 +731,53 @@ printf '%s' "$WT_RUN_OUT" | grep -q 'WT_OK' && ok "--machine-run --worktree saw 
 # Fail-closed exit code propagation.
 "$CLI" --machine-run "$RUN_A" --machines-file "${WORK}/machines-run.txt" --machine worker-64gb -- "exit 42" >/dev/null 2>&1
 check "--machine-run propagates remote non-zero exit code (42)" "42" "$?"
+
+echo "== 28. non-resurrection: watcher never resurrects deleted branches & --branches skips merged/squashed =="
+NR_A="${WORK}/nr-a/demo"
+NR_B="${WORK}/nr-b/demo"
+mkdir -p "$(dirname "$NR_A")" "$(dirname "$NR_B")"
+git clone -q "$SRC" "$NR_A"
+git clone -q "$SRC" "$NR_B"
+printf 'box-18gb=self\npeer-nr-64gb=%s\n' "$(dirname "$NR_B")" > "${WORK}/machines-nr.txt"
+# Create merged, squashed, and unmerged branches on B and push main to A.
+git -C "$NR_B" checkout -qb feat/nr-merged
+printf 'nr merged\n' > "$NR_B/nr-m.txt"
+git -C "$NR_B" add -A && git -C "$NR_B" commit -qm "feat: nr merged"
+git -C "$NR_B" checkout -q main
+git -C "$NR_B" merge -q --no-ff feat/nr-merged -m "Merge feat/nr-merged"
+
+git -C "$NR_B" checkout -qb feat/nr-squashed
+printf 'nr squashed\n' > "$NR_B/nr-s.txt"
+git -C "$NR_B" add -A && git -C "$NR_B" commit -qm "feat: nr squashed"
+git -C "$NR_B" checkout -q main
+git -C "$NR_B" merge -q --squash feat/nr-squashed && git -C "$NR_B" commit -qm "feat: nr squashed (#10)"
+
+git -C "$NR_B" checkout -qb feat/nr-live
+printf 'nr live wip\n' > "$NR_B/nr-live.txt"
+git -C "$NR_B" add -A && git -C "$NR_B" commit -qm "feat: nr live wip"
+git -C "$NR_B" checkout -q main
+
+# Sync B's main into A (without --branches, matching new watcher/hook behavior).
+"$CLI" --machine-sync --repo "$NR_A" --machines-file "${WORK}/machines-nr.txt" --machine peer-nr-64gb --pull >/dev/null 2>&1
+check "default watcher-mode pull does not create feat/nr-merged locally" "no" \
+    "$(git -C "$NR_A" show-ref --verify --quiet refs/heads/feat/nr-merged && echo yes || echo no)"
+check "default watcher-mode pull does not create feat/nr-live locally" "no" \
+    "$(git -C "$NR_A" show-ref --verify --quiet refs/heads/feat/nr-live && echo yes || echo no)"
+
+# Now explicit --pull --branches MUST skip both merged & squash-absorbed branches while creating unmerged feat/nr-live.
+"$CLI" --machine-sync --repo "$NR_A" --machines-file "${WORK}/machines-nr.txt" --machine peer-nr-64gb --pull --branches >/dev/null 2>&1
+check "explicit --pull --branches does NOT resurrect strictly-merged feat/nr-merged" "no" \
+    "$(git -C "$NR_A" show-ref --verify --quiet refs/heads/feat/nr-merged && echo yes || echo no)"
+check "explicit --pull --branches does NOT resurrect squash-merged feat/nr-squashed" "no" \
+    "$(git -C "$NR_A" show-ref --verify --quiet refs/heads/feat/nr-squashed && echo yes || echo no)"
+check "explicit --pull --branches DOES materialize unmerged feat/nr-live" "yes" \
+    "$(git -C "$NR_A" show-ref --verify --quiet refs/heads/feat/nr-live && echo yes || echo no)"
+
+# Deleting feat/nr-merged on B and pulling again prunes stale refs/remotes/peer-nr-64gb/feat/nr-merged on A.
+git -C "$NR_B" branch -d feat/nr-merged >/dev/null 2>&1
+"$CLI" --machine-sync --repo "$NR_A" --machines-file "${WORK}/machines-nr.txt" --machine peer-nr-64gb --pull >/dev/null 2>&1
+check "pull prunes stale refs/remotes/<peer>/* deleted on peer" "no" \
+    "$(git -C "$NR_A" show-ref --verify --quiet refs/remotes/peer-nr-64gb/feat/nr-merged && echo yes || echo no)"
 
 echo
 printf 'RESULT: %d passed, %d failed\n' "$PASS" "$FAIL"

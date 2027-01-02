@@ -298,6 +298,14 @@ _ainish_rules_write_sync_script() {
 # ainish-coder source contract advances. Safe no-op when already current.
 set -u
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." 2>/dev/null && pwd) || exit 0
+# Safe no-op when fired via shared common-dir hooks inside a disposable linked git worktree.
+_gd=$(git -C "$ROOT" rev-parse --git-dir 2>/dev/null || true)
+_gcd=$(git -C "$ROOT" rev-parse --git-common-dir 2>/dev/null || true)
+if [ -n "$_gd" ] && [ -n "$_gcd" ]; then
+    _gd_r=$(CDPATH= cd -- "$ROOT" && CDPATH= cd -- "$_gd" 2>/dev/null && pwd || printf '%s' "$_gd")
+    _gcd_r=$(CDPATH= cd -- "$ROOT" && CDPATH= cd -- "$_gcd" 2>/dev/null && pwd || printf '%s' "$_gcd")
+    [ "$_gd_r" != "$_gcd_r" ] && exit 0
+fi
 MANIFEST="$ROOT/.agents/ainish-deploy.json"
 LOG="$ROOT/.agents/ainish-sync.log"
 QUIET=0
@@ -705,6 +713,9 @@ MANIFEST_EOF
 
 register_rules_target() {
     local target_dir="$1"
+    if _ainish_is_ephemeral_target "$target_dir"; then
+        return 0
+    fi
     local registry
     registry="$(_ainish_rules_registry_file)" || return 0
     grep -qxF "$target_dir" "$registry" 2>/dev/null || printf '%s\n' "$target_dir" >> "$registry"
@@ -942,6 +953,74 @@ _ainish_rules_require_signer() {
     return 1
 }
 
+# _ainish_is_linked_worktree <dir> — returns 0 when <dir> is a linked git worktree
+# (not the canonical main checkout). Placed below line 750 to keep bench-context.py
+# line-range anchors for deploy_rules_sync.sh intact.
+_ainish_is_linked_worktree() {
+    local d="${1:-}"
+    [[ -d "$d" ]] || return 1
+    case "$d" in
+        */.worktrees/*|*/ainish-coder/worktrees/*) return 0 ;;
+    esac
+    local gd gcd gd_r gcd_r
+    gd="$(git -C "$d" rev-parse --git-dir 2>/dev/null || true)"
+    gcd="$(git -C "$d" rev-parse --git-common-dir 2>/dev/null || true)"
+    [[ -n "$gd" && -n "$gcd" ]] || return 1
+    gd_r="$(cd -P "$d" 2>/dev/null && cd -P "$gd" 2>/dev/null && pwd)" || gd_r="$gd"
+    gcd_r="$(cd -P "$d" 2>/dev/null && cd -P "$gcd" 2>/dev/null && pwd)" || gcd_r="$gcd"
+    [[ "$gd_r" != "$gcd_r" ]]
+}
+
+_ainish_canonical_root_for_worktree() {
+    local d="${1:-}" gcd gcd_r
+    gcd="$(git -C "$d" rev-parse --git-common-dir 2>/dev/null || true)"
+    [[ -n "$gcd" ]] || return 1
+    gcd_r="$(cd -P "$d" 2>/dev/null && cd -P "$gcd" 2>/dev/null && pwd)" || return 1
+    if [[ "$(basename "$gcd_r")" == ".git" ]]; then
+        dirname "$gcd_r"
+        return 0
+    fi
+    return 1
+}
+
+# _ainish_is_ephemeral_target <dir> — returns 0 for linked worktrees or temp directories
+# outside the active test sandbox (prevents /tmp and worktree paths leaking into targets.txt).
+_ainish_is_ephemeral_target() {
+    local d="${1:-}"
+    [[ -n "$d" ]] || return 0
+    if _ainish_is_linked_worktree "$d"; then
+        return 0
+    fi
+    local norm="$d"
+    [[ -d "$d" ]] && norm="$(cd -P "$d" 2>/dev/null && pwd || printf '%s' "$d")"
+    local home_real=""
+    home_real="$(cd -P "${HOME:-/nonexistent}" 2>/dev/null && pwd || printf '%s' "${HOME:-}")"
+    local home_parent=""
+    [[ -n "$home_real" ]] && home_parent="$(dirname "$home_real")"
+    case "$norm" in
+        /tmp/*|/private/tmp/*|/var/folders/*|/private/var/folders/*)
+            # Allow hermetic test suites whose HOME or AINISH_RULES_REGISTRY sits in the same temp sandbox.
+            case "$home_real" in
+                /tmp/*|/private/tmp/*|/var/folders/*|/private/var/folders/*)
+                    [[ "$norm" == "$home_real"/* || ( -n "$home_parent" && "$norm" == "$home_parent"/* ) ]] && return 1
+                    ;;
+            esac
+            if [[ -n "${AINISH_RULES_REGISTRY:-}" || -n "${AINISH_CONFIG_DIR:-}" ]]; then
+                local cfg_d="${AINISH_CONFIG_DIR:-$(dirname "${AINISH_RULES_REGISTRY}")}"
+                local cfg_r
+                cfg_r="$(cd -P "$cfg_d" 2>/dev/null && pwd || printf '%s' "$cfg_d")"
+                case "$cfg_r" in
+                    /tmp/*|/private/tmp/*|/var/folders/*|/private/var/folders/*)
+                        [[ "$norm" == "$(dirname "$cfg_r")"/* ]] && return 1
+                        ;;
+                esac
+            fi
+            return 0
+            ;;
+    esac
+    return 1
+}
+
 # Deploys the auto-sync layer for a repository. Idempotent.
 deploy_rules_sync() {
     local target_dir="${1:-.}"
@@ -950,6 +1029,14 @@ deploy_rules_sync() {
     local target_abs
     target_abs="$(cd -P "$target_dir" 2>/dev/null && pwd)" || target_abs="$target_dir"
     _ainish_rules_reject_symlinked_layout "$target_abs" || return 1
+
+    if _ainish_is_linked_worktree "$target_abs"; then
+        local canon_hint
+        canon_hint="$(_ainish_canonical_root_for_worktree "$target_abs" 2>/dev/null || true)"
+        echo -e "${BRIGHT_RED}Error: Refusing to enroll linked git worktree in rules auto-sync: ${target_abs}${RESET}" >&2
+        [[ -n "$canon_hint" ]] && echo -e "${YELLOW}Run on the canonical checkout instead: ainish-coder --rules ${canon_hint}${RESET}" >&2
+        return 1
+    fi
 
     # The source repo itself: install root-side fleet hooks, no manifest.
     if [[ "$target_abs" == "$REPO_DIR" ]]; then
@@ -1061,7 +1148,7 @@ _ainish_rules_prune_registry() {
     while IFS= read -r target <&3 || [[ -n "$target" ]]; do
         target="${target%$'\r'}"
         [[ -z "$target" ]] && continue
-        if [[ -d "$target" ]]; then
+        if [[ -d "$target" ]] && ! _ainish_is_ephemeral_target "$target"; then
             kept+="${target}"$'\n'
         else
             pruned=$((pruned + 1))

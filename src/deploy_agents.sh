@@ -14,21 +14,59 @@ source "${SRC_DIR}/agents_protection.sh"
 
 # Snapshot a target's existing copy before a deploy overwrites it. Fleet syncs
 # rewrite tracked copies wholesale, so an uncommitted local edit must always
-# leave a recoverable file behind. Disable with AINISH_AGENTS_BACKUP=false.
+# leave a recoverable file behind. Deduplicates against the latest snapshot for
+# the same target and enforces bounded ring-buffer retention (default: 5 per
+# target slug, 50 global). Disable with AINISH_AGENTS_BACKUP=false.
+_prune_backup_ring() {
+    local dir="$1" pattern="$2" keep="$3"
+    [[ "$keep" =~ ^[0-9]+$ ]] || keep=5
+    (( keep > 0 )) || return 0
+    local -a matches=()
+    local f
+    while IFS= read -r f; do
+        [[ -n "$f" ]] && matches+=("$f")
+    done < <(ls -1t "${dir}"/${pattern} 2>/dev/null || true)
+    local total="${#matches[@]}"
+    if (( total > keep )); then
+        local idx
+        for (( idx = keep; idx < total; idx++ )); do
+            rm -f "${matches[$idx]}" 2>/dev/null || true
+        done
+    fi
+}
+
 _backup_agents_copy() {
     local dest="$1"
     [[ "${AINISH_AGENTS_BACKUP:-true}" == "true" ]] || return 0
+    local dest_dir
+    dest_dir="$(dirname "$dest")"
+    if declare -f _ainish_is_linked_worktree >/dev/null 2>&1 && _ainish_is_linked_worktree "$dest_dir"; then
+        return 0
+    fi
     local config_dir="${AINISH_CONFIG_DIR:-${HOME}/.config/ainish-coder}"
     local dir="${config_dir}/backups/agents-copies"
     mkdir -p "$dir" 2>/dev/null || return 0
 
-    local stamp slug backup
+    local stamp slug backup latest keep_per_slug keep_global
     stamp="$(date -u +%Y%m%dT%H%M%SZ)"
     slug="$(printf '%s' "$dest" | cksum 2>/dev/null | awk '{print $1}')"
     slug="${slug:-unknown}"
+    keep_per_slug="${AINISH_AGENTS_BACKUP_KEEP:-5}"
+    keep_global="${AINISH_AGENTS_BACKUP_GLOBAL_CAP:-50}"
+
+    # Content-dedup: if the newest snapshot for this target slug is byte-identical, skip creating a duplicate.
+    latest="$(ls -1t "${dir}"/*-"${slug}-AGENTS.md" 2>/dev/null | head -n 1 || true)"
+    if [[ -n "$latest" && -f "$latest" ]] && cmp -s "$dest" "$latest" 2>/dev/null; then
+        _prune_backup_ring "$dir" "*-${slug}-AGENTS.md" "$keep_per_slug"
+        _prune_backup_ring "$dir" "*-AGENTS.md" "$keep_global"
+        return 0
+    fi
+
     backup="${dir}/${stamp}-${slug}-AGENTS.md"
     if cp -p "$dest" "$backup" 2>/dev/null; then
         echo -e "${YELLOW}⚠ Snapshot of previous copy: ${backup}${RESET}"
+        _prune_backup_ring "$dir" "*-${slug}-AGENTS.md" "$keep_per_slug"
+        _prune_backup_ring "$dir" "*-AGENTS.md" "$keep_global"
     fi
     return 0
 }
@@ -159,11 +197,21 @@ deploy_agents_global() {
             continue
         fi
 
-        # Back up an existing customized regular file before overwriting
+        # Back up an existing customized regular file before overwriting (deduped + ring-capped)
         if [[ -f "$dest" && ! -L "$dest" ]]; then
-            local backup="${dest}.backup.$(date +%Y%m%d%H%M%S)"
-            mv "$dest" "$backup"
-            echo -e "${YELLOW}⚠ Backed up existing $dest to $backup${RESET}"
+            local dest_dir dest_base latest_bak keep_global_bak
+            dest_dir="$(dirname "$dest")"
+            dest_base="$(basename "$dest")"
+            keep_global_bak="${AINISH_AGENTS_BACKUP_KEEP:-5}"
+            latest_bak="$(ls -1t "${dest_dir}/${dest_base}.backup."* 2>/dev/null | head -n 1 || true)"
+            if [[ -n "$latest_bak" && -f "$latest_bak" ]] && cmp -s "$dest" "$latest_bak" 2>/dev/null; then
+                rm -f "$dest"
+            else
+                local backup="${dest}.backup.$(date +%Y%m%d%H%M%S)"
+                mv "$dest" "$backup"
+                echo -e "${YELLOW}⚠ Backed up existing $dest to $backup${RESET}"
+            fi
+            _prune_backup_ring "$dest_dir" "${dest_base}.backup.*" "$keep_global_bak"
         fi
 
         if ! _deploy_agents_copy "$source" "$dest"; then

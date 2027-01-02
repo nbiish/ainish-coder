@@ -116,13 +116,13 @@ After a 2026-11-08 `Remove-Item '~' -Recurse -Force` destroyed 26 dot-directorie
 
 ## Worktrees & Single-Main Iteration
 
-One active worktree and one open PR per iterative topic or chat: keep adding commits to that branch
-until it merges or closes — never stack duplicate PRs off `main`. Before cutting a new worktree, sweep
-already-merged worktrees (`git worktree remove` + `git branch -d` + `git worktree prune`): `templates/worktree-merge.md`.
+One active worktree and one open PR per repo (Step N -> merge/close -> sweep -> Step N+1): never open a
+parallel lane unless the operator names it (`parallel: true` in plan). Place worktrees under `~/.local/state/ainish-coder/worktrees/`
+(Windows `%LOCALAPPDATA%\ainish-coder\worktrees\`), never `../` or nested; sweep via `ainish-context cleanup --sweep` (`templates/worktree-merge.md`).
 
 ## Git & Pull Request Protocol
 
-- **Branching & Sync** — Never commit or push directly to `main`; fetch `origin/main` (`upstream/main` on forks) before a new topic (`feat/ fix/ refactor/ docs/ chore/`), or reuse the chat's active branch/PR for iterative follow-ups.
+- **Branching & Sync** — Never commit or push directly to `main`; sweep merged worktrees/branches and fetch `origin/main` (`upstream/main` on forks) before Step N+1 (`feat/ fix/ refactor/ docs/ chore/`), or reuse the active branch/PR for follow-ups.
 - **Parallel Work & Integration** — Inspect open PRs, branches, and `.agents/federation/{date}.md` before branching; absorb or finish prior green PRs before opening another so `main` stays the single source of truth.
 - **Scoped Changes & Security** — Keep diffs scoped; never commit secrets, keys, tokens, or `.env`; verify `git diff`; run linters, typechecks, and tests before push; use Conventional Commits; the operator is the sole author.
 - **Pull Requests & Merge Authority** — Push to `origin`, open one PR to `main` (Draft if incomplete) with **What changed / Why / How verified**; never bypass protection, force-push shared branches, or merge unapproved. When CI is green, prompt the operator to merge or continue; on explicit operator approval, execute the merge, delete the remote branch, fast-forward local `main`, journal, and remove the worktree + local branch.

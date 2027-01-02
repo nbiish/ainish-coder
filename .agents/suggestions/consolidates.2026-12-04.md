@@ -3,24 +3,21 @@ format: ainish/context-digest/v1
 schema: consolidates.{naming}.md
 engine: deterministic-rollup
 folder: suggestions
-period: 2026-11+
-records_consolidated: 6
-consolidated_at: 2026-12-30T06:41:00.933253+00:00
+period: 2026-12+
+records_consolidated: 3
+consolidated_at: 2027-01-02T06:19:42.914802+00:00
 sources:
-  - consolidates.2026-11-02.md
-  - 2026-11-26-14-local-router-stale-build-trap.md
-  - 2026-11-29-02-federation-enum-findings.md
-  - 2026-12-19-23-context-tooling-live-audit.md
-  - 2026-12-24-19-security-skill-and-ci-hardening-gaps.md
-  - 2026-12-25-03-orphan-gitlinks-checkout.md
+  - consolidates.2026-11-03.md
+  - 2026-12-25-23-windows-rules-sync-all-skip.md
+  - 2026-12-28-05-pr87-fleet-ci-and-sim-gaps.md
 ---
 
-# Digest — `.agents/suggestions`, 2026-11+
+# Digest — `.agents/suggestions`, 2026-12+
 
-This digest replaces 6 record(s) from 2026-11+. Each one is recoverable from
+This digest replaces 3 record(s) from 2026-12+. Each one is recoverable from
 git history; the `sources:` list above names them exactly.
-Deterministic rollup of 6 record(s) from `.agents/suggestions` (period `2026-11+`).
-Generated directly from source structure with zero LLM calls; demoted 5 stale-anchor item(s) to Cold Archive.
+Deterministic rollup of 3 record(s) from `.agents/suggestions` (period `2026-12+`).
+Generated directly from source structure with zero LLM calls.
 
 ## Accomplished
 - Restored the nine advisory masters to `AGENTS.md` as dual-expertise pairs with an on-the-fly expert constitution; added `.agents/templates/masters.md` as the canonical definition, emitted pairs inline in `context-packet.sh`, and fixed a dangling citation in `context-orchestration`. Six assertions back it; "nine core lenses" was retired, not aliased (`2026-11-06-suggestions.txt`).
@@ -37,6 +34,7 @@ Generated directly from source structure with zero LLM calls; demoted 5 stale-an
 - Nothing is recorded as landed for the background-pass-clobber incident period (`2026-11-21-15-background-pass-clobber.md`).
 - Live Audit: `ainish-coder --context` Quality, Latency, and Parser Findings — Ran live tests of `./bin/ainish-coder --context`, `--context-consolidate --dry-run`, and `--context-digest --review` on `main` (`21afd3021`). The deterministic (`2026-12-19-23-context-tooling-live-audit.md`)
 - Verified Security Skill & Distributed CI Hardening Gaps (2026-12-24 Audit) — Full remediation is planned in `.agents/plans/2026-12-24-19-enterprise-security-owasp-ci-pipeline.md`. Key verified findings on `main` (`37996d081`): (`2026-12-24-19-security-skill-and-ci-hardening-gaps.md`)
+- [RESOLVED] Pre-Merge Blockers in PR #87 (`feat/sim-enforcement-and-docs`) & Live Harness Gaps — All four findings below are resolved on `main`: (1) consumer CI guard landed in PR #96 and standalone `.github/scripts/opsec/sim-gate.py` in PR #99; (2) fail-cl (`2026-12-28-05-pr87-fleet-ci-and-sim-gaps.md`)
 
 ## Unfinished
 - **Un-summarized sources — recover before deleting anything else.** These 11 records were consolidated into DIGEST-suggestions-2026-11.md but their content never reached this draft (supplied excerpt cut mid-file). Nothing about their substance is asserted; each is recoverable from git history under its exact filename and summarized in the full text of DIGEST-suggestions-2026-11.md (its partial digests 2–4), itself in git:
@@ -80,6 +78,7 @@ Generated directly from source structure with zero LLM calls; demoted 5 stale-an
 - Suggestion: local-router on macOS serves a stale build after every pull — date: 2026-11-26 (`2026-11-26-14-local-router-stale-build-trap.md`)
 - Findings from the federation automation-enum task (2026-11-29) — Outliving findings, one file for this topic. None is fixed by the task; each is (`2026-11-29-02-federation-enum-findings.md`)
 - Orphan gitlinks break `actions/checkout` when `persist-credentials: false` — `git ls-files -s` shows 15 gitlinks under `seven-fires-prophecy-prompt-research/.scrolls-ceremony/repos/` with no matching `.gitmodules` URL. `actions/checkout` (`2026-12-25-03-orphan-gitlinks-checkout.md`)
+- [RESOLVED] Windows `--rules-sync --all` skipped a live stale target — date: 2026-12-25 (`2026-12-25-23-windows-rules-sync-all-skip.md`)
 
 ## Insights
 - Documentation degrades silently when the contract is refactored — a skill kept citing the removed nine lenses for weeks. The fix is a test, not a reminder (`2026-11-06-suggestions.txt`).
@@ -124,9 +123,6 @@ Generated directly from source structure with zero LLM calls; demoted 5 stale-an
 - [STALE-REF: missing symbol _digest_path] `_digest_path` produces a deterministic sequence name (`DIGEST-<folder>-01.md`) for a given folder state, so two runs over the same folder collide on the same path (`2026-11-21-15-background-pass-clobber.md`).
 
 ## Source Index
-- `consolidates.2026-11-02.md`
-- `2026-11-26-14-local-router-stale-build-trap.md`
-- `2026-11-29-02-federation-enum-findings.md`
-- `2026-12-19-23-context-tooling-live-audit.md`
-- `2026-12-24-19-security-skill-and-ci-hardening-gaps.md`
-- `2026-12-25-03-orphan-gitlinks-checkout.md`
+- `consolidates.2026-11-03.md`
+- `2026-12-25-23-windows-rules-sync-all-skip.md`
+- `2026-12-28-05-pr87-fleet-ci-and-sim-gaps.md`

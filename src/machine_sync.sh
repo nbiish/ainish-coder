@@ -204,9 +204,82 @@ _ms_branch_relation() { # repo local_sha incoming_sha
     printf 'diverged\n'
 }
 
+# _ms_branch_absorbed_into_base <local_repo> <sha> [host] [path]
+# Returns 0 when <sha> is already absorbed into the receiver's main/master branch via either:
+#   Stage 1: strict ancestry (`git merge-base --is-ancestor <sha> <base>`)
+#   Stage 2: exact offline squash-merge proof (`commit-tree` + `git cherry` returning only `- `)
+# Fails closed (returns 1) on unmerged, diverged, or uncertain history so WIP is never skipped.
+_ms_branch_absorbed_into_base() { # local_repo sha [host] [path]
+    local repo="$1" sha="$2" host="${3:-}" path="${4:-$repo}"
+    local base_ref="" base_sha="" cand
+    if [[ -z "$host" ]]; then
+        for cand in main origin/main master origin/master; do
+            base_sha="$(git -C "$path" rev-parse -q --verify "$cand" 2>/dev/null || true)"
+            [[ -n "$base_sha" ]] || continue
+            base_ref="$cand"
+            if git -C "$path" merge-base --is-ancestor "$sha" "$base_sha" >/dev/null 2>&1; then
+                return 0
+            fi
+            local mb tree sq ch
+            mb="$(git -C "$path" merge-base "$base_ref" "$sha" 2>/dev/null || true)"
+            [[ -n "$mb" ]] || continue
+            tree="$(git -C "$path" rev-parse -q --verify "${sha}^{tree}" 2>/dev/null || true)"
+            [[ -n "$tree" ]] || continue
+            sq="$(git -C "$path" commit-tree "$tree" -p "$mb" -m _ 2>/dev/null || true)"
+            [[ -n "$sq" ]] || continue
+            ch="$(git -C "$path" cherry "$base_ref" "$sq" 2>/dev/null || true)"
+            if [[ -n "$ch" ]] && printf '%s\n' "$ch" | awk 'NF { if ($1 != "-") exit 1 }'; then
+                return 0
+            fi
+        done
+        return 1
+    else
+        # Check against every base ref on the peer over SSH (quote-safe, read-only).
+        local res
+        res="$(_ms_remote "$host" "
+            for b in main origin/main master origin/master; do
+                s=\$(git -C '${path}' rev-parse -q --verify \"\$b\" 2>/dev/null || true)
+                [ -n \"\$s\" ] || continue
+                if git -C '${path}' merge-base --is-ancestor '${sha}' \"\$s\" >/dev/null 2>&1; then
+                    echo absorbed; exit 0
+                fi
+                mb=\$(git -C '${path}' merge-base \"\$b\" '${sha}' 2>/dev/null || true)
+                [ -n \"\$mb\" ] || continue
+                tr=\$(git -C '${path}' rev-parse -q --verify '${sha}^{tree}' 2>/dev/null || true)
+                [ -n \"\$tr\" ] || continue
+                sq=\$(git -C '${path}' commit-tree \"\$tr\" -p \"\$mb\" -m _ 2>/dev/null || true)
+                [ -n \"\$sq\" ] || continue
+                ch=\$(git -C '${path}' cherry \"\$b\" \"\$sq\" 2>/dev/null || true)
+                [ -n \"\$ch\" ] || continue
+                case \"\$ch\" in -' '*) echo absorbed; exit 0 ;; esac
+            done
+            exit 1
+        " 2>/dev/null | tr -d '\r' || true)"
+        [[ "$res" == "absorbed" ]]
+        return $?
+    fi
+}
+
+# _ms_prune_stale_peer_refs <repo> <peer> <bundle> — remove refs/remotes/<peer>/* absent from a full bundle.
+_ms_prune_stale_peer_refs() { # repo peer bundle
+    local repo="$1" peer="$2" bundle="$3"
+    local bundle_heads="" line ref bname
+    bundle_heads="$(git -C "$repo" bundle list-heads "$bundle" 2>/dev/null | awk '$2 ~ /^refs\/heads\// { sub(/^refs\/heads\//, "", $2); print $2 }')" || return 0
+    while IFS= read -r ref; do
+        [[ -n "$ref" ]] || continue
+        bname="${ref#refs/remotes/${peer}/}"
+        [[ -n "$bname" && "$bname" != "HEAD" ]] || continue
+        if ! printf '%s\n' "$bundle_heads" | grep -qxF "$bname"; then
+            git -C "$repo" update-ref -d "$ref" 2>/dev/null || true
+        fi
+    done < <(git -C "$repo" for-each-ref --format='%(refname)' "refs/remotes/${peer}/" 2>/dev/null || true)
+    return 0
+}
+
 # _ms_materialize_branches <repo> <host> <path> <peer-name>
 #
-# Creates, on the host at <path>, a local branch for every branch this machine has that the host lacks.
+# Creates, on the host at <path>, a local branch for every unmerged branch this machine has that the host lacks.
+# Never resurrects branches already absorbed into main/master or license-sync/* branches.
 # Never moves or deletes anything. Sets _MS_MAT_CREATED / _MS_MAT_DIVERGED / _MS_MAT_SAME for the caller.
 #
 # Plain arrays, not `declare -A`: bash 3.2 on macOS has no associative arrays, and this script ships to
@@ -249,6 +322,13 @@ _ms_materialize_branches() { # repo host path peer
         done
 
         if [[ -z "$their_sha" ]]; then
+            # Never resurrect already-merged/squash-absorbed or automated license-sync/* branches.
+            if [[ "$name" != "main" && "$name" != "master" ]]; then
+                if [[ "$name" == license-sync/* ]] || _ms_branch_absorbed_into_base "$repo" "$sha" "$host" "$path"; then
+                    _ms_info "  branch $name: already absorbed on $peer — skipped (no resurrection)"
+                    continue
+                fi
+            fi
             # Absent: create it at exactly our tip. `git branch` refuses an existing name, which is the
             # safety property we want — no force flag appears anywhere on this path.
             if [[ -z "$host" ]]; then
@@ -275,14 +355,20 @@ _ms_materialize_branches() { # repo host path peer
         case "$rel" in
             behind)
                 # The peer's tip is an ancestor of ours, so advancing it cannot lose its work. Done with
-                # an explicit `branch -f` onto our tip, and only ever in this direction.
+                # an explicit `branch -f` onto our tip, and only ever in this direction. If the branch is
+                # checked out in a worktree on the peer, `branch -f` refuses cleanly — never crash set -e.
+                local _ff_ok=false
                 if [[ -z "$host" ]]; then
-                    git -C "$path" branch -f "$name" "$sha" >/dev/null 2>&1
+                    git -C "$path" branch -f "$name" "$sha" >/dev/null 2>&1 && _ff_ok=true
                 else
-                    _ms_remote "$host" "git -C '$path' branch -f '$name' '$sha'" >/dev/null 2>&1
+                    _ms_remote "$host" "git -C '$path' branch -f '$name' '$sha'" >/dev/null 2>&1 && _ff_ok=true
                 fi
-                _MS_MAT_CREATED="${_MS_MAT_CREATED}${name}"$'\n'
-                _ms_info "  branch $name: advanced on $peer ${their_sha:0:8} -> ${sha:0:8} (fast-forward)"
+                if [[ "$_ff_ok" == "true" ]]; then
+                    _MS_MAT_CREATED="${_MS_MAT_CREATED}${name}"$'\n'
+                    _ms_info "  branch $name: advanced on $peer ${their_sha:0:8} -> ${sha:0:8} (fast-forward)"
+                else
+                    _ms_skip "branch $name: behind on $peer (${their_sha:0:8} -> ${sha:0:8}) but checked out in a worktree — left alone"
+                fi
                 ;;
             ahead)
                 # The peer has commits we lack: leave it, our ref catches up on the next pull.
@@ -336,6 +422,13 @@ _ms_materialize_local_branches() { # repo peer
         done
 
         if [[ -z "$local_sha" ]]; then
+            # Never resurrect branches already absorbed into main/master or automated license-sync/* branches.
+            if [[ "$name" != "main" && "$name" != "master" ]]; then
+                if [[ "$name" == license-sync/* ]] || _ms_branch_absorbed_into_base "$repo" "$sha" "" "$repo"; then
+                    _ms_info "  branch $name: already absorbed locally — skipped (no resurrection)"
+                    continue
+                fi
+            fi
             if git -C "$repo" branch "$name" "$sha" >/dev/null 2>&1; then
                 _MS_MAT_LOCAL_CREATED="${_MS_MAT_LOCAL_CREATED}${name}"$'\n'
                 _ms_info "  branch $name: created locally from $peer at ${sha:0:8}"
@@ -838,6 +931,9 @@ _ms_fast_forward_peer() { # host path branch
     fi
     if [[ -n "$dirty" ]]; then
         _ms_skip "peer's '${branch}' has local changes — ref delivered, checkout untouched"
+        if [[ "$_MS_QUIET" == "true" ]]; then
+            printf 'machine-sync: peer %s has local changes on %s — ref delivered, checkout untouched\n' "$path" "$branch" >&2
+        fi
         return 0
     fi
 
@@ -1415,6 +1511,7 @@ _ms_pull() { # repo host peer_path peer_name bundle
     fi
 
     git -C "$repo" fetch "$bundle" "${specs[@]}" >/dev/null 2>&1 || return 1
+    _ms_prune_stale_peer_refs "$repo" "$peer" "$bundle"
     # The peer's tree is clean: forget the local copy of its old snapshot so nothing stale surfaces.
     if (( snap_rc == 3 )) && [[ -n "$_MS_PEER_REF" ]]; then
         git -C "$repo" update-ref -d "$_MS_PEER_REF" 2>/dev/null || true

@@ -2,7 +2,8 @@ name: license-sync
 # Canonical license-content sync (critical.md § 7). Deployed to every repository
 # of the Rights Holder that carries critical.md. Before a PR merges to main the
 # guard job verifies LICENSE is byte-for-byte canonical; on a merge to main (and
-# weekly) the sync job opens an integration PR when canonical content has moved.
+# weekly) the sync job maintains ONE rolling branch (`license-sync/canonical`)
+# and upserts a single integration PR when canonical content has moved.
 # Uses only each repository's GITHUB_TOKEN — no cross-repo secrets required.
 on:
   pull_request:
@@ -13,6 +14,10 @@ on:
     - cron: "23 6 * * 1"
   workflow_dispatch:
 
+concurrency:
+  group: license-sync-${{ github.repository }}-${{ github.event_name }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
@@ -22,6 +27,7 @@ jobs:
     # validates those. The byte gate applies to every receiving repository.
     if: github.event_name == 'pull_request' && github.repository != 'nbiish/license-for-all-works'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 # zizmor: ignore[artipacked] orphan gitlinks make persist-credentials:false fail checkout
 
@@ -77,6 +83,7 @@ jobs:
   sync:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
       pull-requests: write
@@ -91,33 +98,79 @@ jobs:
             curl -fsSL "$base/$f" -o "/tmp/canonical/$f"
           done
 
-      - name: Detect drift
-        id: drift
-        run: |
-          changed=""
-          for f in LICENSE critical.md LICENSE-OPEN-FAIR-SHARE.md CONTRIBUTING-OPEN.md; do
-            if ! cmp -s "/tmp/canonical/$f" "$f"; then
-              changed="$changed $f"
-            fi
-          done
-          echo "changed=$changed" >> "$GITHUB_OUTPUT"
-          echo "Drifted files:$changed"
-
-      - name: Open integration PR
-        if: steps.drift.outputs.changed != ''
+      - name: Detect drift and upsert single rolling integration PR
         env:
           GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
+          set -euo pipefail
+          CANONICAL_FILES=(LICENSE critical.md LICENSE-OPEN-FAIR-SHARE.md CONTRIBUTING-OPEN.md)
+          drifted=()
+          for f in "${CANONICAL_FILES[@]}"; do
+            if ! cmp -s "/tmp/canonical/$f" "$f"; then
+              drifted+=("$f")
+            fi
+          done
+          if [ "${#drifted[@]}" -eq 0 ]; then
+            echo "All canonical license files are up to date."
+            exit 0
+          fi
+
+          branch="license-sync/canonical"
           git config user.name "license-sync[bot]"
           git config user.email "license-sync[bot]@users.noreply.github.com"
-          branch="license-sync/$(date -u +%Y%m%d-%H%M%S)"
-          git checkout -b "$branch"
-          for f in ${{ steps.drift.outputs.changed }}; do
+
+          # Fetch existing rolling branch if present so --force-with-lease verifies lease atomically.
+          has_remote=0
+          if git fetch origin "refs/heads/${branch}:refs/remotes/origin/${branch}" 2>/dev/null; then
+            has_remote=1
+          fi
+
+          git checkout -B "$branch" HEAD
+          for f in "${drifted[@]}"; do
             cp "/tmp/canonical/$f" "$f"
           done
-          git add ${{ steps.drift.outputs.changed }}
+          git add -- "${drifted[@]}"
+          if git diff --cached --quiet; then
+            echo "No effective changes to commit."
+            exit 0
+          fi
           git commit -m "chore(license): sync canonical license from license-for-all-works"
-          git push origin "$branch"
-          gh pr create --base main --head "$branch" \
-            --title "chore(license): sync canonical license from license-for-all-works" \
-            --body "Automated license-content sync from \`nbiish/license-for-all-works\` (trigger: ${{ github.event_name }}). Files integrated:${{ steps.drift.outputs.changed }}. LICENSE is byte-identical to canonical; correct any declaration mismatches reported by the license-sync check before merging (critical.md § 7)."
+
+          # Skip pushing when origin/license-sync/canonical already holds identical canonical file blobs.
+          need_push=1
+          if [ "$has_remote" -eq 1 ]; then
+            same=1
+            for f in "${CANONICAL_FILES[@]}"; do
+              if ! git diff --quiet "origin/${branch}" HEAD -- "$f"; then
+                same=0
+                break
+              fi
+            done
+            if [ "$same" -eq 1 ]; then
+              need_push=0
+              echo "Rolling branch ${branch} already matches canonical license content."
+            fi
+          fi
+
+          if [ "$need_push" -eq 1 ]; then
+            if [ "$has_remote" -eq 1 ]; then
+              git push --force-with-lease="refs/heads/${branch}" origin "$branch"
+            else
+              git push origin "$branch"
+            fi
+          fi
+
+          files_list="${drifted[*]}"
+          pr_body="Automated license-content sync from \`nbiish/license-for-all-works\` (trigger: ${EVENT_NAME}). Files integrated: ${files_list}. LICENSE is byte-identical to canonical; correct any declaration mismatches reported by the license-sync check before merging (critical.md § 7)."
+          existing_pr="$(gh pr list --base main --head "$branch" --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$existing_pr" ]; then
+            gh pr edit "$existing_pr" \
+              --title "chore(license): sync canonical license from license-for-all-works" \
+              --body "$pr_body"
+            echo "Updated existing rolling license-sync PR #${existing_pr}."
+          else
+            gh pr create --base main --head "$branch" \
+              --title "chore(license): sync canonical license from license-for-all-works" \
+              --body "$pr_body"
+          fi

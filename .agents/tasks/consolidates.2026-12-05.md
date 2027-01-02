@@ -4,32 +4,21 @@ schema: consolidates.{naming}.md
 engine: deterministic-rollup
 folder: tasks
 period: 2026-12+
-records_consolidated: 15
-consolidated_at: 2026-12-30T06:41:00.924040+00:00
+records_consolidated: 4
+consolidated_at: 2027-01-02T06:19:42.907151+00:00
 sources:
-  - consolidates.2026-12-03.md
-  - 2026-12-22-23-context-log-and-guidance.md
-  - 2026-12-23-02-context-compiler-v2.md
-  - 2026-12-23-22-consolidate-v2-sweep.md
-  - 2026-12-24-19-enterprise-security-owasp-ci-pipeline.md
-  - 2026-12-24-19-evergreen-symbol-liveness.md
-  - 2026-12-25-03-rules-sync-refresher-brace.md
-  - 2026-12-25-23-close-fleet-merge-distribute.md
-  - 2026-12-25-23-github-actions-sha-comments.md
-  - 2026-12-26-20-sim-crsi-review.md
-  - 2026-12-27-19-sim-hit-render-budget.md
-  - 2026-12-27-20-sim-enforcement.md
-  - 2026-12-28-05-rpa-sim-precision-and-plans.md
-  - 2026-12-29-03-airpa-rename.md
-  - 2026-12-29-22-lane0-fleet-ci-sim-hotfix.md
+  - consolidates.2026-12-04.md
+  - 2026-12-30-01-agents-single-main-and-hermes-cleanup.md
+  - 2026-12-30-02-lane2-sim-v2-signed-waivers-airpa.md
+  - 2026-12-30-06-final-multi-agent-collective-upgrade.md
 ---
 
 # Digest — `.agents/tasks`, 2026-12+
 
-This digest replaces 15 record(s) from 2026-12+. Each one is recoverable from
+This digest replaces 4 record(s) from 2026-12+. Each one is recoverable from
 git history; the `sources:` list above names them exactly.
-Deterministic rollup of 15 record(s) from `.agents/tasks` (period `2026-12+`).
-Generated directly from source structure with zero LLM calls; demoted 3 stale-anchor item(s) to Cold Archive.
+Deterministic rollup of 4 record(s) from `.agents/tasks` (period `2026-12+`).
+Generated directly from source structure with zero LLM calls.
 
 ## Accomplished
 - R7: AGENTS.md now integrates the ainish-rag context-injection system — an agent reads the contract, makes one tool call, and receives an engineered injection combining Elephant (session-aware) and Goldfish (stateless) additions, with a real model chain and a genuine offline floor; a follow-up pinned the chain explicitly, carried by ainish-rag rather than local-router's shared fallback content.
@@ -142,6 +131,8 @@ Generated directly from source structure with zero LLM calls; demoted 3 stale-an
 - Task: Close merge and fleet distribution records | status: done | branch: docs/close-fleet-merge-distribute | plan: .agents/plans/2026-12-25-23-close-fleet-merge-distribute.md | objective: Record that remaining PRs landed on `main` and that enrolled Mac/Windows/WSL repos received the suite. (`2026-12-25-23-close-fleet-merge-distribute.md`)
 - Task: Land GitHub Action SHA bumps with matching version comments | status: done | branch: chore/github-actions-sha-comments | plan: .agents/plans/2026-12-25-23-github-actions-sha-comments.md | objective: Replace Dependabot PR #80 with SHA pins whose version comments match the tagged commits, then distribute. (`2026-12-25-23-github-actions-sha-comments.md`)
 - Task: Review SIM/CRSI paper and add a memory schema | status: done | branch: docs/sim-crsi-review | plan: .agents/plans/2026-12-26-23-deterministic-rpa-context.md (supersedes 2026-12-26-20-sim-crsi-review.md for pass 2) | objective: Intake arXiv 2611.18856 with Docling, write a review dossier, add a deterministic SIM-shaped memory schema without restoring the LLM learn loop, then (pass 2) i (`2026-12-26-20-sim-crsi-review.md`)
+- Task: Lane 2 — Signed sim/v2, Locking, Audited Waivers, Research Semantics, Pareto Bench Gate & aiRPA Wrap-Up | status: done | branch: feat/lane2-sim-v2-signed-waivers-airpa | plan: .agents/plans/2026-12-30-02-lane2-sim-v2-signed-waivers-airpa.md | objective: Implement Lane 2 of the Masters Council synthesis plan (FIPS 204 ML-DSA-65 signed sim/v2, O_EXCL locking, explicit sim-migrate, audited CloseHarnessEdit waivers (`2026-12-30-02-lane2-sim-v2-signed-waivers-airpa.md`)
+- Task: Final Multi-Agent Collective Upgrade (PR #99) | status: done | branch: feat/final-multi-agent-collective-upgrade | plan: .agents/plans/2026-12-30-06-final-multi-agent-collective-upgrade.md | objective: Implement the Final 9-Master Council Multi-Agent Collective Upgrade (Google EGM multi-lens Goldfish packet + drift + synthesis validator, operator sim-promote-l (`2026-12-30-06-final-multi-agent-collective-upgrade.md`)
 
 ## Unfinished
 - R20: two items left out of scope on purpose — .agents/rag/ keeps its name in the tree, and llms.txt still documents the engine in detail; the operator scoped the work to the flagged contract section, and both items are recorded in the suggestions file.
@@ -196,6 +187,7 @@ Generated directly from source structure with zero LLM calls; demoted 3 stale-an
 - Task: High-Precision RPA Context Architecture, SIM Precision Slice, and Cross-Agent Synthesis Plan | status: done (branch:feat/rpa-sim-precision-and-plans; PR #89 updated onto origin/main 5ede3db89 with PR #88 decisions folded in; ready for human review after Lane 0 PR | branch: feat/rpa-sim-precision-and-plans | plan: .agents/plans/2026-12-28-05-rpa-sim-precision-architecture.md | objective: Review arXiv:2611.18856v2 plus 14 relative citations and all waiting PRs (#84-#88), author an RPA-blocks master architecture plan, ship a non-conflicting precis (`2026-12-28-05-rpa-sim-precision-and-plans.md`)
 - Task: Rename distributed aiRPC skill to aiRPA | status: done (branch:chore/airpa-rename; PR pending) | branch: chore/airpa-rename | plan: .agents/plans/2026-12-26-23-deterministic-rpa-context.md (todo `airpa-rename`); .agents/plans/2026-12-27-19-sim-crsi-comprehensive-review.md (todo `docs-and-air | objective: Operator-confirmed verbiage correction — RPA (robot process automation), never RPC — applied to the distributed skill, its live references, memory/task records, (`2026-12-29-03-airpa-rename.md`)
 - Task: Lane 0 Hotfix — Fleet-Safe OpSec SIM Gate, Fail-Closed Contract Check, aiRPC Sweep, and P1 Hygiene | status: done (branch:fix/lane0-fleet-ci-sim-contract; PR pending human review) | branch: fix/lane0-fleet-ci-sim-contract | plan: .agents/plans/2026-12-29-22-lane0-fleet-ci-sim-hotfix.md | objective: Patch live fleet-breaking opsec-pr-gate.yml step, fix fail-open & dead invalid-SIM bugs in verify.py, sweep retired aiRPC packs in consumer repos, and restore S (`2026-12-29-22-lane0-fleet-ci-sim-hotfix.md`)
+- Task: Single-Main Iterative PR Lifecycle in AGENTS.md & Non-Deterministic Hermes Context Cleanup | status: done (branch:chore/agents-single-main-and-hermes-cleanup; ready PR pending operator merge approval) | branch: chore/agents-single-main-and-hermes-cleanup | plan: .agents/plans/2026-12-30-01-agents-single-main-and-hermes-cleanup.md | objective: Update AGENTS.md (<=160 lines) and templates/worktree-merge.md to eliminate hanging PRs and stale worktrees across iterative chats, add local sibling-worktree o (`2026-12-30-01-agents-single-main-and-hermes-cleanup.md`)
 
 ## Insights
 - R7: HTTP 200 does not mean the pinned model answered — an unknown id resolves through the router's generic fallback chain and still returns 200, hence driver_model_matches; step 1 must be expect_any because it is the shared chain head, or every call reports a false mismatch.
@@ -334,18 +326,7 @@ Generated directly from source structure with zero LLM calls; demoted 3 stale-an
 - [STALE-REF: missing symbol _digest_path] Background `context-consolidate` passes interleaving with manual runs in the same folder: one clobbered `DIGEST-suggestions-01.md` mid-task (reconciled manually); another interleaved via `_digest_path`'s next-index naming in comms. Same failure twice on 2026-11-21 (2026-11-21-15-consolidate-suggestions-2026-11.md, 2026-11-21-16-consolidate-comms-2026-11.md).
 
 ## Source Index
-- `consolidates.2026-12-03.md`
-- `2026-12-22-23-context-log-and-guidance.md`
-- `2026-12-23-02-context-compiler-v2.md`
-- `2026-12-23-22-consolidate-v2-sweep.md`
-- `2026-12-24-19-enterprise-security-owasp-ci-pipeline.md`
-- `2026-12-24-19-evergreen-symbol-liveness.md`
-- `2026-12-25-03-rules-sync-refresher-brace.md`
-- `2026-12-25-23-close-fleet-merge-distribute.md`
-- `2026-12-25-23-github-actions-sha-comments.md`
-- `2026-12-26-20-sim-crsi-review.md`
-- `2026-12-27-19-sim-hit-render-budget.md`
-- `2026-12-27-20-sim-enforcement.md`
-- `2026-12-28-05-rpa-sim-precision-and-plans.md`
-- `2026-12-29-03-airpa-rename.md`
-- `2026-12-29-22-lane0-fleet-ci-sim-hotfix.md`
+- `consolidates.2026-12-04.md`
+- `2026-12-30-01-agents-single-main-and-hermes-cleanup.md`
+- `2026-12-30-02-lane2-sim-v2-signed-waivers-airpa.md`
+- `2026-12-30-06-final-multi-agent-collective-upgrade.md`

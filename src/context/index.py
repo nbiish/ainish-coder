@@ -49,6 +49,7 @@ COORD_FOLDERS = ("memories", "comms", "tasks", "plans", "suggestions")
 
 _SKIP_PARTS = frozenset({
     ".git",
+    ".worktrees",
     "node_modules",
     "target",
     "__pycache__",

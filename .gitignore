@@ -226,3 +226,7 @@ bin/ainish-rag.native.exe
 
 # Deployment smoke sandbox (created by 'ainish-coder --rules test'); never tracked.
 /test/
+
+# Defense-in-depth containment for any legacy repo-local worktree directories
+/.worktrees/
+

@@ -4,32 +4,20 @@ schema: consolidates.{naming}.md
 engine: deterministic-rollup
 folder: plans
 period: 2026-12+
-records_consolidated: 16
-consolidated_at: 2026-12-30T06:41:00.940929+00:00
+records_consolidated: 4
+consolidated_at: 2027-01-02T06:19:42.922310+00:00
 sources:
-  - consolidates.2026-12-04.md
-  - 2026-12-22-23-context-log-and-guidance.md
-  - 2026-12-23-02-context-compiler-v2.md
-  - 2026-12-23-22-consolidate-v2-sweep.md
-  - 2026-12-24-19-enterprise-security-owasp-ci-pipeline.md
-  - 2026-12-24-19-evergreen-symbol-liveness.md
-  - 2026-12-25-03-rules-sync-refresher-brace.md
-  - 2026-12-25-23-close-fleet-merge-distribute.md
-  - 2026-12-25-23-github-actions-sha-comments.md
-  - 2026-12-26-20-sim-crsi-review.md
-  - 2026-12-26-23-deterministic-rpa-context.md
-  - 2026-12-27-19-sim-crsi-comprehensive-review.md
-  - 2026-12-27-19-sim-hit-render-budget.md
-  - 2026-12-28-05-cross-agent-sim-rpa-synthesis.md
-  - 2026-12-28-05-rpa-sim-precision-architecture.md
-  - 2026-12-29-22-lane0-fleet-ci-sim-hotfix.md
+  - consolidates.2026-12-05.md
+  - 2026-12-30-01-agents-single-main-and-hermes-cleanup.md
+  - 2026-12-30-02-lane2-sim-v2-signed-waivers-airpa.md
+  - 2026-12-30-06-final-multi-agent-collective-upgrade.md
 ---
 
 # Digest — `.agents/plans`, 2026-12+
 
-This digest replaces 16 record(s) from 2026-12+. Each one is recoverable from
+This digest replaces 4 record(s) from 2026-12+. Each one is recoverable from
 git history; the `sources:` list above names them exactly.
-Deterministic rollup of 16 record(s) from `.agents/plans` (period `2026-12+`).
+Deterministic rollup of 4 record(s) from `.agents/plans` (period `2026-12+`).
 Generated directly from source structure with zero LLM calls.
 
 ## Accomplished
@@ -65,6 +53,9 @@ Generated directly from source structure with zero LLM calls.
 - Plan: Land Dependabot GitHub Action SHA bumps with matching version comments | status: done | todos: 3 done / 0 open | branch: `chore/github-actions-sha-comments` | task: `.agents/tasks/2026-12-25-23-github-actions-sha-comments.md` | Dependabot PR #80 updates nine GitHub Action SHAs, but CI fails zizmor `ref-version-mismatch` and several comments still name the previous major. The operator a (`2026-12-25-23-github-actions-sha-comments.md`)
 - Plan: High-Precision RPA Context Architecture & Relative-Citation SIM Integration | status: done | todos: 7 done / 0 open | branch: `feat/rpa-sim-precision-and-plans` | task: `.agents/tasks/2026-12-28-05-rpa-sim-precision-and-plans.md` | Prior passes completed the Docling intake of *Self-Improvement Memory Enables Continual Recursive Self-Improvement* (`arXiv:2611.18856v2`) and landed an initial (`2026-12-28-05-rpa-sim-precision-architecture.md`)
 - Plan: Lane 0 Hotfix — Fleet-Safe OpSec SIM Gate, Fail-Closed Contract Check, aiRPC Sweep, and P1 Hygiene | status: done | todos: 4 done / 0 open | branch: `fix/lane0-fleet-ci-sim-contract` | task: `.agents/tasks/2026-12-29-22-lane0-fleet-ci-sim-hotfix.md` | Following the merge of PR #87 (`c8bd15bc0`) and PR #95 (`5ede3db89`), four concrete operational defects are live on `main`: (1) `.github/workflows/opsec-pr-gate (`2026-12-29-22-lane0-fleet-ci-sim-hotfix.md`)
+- Plan: Single-Main Iterative PR Lifecycle in AGENTS.md & Non-Deterministic Hermes Context Cleanup | status: done | todos: 4 done / 0 open | branch: `chore/agents-single-main-and-hermes-cleanup` | task: `.agents/tasks/2026-12-30-01-agents-single-main-and-hermes-cleanup.md` | Two operational defects remain on `main` (`b4f78950e`) after merging Lane 0 PR #96 and Lane 1 PR #89: (`2026-12-30-01-agents-single-main-and-hermes-cleanup.md`)
+- Plan: Lane 2 — Signed `sim/v2`, Locking, Audited Waivers, Research Semantics, Pareto Bench Gate & `aiRPA` Wrap-Up | status: done | todos: 6 done / 0 open | branch: `feat/lane2-sim-v2-signed-waivers-airpa` | task: `.agents/tasks/2026-12-30-02-lane2-sim-v2-signed-waivers-airpa.md` | With Lane 0 (PR #96), Lane 1 (PR #89), and the `AGENTS.md` + Hermes cleanup PR (#97) merged to `main` (`d7151812c`) and synced across all 27 enrolled repos, Lan (`2026-12-30-02-lane2-sim-v2-signed-waivers-airpa.md`)
+- Plan: Final Multi-Agent Collective Upgrade (Google EGM Multi-Lens Swarm + Signed SIM v2 + Fleet CI + Repo Hygiene) | status: done | todos: 6 done / 0 open | branch: `feat/final-multi-agent-collective-upgrade` | task: `.agents/tasks/2026-12-30-06-final-multi-agent-collective-upgrade.md` | PRs #84–#87, #89, #95–#98 established the deterministic Context Compiler v2, signed `ainish-rag/sim/v2` primitives, audited `CloseHarnessEdit` waivers, Harmony (`2026-12-30-06-final-multi-agent-collective-upgrade.md`)
 
 ## Unfinished
 - Fleet-sync reliability plan - 2026-11-21-00-fleet-sync-reliability.md (status ready, branch feat/fleet-sync-reliability, worktree ~/code/ainish-coder, task record .agents/tasks/2026-11-21-00-fleet-sync-reliability.md): requirements only, nothing implemented (also recorded as unstarted with 0 branch commits at 2026-11-21-05's writing; its watcher defects were folded into T6 of 2026-11-21-05, but no source states the plan is otherwise complete). Goals: per-repo scheduling so a failing repo backs off independently and every repo in links.txt is attempted each cycle; quarantine after `--quarantine-after N` consecutive failures (default 5) with a long retry interval, surfaced in `--status`; edit quiet period (skip a repo edited within the window; prove by touching a file and confirming no auto-commit that cycle); replace the real-index `git add -A` in the auto-commit path with the temp-index plumbing `_ms_wip_snapshot` so a concurrent commit cannot hit index.lock; honest watch.state (atomic write of pid, started, per-repo last_outcome + consecutive_failures); `--auto-commit` authors as `Nanoboozhoo - embodied by {machine}`. Todos T1-T4 recorded unchecked. Files: src/machine_watch.sh (cycle loop, `_mw_ssh_health`, state writer, launchd unit), src/machine_sync.sh (`--auto-commit` block ~L1095; `_ms_wip_snapshot`). Companion plan: .agents/plans/2026-11-21-00-local-router-sync.md for the repo-specific local-router failure. Non-goals: fixing ainish-coder's unrelated histories (operator decision which history to keep), sync speed, bundle transport change. Constraints: peers may run older ainish-coder; PowerShell on Windows (no `&&`, no `>/dev/null` remotely); operator identity never for machine commits; fail closed on claims. Rejected alternatives: timer restart (hides starvation), dropping local-router from links.txt (symptom not defect), disabling `--auto-commit` everywhere (loses the only unattended path for uncommitted work). Risks: quarantine hiding a recoverable repo (long-interval retry; `--status` names quarantined prominently); quiet period delaying legit sync (seconds, not minutes; next cycle catches up); identity change breaking author-matching consumers (grep author assertions before merge - contract requirement, not preference).
@@ -120,19 +111,7 @@ Generated directly from source structure with zero LLM calls.
 - [STALE-REF: missing src/rag/src/wiki.rs] Obsidian-native wiki (consolidates.2026-11-01.md, source 2026-11-11-rag-obsidian-wiki.plan.md, status implementing): nothing marked done. Scope: YAML frontmatter + `[[wikilinks]]` + tags/aliases + `## Related` + one-time `.obsidian/` config across both engines (src/rag/src/wiki.rs `WikiGenerator` and rag.py's six `.agents/wiki` paths), a prerequisite teaching `build_wiki_graph` the `[[...]]` syntax, and decision-driven salience. Blockers: both decisions-capable models (openrouter/jev-1.14, zenmux/jev-1.14) return 401 "User not found" / 403 `payg` despite keys in PQC; AGENTS.md is at 118/120 lines so any new rule must reclaim space first. ledger.md/ledger.sig must remain untouched.
 
 ## Source Index
-- `consolidates.2026-12-04.md`
-- `2026-12-22-23-context-log-and-guidance.md`
-- `2026-12-23-02-context-compiler-v2.md`
-- `2026-12-23-22-consolidate-v2-sweep.md`
-- `2026-12-24-19-enterprise-security-owasp-ci-pipeline.md`
-- `2026-12-24-19-evergreen-symbol-liveness.md`
-- `2026-12-25-03-rules-sync-refresher-brace.md`
-- `2026-12-25-23-close-fleet-merge-distribute.md`
-- `2026-12-25-23-github-actions-sha-comments.md`
-- `2026-12-26-20-sim-crsi-review.md`
-- `2026-12-26-23-deterministic-rpa-context.md`
-- `2026-12-27-19-sim-crsi-comprehensive-review.md`
-- `2026-12-27-19-sim-hit-render-budget.md`
-- `2026-12-28-05-cross-agent-sim-rpa-synthesis.md`
-- `2026-12-28-05-rpa-sim-precision-architecture.md`
-- `2026-12-29-22-lane0-fleet-ci-sim-hotfix.md`
+- `consolidates.2026-12-05.md`
+- `2026-12-30-01-agents-single-main-and-hermes-cleanup.md`
+- `2026-12-30-02-lane2-sim-v2-signed-waivers-airpa.md`
+- `2026-12-30-06-final-multi-agent-collective-upgrade.md`

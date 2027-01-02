@@ -2,7 +2,7 @@
   "aliases": {},
   "carried_from": {},
   "format": "ainish-rag/sim/v2",
-  "next_id": 10,
+  "next_id": 11,
   "problems": [
     {
       "attempts": [
@@ -522,6 +522,72 @@
       ],
       "id": "P9",
       "name": "Distributable skill payload lacked a security-hardened TailRemote remote desktop skill for federated cross-machine work",
+      "opened_round": 1,
+      "status": "active"
+    },
+    {
+      "attempts": [
+        {
+          "accepted": true,
+          "benchmark": "unittest 187/187; test-pqc-dist 544/544; test-machine-sync 114/114; test-machine-watch 47/47; bench-context --compare-baseline",
+          "domain": "fleet-governance",
+          "files": [
+            "AGENTS.md",
+            "llms.txt",
+            ".agents/llms.txt",
+            ".agents/templates/worktree-merge.md",
+            "bin/ainish-coder",
+            "bin/security_gate.py",
+            ".gitignore",
+            "src/context/index.py",
+            "src/context/scaffold.py",
+            "src/context/invariants.py",
+            "src/context/verify.py",
+            "src/context/collective.py",
+            "src/context/engine.py",
+            "src/machine_sync.sh",
+            "src/machine_watch.sh",
+            "src/machine_link.sh",
+            "src/deploy_rules_sync.sh",
+            "src/skills_selection.sh",
+            "src/deploy_agents.sh",
+            ".github/workflows/license-sync.yml"
+          ],
+          "fixed": [
+            "agents-md-160-lines-single-lane",
+            "worktree-merge-deployed",
+            "option-a-managed-worktree-container",
+            "zero-two-peer-branch-resurrection",
+            "linked-worktree-rules-refused",
+            "backup-ring-capped",
+            "rolling-license-sync-branch",
+            "pareto-and-all-tests-green"
+          ],
+          "harness_generation": 0,
+          "missed": [],
+          "module": "rules_distribution",
+          "passed": 8,
+          "policy": "deterministic-v2",
+          "predicted": [
+            "agents-md-160-lines-single-lane",
+            "worktree-merge-deployed",
+            "option-a-managed-worktree-container",
+            "zero-two-peer-branch-resurrection",
+            "linked-worktree-rules-refused",
+            "backup-ring-capped",
+            "rolling-license-sync-branch",
+            "pareto-and-all-tests-green"
+          ],
+          "rationale": "5-Master Council 2-round deliberation (5-0 unanimous on V1-V7) proved nested .worktrees/ exposes **/.agents/skills to third-party harness auto-discovery (llms.txt:142), watcher --branches resurrected deleted branches across peers within 30s, deploy_rules_sync enrolled disposable worktrees, _backup_agents_copy had zero retention cap, and license-sync.yml spawned 33 timestamped branches.",
+          "recorded_at": "2027-01-02T06:18:00Z",
+          "round": 1,
+          "total": 8,
+          "transfer_class": "reused_with_adaptation",
+          "what": "Enforce single-lane Step N -> N+1 iteration in AGENTS.md (160/160 lines) and deploy templates/worktree-merge.md; route worktrees to managed external state dir (~/.local/state/ainish-coder/worktrees/) with defense-in-depth /.worktrees/ skip-lists across .gitignore and 4 walkers; add WORKTREE_HYGIENE, STALE_MERGED_RECORD, and fail-closed cleanup --sweep; drop --branches from machine_watch/machine_link and add two-stage ancestry+squash non-resurrection in machine_sync; block linked-worktree/temp enrollment in deploy_rules_sync/skills_selection; dedup+cap deploy_agents backups; switch license-sync.yml to rolling branch; close PR #101 records and consolidate .agents/"
+        }
+      ],
+      "id": "P10",
+      "name": "Sibling worktree sprawl, zombie branch resurrection via watcher --branches, unguarded worktree/temp enrollment, unbounded AGENTS.md backups, and timestamped license-sync branches caused persistent multi-lane buildup",
       "opened_round": 1,
       "status": "active"
     }

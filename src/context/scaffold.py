@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 _SKIP_PARTS = frozenset({
     ".git",
+    ".worktrees",
     "node_modules",
     "target",
     "__pycache__",

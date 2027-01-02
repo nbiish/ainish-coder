@@ -409,6 +409,65 @@ class TestSimWaiversAndV2Verify(unittest.TestCase):
             pkt = ctx_verify.build_review_packet(root, mode="diff", base_ref="main", budget=1400)
             self.assertIn("tampered or invalid", ctx_verify.render_review_packet_text(pkt))
 
+    def test_diff_hygiene_blocks_staged_dot_worktrees_gitlink(self) -> None:
+        hyg = ctx_verify._check_diff_hygiene("", [".worktrees/wt-1", "src/app.py"])
+        self.assertEqual(hyg["status"], "block")
+        self.assertTrue(any(".worktrees/wt-1" in h for h in hyg["blocking_hits"]), hyg)
+
+    def test_cleanup_sweep_removes_merged_wt_keeps_dirty_and_reports_squash_without_force_delete(self) -> None:
+        import engine
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            repo = base / "repo"
+            repo.mkdir()
+            _git(repo, "init", "-b", "main")
+            _git(repo, "config", "user.email", "t@t")
+            _git(repo, "config", "user.name", "t")
+            _git(repo, "config", "commit.gpgsign", "false")
+            _write(repo / "base.txt", "base\n")
+            _git(repo, "add", "-A")
+            _git(repo, "commit", "-m", "init")
+
+            # 1. Strictly merged branch + clean worktree -> MUST be removed by --sweep.
+            _git(repo, "checkout", "-b", "feat/merged")
+            _write(repo / "merged.txt", "merged\n")
+            _git(repo, "add", "-A")
+            _git(repo, "commit", "-m", "feat: merged")
+            _git(repo, "checkout", "main")
+            _git(repo, "merge", "--no-ff", "feat/merged", "-m", "Merge feat/merged")
+            wt_merged = base / "wt-merged"
+            _git(repo, "worktree", "add", str(wt_merged), "feat/merged")
+
+            # 2. Squash-merged branch (same net tree diff on main, NOT strict ancestor) -> report-only, NEVER auto -D.
+            _git(repo, "checkout", "-b", "feat/squashed")
+            _write(repo / "sq.txt", "squash-payload\n")
+            _git(repo, "add", "-A")
+            _git(repo, "commit", "-m", "feat: squashed")
+            _git(repo, "checkout", "main")
+            _git(repo, "merge", "--squash", "feat/squashed")
+            _git(repo, "commit", "-m", "feat: squashed (#2)")
+
+            # 3. Unmerged WIP branch + dirty worktree -> MUST survive untouched.
+            wt_dirty = base / "wt-dirty"
+            _git(repo, "worktree", "add", "-b", "feat/wip", str(wt_dirty), "main")
+            _write(wt_dirty / "wip.txt", "precious uncommitted\n")
+
+            rep = engine.run_cleanup(repo, sweep=True, dry_run=False, json_out=False)
+            self.assertTrue(rep["ok"], rep)
+            self.assertFalse(wt_merged.exists())
+            self.assertTrue(wt_dirty.exists())
+            self.assertIn("feat/merged", rep["deleted_merged_branches"])
+            self.assertIn("feat/squashed", rep["squash_absorbed_candidates"])
+            # Prove feat/squashed was NOT force-deleted automatically and feat/wip survived.
+            branches_out = subprocess.run(
+                ["git", "branch", "--format=%(refname:short)"],
+                cwd=str(repo), capture_output=True, text=True, check=True,
+            ).stdout.splitlines()
+            self.assertNotIn("feat/merged", branches_out)
+            self.assertIn("feat/squashed", branches_out)
+            self.assertIn("feat/wip", branches_out)
+
 
 if __name__ == "__main__":
     unittest.main()

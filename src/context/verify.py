@@ -280,11 +280,19 @@ def _check_plan_anchors(
 
 
 def _check_diff_hygiene(diff_text: str, changed_files: Sequence[str]) -> Dict[str, Any]:
-    """Scan added lines in unified diff for Trojan Source bidi overrides, secrets, and local path leaks."""
+    """Scan added lines in unified diff for Trojan Source bidi overrides, secrets, nested worktree gitlinks, and local path leaks."""
     bidi_hits: List[str] = []
     pattern_hits: List[str] = []
+    gitlink_hits: List[str] = []
     local_path_hits: List[str] = []
     cur_file = ""
+
+    for cf in changed_files:
+        norm = str(cf).replace("\\", "/")
+        while norm.startswith("./"):
+            norm = norm[2:]
+        if norm == ".worktrees" or norm.startswith(".worktrees/") or "/.worktrees/" in norm:
+            gitlink_hits.append(f"{norm}: nested .worktrees path/gitlink must never be staged or committed")
 
     for ln in (diff_text or "").splitlines():
         if ln.startswith("+++ b/"):
@@ -306,12 +314,15 @@ def _check_diff_hygiene(diff_text: str, changed_files: Sequence[str]) -> Dict[st
 
     dedup_bidi = list(dict.fromkeys(bidi_hits))[:6]
     dedup_pattern = list(dict.fromkeys(pattern_hits))[:6]
-    status = "block" if (dedup_bidi or dedup_pattern) else ("warn" if local_path_hits else "pass")
+    dedup_gitlink = list(dict.fromkeys(gitlink_hits))[:6]
+    blocking_all = dedup_bidi + dedup_pattern + dedup_gitlink
+    status = "block" if blocking_all else ("warn" if local_path_hits else "pass")
     return {
         "status": status,
         "bidi_hits": dedup_bidi,
         "secret_hits": dedup_pattern,
-        "blocking_hits": dedup_bidi + dedup_pattern,
+        "gitlink_hits": dedup_gitlink,
+        "blocking_hits": blocking_all,
         "local_path_hits": list(dict.fromkeys(local_path_hits))[:6],
         "changed_count": len(changed_files),
     }
@@ -615,13 +626,20 @@ def run_verify(
         live_paths = set(ctx_index.list_repo_files(root))
         idx_backend = ctx_idx.backend
 
-        # 1. GTS & Commitment Conflicts
+        # 1. GTS, Worktree Hygiene & Commitment Conflicts
+        wt_hygiene = invariants.inspect_worktree_hygiene(
+            root,
+            current_worktree=root,
+            current_branch=branch,
+            base_ref=base_ref,
+        )
         gts = invariants.evaluate_gts_state(
             root,
             branch=branch,
             head_commit=head_commit,
             dirty_count=dirty_count,
             target_paths=changed_files,
+            worktree_hygiene=wt_hygiene,
         )
         edit_blocker = next((b for b in gts["blocked"] if b["action"] == "edit"), None)
         gts_status = "block" if edit_blocker else "pass"
@@ -760,6 +778,27 @@ def run_verify(
             "reason": f"review DOX contract(s) after impl changes: {', '.join(dox_files[:3])}",
         })
 
+    wt_issues: List[str] = []
+    if wt_hygiene.get("merged_worktrees"):
+        wt_issues.append(f"{len(wt_hygiene['merged_worktrees'])} merged worktree(s) ready to sweep (`ainish-context cleanup --sweep`)")
+    if wt_hygiene.get("prunable_worktrees"):
+        wt_issues.append(f"{len(wt_hygiene['prunable_worktrees'])} prunable worktree(s)")
+    if wt_hygiene.get("other_active_worktrees") and not wt_hygiene.get("has_parallel_opt_in"):
+        wt_issues.append(
+            f"{len(wt_hygiene['other_active_worktrees'])} other active worktree(s) without `parallel: true` opt-in"
+        )
+    if wt_hygiene.get("merged_branches"):
+        wt_issues.append(f"{len(wt_hygiene['merged_branches'])} lingering merged local branch(es)")
+    if wt_hygiene.get("stale_merged_records"):
+        rec0 = wt_hygiene["stale_merged_records"][0]
+        wt_issues.append(
+            f"{len(wt_hygiene['stale_merged_records'])} stale merged-branch record(s) still open (e.g., `{rec0['source']}`)"
+        )
+    if not wt_hygiene.get("current_contained", True) and wt_hygiene.get("current_location_note"):
+        wt_issues.append(str(wt_hygiene["current_location_note"]))
+    for wissue in wt_issues:
+        warnings.append({"check": "worktree_hygiene", "reason": wissue})
+
     verdict = "block" if blocking else ("warn" if warnings else "pass")
     return {
         "format": VERIFY_FORMAT,
@@ -773,6 +812,11 @@ def run_verify(
         "warnings": warnings,
         "checks": {
             "gts_invariants": {"status": gts_status, "allowed": gts["allowed"], "blocked": gts["blocked"], "conflicts": gts["conflicts"]},
+            "worktree_hygiene": {
+                "status": "warn" if wt_issues else "pass",
+                **wt_hygiene,
+                "issues": wt_issues,
+            },
             "plan_anchors": anchors,
             "diff_scope": {"status": "warn" if out_of_scope else "pass", "out_of_scope": out_of_scope},
             "blast_radius": {

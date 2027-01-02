@@ -1,8 +1,8 @@
 # Self-Improvement Memory
 
 - format: `ainish-rag/sim/v2`
-- next_id: 10
-- problems: 9
+- next_id: 11
+- problems: 10
 
 This file is generated from `sim.json`. Do not edit it by hand.
 Memory belongs to the harness optimizer, not the task-solving policy.
@@ -214,3 +214,22 @@ Memory belongs to the harness optimizer, not the task-solving policy.
 - missed: (none)
 - passed/total: 5/5
 - provenance: domain=skills-distribution; benchmark=scripts/test-pqc-dist.sh; unittest; bench-context.py; security_gate.py; opsec-gate.mjs --pr; policy=deterministic-v2; harness_generation=0; recorded_at=2027-01-02T03:57:56Z
+
+## P10: Sibling worktree sprawl, zombie branch resurrection via watcher --branches, unguarded worktree/temp enrollment, unbounded AGENTS.md backups, and timestamped license-sync branches caused persistent multi-lane buildup
+
+- opened_round: 1
+- status: active
+- attempts: 1
+
+### Attempt 1 (round 1)
+
+- accepted: true
+- what: Enforce single-lane Step N -> N+1 iteration in AGENTS.md (160/160 lines) and deploy templates/worktree-merge.md; route worktrees to managed external state dir (~/.local/state/ainish-coder/worktrees/) with defense-in-depth /.worktrees/ skip-lists across .gitignore and 4 walkers; add WORKTREE_HYGIENE, STALE_MERGED_RECORD, and fail-closed cleanup --sweep; drop --branches from machine_watch/machine_link and add two-stage ancestry+squash non-resurrection in machine_sync; block linked-worktree/temp enrollment in deploy_rules_sync/skills_selection; dedup+cap deploy_agents backups; switch license-sync.yml to rolling branch; close PR #101 records and consolidate .agents/
+- rationale: 5-Master Council 2-round deliberation (5-0 unanimous on V1-V7) proved nested .worktrees/ exposes **/.agents/skills to third-party harness auto-discovery (llms.txt:142), watcher --branches resurrected deleted branches across peers within 30s, deploy_rules_sync enrolled disposable worktrees, _backup_agents_copy had zero retention cap, and license-sync.yml spawned 33 timestamped branches.
+- files: AGENTS.md, llms.txt, .agents/llms.txt, .agents/templates/worktree-merge.md, bin/ainish-coder, bin/security_gate.py, .gitignore, src/context/index.py, src/context/scaffold.py, src/context/invariants.py, src/context/verify.py, src/context/collective.py, src/context/engine.py, src/machine_sync.sh, src/machine_watch.sh, src/machine_link.sh, src/deploy_rules_sync.sh, src/skills_selection.sh, src/deploy_agents.sh, .github/workflows/license-sync.yml
+- predicted: agents-md-160-lines-single-lane, worktree-merge-deployed, option-a-managed-worktree-container, zero-two-peer-branch-resurrection, linked-worktree-rules-refused, backup-ring-capped, rolling-license-sync-branch, pareto-and-all-tests-green
+- fixed: agents-md-160-lines-single-lane, worktree-merge-deployed, option-a-managed-worktree-container, zero-two-peer-branch-resurrection, linked-worktree-rules-refused, backup-ring-capped, rolling-license-sync-branch, pareto-and-all-tests-green
+- missed: (none)
+- passed/total: 8/8
+- metadata: transfer_class=reused_with_adaptation; module=rules_distribution
+- provenance: domain=fleet-governance; benchmark=unittest 187/187; test-pqc-dist 544/544; test-machine-sync 114/114; test-machine-watch 47/47; bench-context --compare-baseline; policy=deterministic-v2; harness_generation=0; recorded_at=2027-01-02T06:18:00Z

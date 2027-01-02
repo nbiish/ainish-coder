@@ -3,8 +3,8 @@ title: Research & Intelligence
 aliases: ["research", "intelligence", "sources"]
 tags: [ainish/wiki/research, ainish/wiki/generated]
 up: "[[README]]"
-generated: 2026-12-30T06:41:38.535903+00:00
-source_commit: 6b3ed5eb1
+generated: 2027-01-02T06:21:23.401737+00:00
+source_commit: 8e0647b
 decision_source: structural
 ---
 # 05. Research & Intelligence — ainish-coder

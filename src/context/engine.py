@@ -1657,7 +1657,7 @@ Codebase components in `{repo_name}` communicate across well-defined interfaces 
 
 def is_ignored_path(p: Path) -> bool:
     s = str(p).replace("\\", "/")
-    for ig in ("/.git/", "/node_modules/", "/target/", "/.venv/", "/__pycache__/", "/.agents/rag/lancedb/", "/.scrolls"):
+    for ig in ("/.git/", "/.worktrees/", "/node_modules/", "/target/", "/.venv/", "/__pycache__/", "/.agents/rag/lancedb/", "/.scrolls"):
         if ig in s:
             return True
     return p.name.endswith((".lock", ".tmp", ".log"))
@@ -2702,51 +2702,276 @@ def print_completion(shell: str):
         print("        ForEach-Object { [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_) }")
         print("}")
 
-def run_cleanup(repo_root: Path, compact: bool = False, prune_days: int = 7, prune_worktrees: bool = True, delete_merged: bool = False, dry_run: bool = False) -> None:
-    print("=== ainish-context Database Maintenance & Worktree Hygiene ===")
-    rag_dir = repo_root / ".agents" / "rag"
+def _unlock_canonical_files_nonrecursive(worktree_path: Path) -> List[str]:
+    """Unlock ONLY the 4 regular canonical files inside a verified worktree — never recursive, never follows symlinks."""
+    unlocked: List[str] = []
+    wt_real = worktree_path.resolve()
+    canon_dir = wt_real / ".agents" / "canonical"
+    if not canon_dir.is_dir() or canon_dir.is_symlink():
+        return unlocked
+    for fname in invariants.CANONICAL_LOCKED_FILES:
+        fpath = canon_dir / fname
+        if fpath.is_symlink() or not fpath.is_file():
+            continue
+        try:
+            freal = fpath.resolve()
+            freal.relative_to(wt_real)
+        except Exception:
+            continue
+        if sys.platform == "darwin":
+            subprocess.run(["chflags", "nouchg", str(freal)], capture_output=True, stdin=subprocess.DEVNULL)
+        elif os.name != "nt" and shutil.which("chattr"):
+            subprocess.run(["chattr", "-i", str(freal)], capture_output=True, stdin=subprocess.DEVNULL)
+        try:
+            os.chmod(freal, 0o644)
+        except OSError:
+            pass
+        unlocked.append(str(freal))
+    return unlocked
+
+
+def _is_squash_absorbed_offline(repo_root: Path, base_ref: str, branch_sha: str) -> bool:
+    """Offline two-stage patch-id proof that `branch_sha`'s net tree diff already landed on `base_ref`."""
+    mb_res = subprocess.run(
+        ["git", "merge-base", base_ref, branch_sha],
+        cwd=str(repo_root), capture_output=True, text=True, stdin=subprocess.DEVNULL,
+    )
+    if mb_res.returncode != 0 or not mb_res.stdout.strip():
+        return False
+    mb = mb_res.stdout.strip()
+    tree_res = subprocess.run(
+        ["git", "rev-parse", f"{branch_sha}^{{tree}}"],
+        cwd=str(repo_root), capture_output=True, text=True, stdin=subprocess.DEVNULL,
+    )
+    if tree_res.returncode != 0 or not tree_res.stdout.strip():
+        return False
+    sq_res = subprocess.run(
+        ["git", "commit-tree", tree_res.stdout.strip(), "-p", mb, "-m", "_"],
+        cwd=str(repo_root), capture_output=True, text=True, stdin=subprocess.DEVNULL,
+    )
+    if sq_res.returncode != 0 or not sq_res.stdout.strip():
+        return False
+    ch_res = subprocess.run(
+        ["git", "cherry", base_ref, sq_res.stdout.strip()],
+        cwd=str(repo_root), capture_output=True, text=True, stdin=subprocess.DEVNULL,
+    )
+    if ch_res.returncode != 0:
+        return False
+    lines = [ln.strip() for ln in ch_res.stdout.splitlines() if ln.strip()]
+    return bool(lines) and all(ln.startswith("- ") for ln in lines)
+
+
+def run_cleanup(
+    repo_root: Path,
+    compact: bool = False,
+    prune_days: int = 7,
+    prune_worktrees: bool = True,
+    delete_merged: bool = False,
+    sweep: bool = False,
+    dry_run: bool = False,
+    json_out: bool = False,
+) -> Dict[str, Any]:
+    """Fail-closed maintenance and single-lane worktree/branch hygiene sweep."""
+    canonical_root = invariants.resolve_canonical_repo_root(repo_root)
+    cur_wt = resolve_worktree_root(repo_root)
+    report: Dict[str, Any] = {
+        "format": "ainish-coder/cleanup/v1",
+        "repo_root": str(canonical_root),
+        "dry_run": dry_run,
+        "sweep": sweep,
+        "ok": True,
+        "cleaned_tmp_files": 0,
+        "removed_worktrees": [],
+        "skipped_dirty_worktrees": [],
+        "deleted_merged_branches": [],
+        "merged_branch_candidates": [],
+        "squash_absorbed_candidates": [],
+        "unmerged_branches": [],
+        "stale_merged_records": [],
+        "pruned_remote_tracking": False,
+        "errors": [],
+    }
+    rag_dir = canonical_root / ".agents" / "rag"
     cleaned_files = 0
     if rag_dir.exists():
         for p in rag_dir.glob("*.tmp"):
             try:
-                p.unlink()
+                if not dry_run:
+                    p.unlink()
                 cleaned_files += 1
-            except Exception:
-                pass
-    print(f"  Removed {cleaned_files} temporary artifact files in {rag_dir}")
-    if compact:
-        # The LanceDB store is retired; `--compact` used to prune its fragments and WAL versions.
-        # Keep the flag accepted (callers and docs reference it) but say plainly that there is
-        # nothing left to compact, rather than reporting a fabricated "completed".
-        print("  LanceDB compaction: skipped (vector store retired 2026-11-12)")
-    if prune_worktrees or delete_merged:
-        try:
-            subprocess.run(["git", "worktree", "prune"], cwd=str(repo_root), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            cur_res = subprocess.run(["git", "branch", "--show-current"], cwd=str(repo_root), capture_output=True, text=True)
-            cur_branch = cur_res.stdout.strip() if cur_res.returncode == 0 else ""
-            res = subprocess.run(["git", "branch", "--merged", "main"], cwd=str(repo_root), capture_output=True, text=True)
-            merged_branches = [
-                b.strip().lstrip("*+").strip()
-                for b in res.stdout.splitlines()
-                if b.strip().lstrip("*+").strip() and b.strip().lstrip("*+").strip() not in ("main", "master", cur_branch)
-            ]
-            if not merged_branches:
-                print("  \033[32m[rag:worktrees]\033[0m Pruned stale git worktree metadata; 0 lingering merged branches detected.")
-            elif delete_merged:
-                if dry_run:
-                    print(f"  \033[36m[rag:worktrees:dry-run]\033[0m Would delete {len(merged_branches)} merged local branches: {', '.join(merged_branches)}")
-                else:
-                    deleted = []
-                    for b in merged_branches:
-                        d_res = subprocess.run(["git", "branch", "-d", b], cwd=str(repo_root), capture_output=True, text=True)
-                        if d_res.returncode == 0:
-                            deleted.append(b)
-                    print(f"  \033[32m[rag:worktrees]\033[0m Automatically deleted {len(deleted)} merged local branches: {', '.join(deleted)}")
+            except OSError as exc:
+                report["errors"].append(f"failed removing {p}: {exc}")
+    report["cleaned_tmp_files"] = cleaned_files
+
+    do_delete_merged = bool(delete_merged or sweep)
+    if prune_worktrees or do_delete_merged:
+        cur_res = subprocess.run(
+            ["git", "branch", "--show-current"],
+            cwd=str(cur_wt), capture_output=True, text=True, stdin=subprocess.DEVNULL,
+        )
+        cur_branch = cur_res.stdout.strip() if cur_res.returncode == 0 else ""
+
+        base_ref = ""
+        base_sha = ""
+        for cand in ("origin/main", "main", "origin/master", "master"):
+            r = subprocess.run(
+                ["git", "rev-parse", "--verify", cand],
+                cwd=str(canonical_root), capture_output=True, text=True, stdin=subprocess.DEVNULL,
+            )
+            if r.returncode == 0 and r.stdout.strip():
+                base_ref = cand
+                base_sha = r.stdout.strip()
+                break
+
+        if not base_ref:
+            report["errors"].append("could not resolve base ref (origin/main or main)")
+        else:
+            # 1. Inspect and optionally sweep clean, strictly-merged sibling worktrees.
+            hyg = invariants.inspect_worktree_hygiene(
+                canonical_root,
+                current_worktree=cur_wt,
+                current_branch=cur_branch,
+                base_ref=base_ref,
+            )
+            report["stale_merged_records"] = hyg.get("stale_merged_records") or []
+            for aw in hyg.get("other_active_worktrees") or []:
+                if aw.get("dirty"):
+                    report["skipped_dirty_worktrees"].append(aw)
+
+            if sweep:
+                for mw in hyg.get("merged_worktrees") or []:
+                    wt_abs = Path(mw["path"])
+                    if dry_run:
+                        report["removed_worktrees"].append({"path": str(wt_abs), "branch": mw["branch"], "planned": True})
+                        continue
+                    if wt_abs.is_symlink():
+                        report["errors"].append(f"refusing symlinked worktree path: {wt_abs}")
+                        continue
+                    _unlock_canonical_files_nonrecursive(wt_abs)
+                    rm_res = subprocess.run(
+                        ["git", "worktree", "remove", str(wt_abs)],
+                        cwd=str(canonical_root), capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                    )
+                    if rm_res.returncode == 0:
+                        report["removed_worktrees"].append({"path": str(wt_abs), "branch": mw["branch"]})
+                    else:
+                        report["errors"].append(
+                            f"git worktree remove {wt_abs} failed: {(rm_res.stderr or rm_res.stdout).strip()}"
+                        )
+
+            # 2. Prune worktree metadata (and remote-tracking refs on sweep).
+            if not dry_run:
+                pr_res = subprocess.run(
+                    ["git", "worktree", "prune"],
+                    cwd=str(canonical_root), capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                )
+                if pr_res.returncode != 0:
+                    report["errors"].append(f"git worktree prune failed: {(pr_res.stderr or '').strip()}")
+                if sweep:
+                    rem_res = subprocess.run(
+                        ["git", "remote", "get-url", "origin"],
+                        cwd=str(canonical_root), capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                    )
+                    if rem_res.returncode == 0 and rem_res.stdout.strip():
+                        fp_res = subprocess.run(
+                            ["git", "fetch", "origin", "--prune"],
+                            cwd=str(canonical_root), capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                        )
+                        report["pruned_remote_tracking"] = (fp_res.returncode == 0)
+
+            # 3. Recompute remaining worktree-checked-out branches before branch deletion.
+            wt_list_res = subprocess.run(
+                ["git", "worktree", "list", "--porcelain"],
+                cwd=str(canonical_root), capture_output=True, text=True, stdin=subprocess.DEVNULL,
+            )
+            checked_out: set = set()
+            if wt_list_res.returncode == 0:
+                for ln in wt_list_res.stdout.splitlines():
+                    if ln.startswith("branch refs/heads/"):
+                        checked_out.add(ln[len("branch refs/heads/"):].strip())
+
+            # 4. Classify every non-default local branch: strictly merged (`-d` safe) vs squash-absorbed (report only) vs unmerged.
+            all_res = subprocess.run(
+                ["git", "for-each-ref", "--format=%(refname:short)\t%(objectname)", "refs/heads/"],
+                cwd=str(canonical_root), capture_output=True, text=True, stdin=subprocess.DEVNULL,
+            )
+            if all_res.returncode != 0:
+                report["errors"].append(f"git for-each-ref failed: {(all_res.stderr or '').strip()}")
             else:
-                print(f"  \033[33m[rag:worktrees]\033[0m Pruned worktree metadata; merged branches ready for cleanup (use --delete-merged [--dry-run]): {', '.join(merged_branches)}")
-        except Exception:
-            pass
-    print("  Cleanup completed successfully.\n")
+                merged_branches: List[str] = []
+                for ln in all_res.stdout.splitlines():
+                    if "\t" not in ln:
+                        continue
+                    bname, bsha = ln.split("\t", 1)
+                    bname, bsha = bname.strip(), bsha.strip()
+                    if not bname or bname in ("main", "master", cur_branch) or bname in checked_out:
+                        continue
+                    anc = subprocess.run(
+                        ["git", "merge-base", "--is-ancestor", bsha, base_sha],
+                        cwd=str(canonical_root), capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                    )
+                    if anc.returncode == 0:
+                        merged_branches.append(bname)
+                    elif _is_squash_absorbed_offline(canonical_root, base_ref, bsha):
+                        # Report-only: NEVER auto-`-D` unproven/squash branches without explicit operator confirmation.
+                        report["squash_absorbed_candidates"].append(bname)
+                    else:
+                        report["unmerged_branches"].append(bname)
+
+                report["merged_branch_candidates"] = merged_branches
+                if do_delete_merged and merged_branches:
+                    for b in merged_branches:
+                        if dry_run:
+                            continue
+                        d_res = subprocess.run(
+                            ["git", "branch", "-d", b],
+                            cwd=str(canonical_root), capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                        )
+                        if d_res.returncode == 0:
+                            report["deleted_merged_branches"].append(b)
+                        else:
+                            report["errors"].append(
+                                f"git branch -d {b} failed: {(d_res.stderr or d_res.stdout).strip()}"
+                            )
+
+    report["ok"] = len(report["errors"]) == 0
+    if json_out:
+        print(json.dumps(report, indent=2, sort_keys=True))
+    else:
+        print("=== ainish-context Database Maintenance & Worktree Hygiene ===")
+        print(f"  Removed {cleaned_files} temporary artifact files in {rag_dir}")
+        if compact:
+            print("  LanceDB compaction: skipped (vector store retired 2026-11-12)")
+        if report["removed_worktrees"]:
+            verb = "Would remove" if dry_run else "Removed"
+            names = ", ".join(w["branch"] for w in report["removed_worktrees"])
+            print(f"  \033[32m[rag:worktrees]\033[0m {verb} {len(report['removed_worktrees'])} clean merged worktree(s): {names}")
+        if report["skipped_dirty_worktrees"]:
+            names = ", ".join(w["branch"] for w in report["skipped_dirty_worktrees"])
+            print(f"  \033[33m[rag:worktrees]\033[0m Skipped dirty worktree(s) (inspect before removing): {names}")
+        if not report["merged_branch_candidates"]:
+            print("  \033[32m[rag:worktrees]\033[0m Pruned stale git worktree metadata; 0 lingering merged branches detected.")
+        elif do_delete_merged:
+            if dry_run:
+                print(f"  \033[36m[rag:worktrees:dry-run]\033[0m Would delete {len(report['merged_branch_candidates'])} merged local branches: {', '.join(report['merged_branch_candidates'])}")
+            else:
+                print(f"  \033[32m[rag:worktrees]\033[0m Deleted {len(report['deleted_merged_branches'])} merged local branches: {', '.join(report['deleted_merged_branches'])}")
+        else:
+            print(f"  \033[33m[rag:worktrees]\033[0m Pruned worktree metadata; merged branches ready for cleanup (use --sweep or --delete-merged [--dry-run]): {', '.join(report['merged_branch_candidates'])}")
+        if report["squash_absorbed_candidates"]:
+            print(f"  \033[33m[rag:worktrees]\033[0m Squash-absorbed branches (patch-equivalent to main; confirm with operator before manual -D): {', '.join(report['squash_absorbed_candidates'])}")
+        if report["stale_merged_records"]:
+            recs = ", ".join(r["source"] for r in report["stale_merged_records"][:4])
+            print(f"  \033[33m[rag:worktrees]\033[0m Stale merged-branch records still marked open: {recs}")
+        if report["errors"]:
+            for err in report["errors"]:
+                print(f"  \033[31m[rag:worktrees:error]\033[0m {err}", file=sys.stderr)
+        else:
+            print("  Cleanup completed successfully.\n")
+
+    if not report["ok"]:
+        raise SystemExit(1)
+    return report
 
 
 RE_CANARY = re.compile(
@@ -5247,11 +5472,29 @@ def render_orientation_section(
                 f"- active worktrees (reuse active PR branch; do not stack duplicate PRs): "
                 f"{', '.join(active_wts[:4])}" + (f" (+{len(active_wts) - 4})" if len(active_wts) > 4 else "")
             )
+            if branch in ("main", "master"):
+                for idx_p, p_line in enumerate(parts):
+                    if p_line.startswith("- branch:") and "-> cut worktree" in p_line:
+                        parts[idx_p] = p_line.replace("-> cut worktree", "-> reuse active worktree")
+                        break
         if merged_wts:
             parts.append(
                 f"- merged worktrees (ready to sweep): {', '.join(merged_wts[:4])}"
                 + (f" (+{len(merged_wts) - 4})" if len(merged_wts) > 4 else "")
             )
+        lingering_merged = [
+            b for b in sorted(merged_branches)
+            if b not in ("main", "master", branch)
+        ]
+        if lingering_merged:
+            parts.append(
+                f"- merged branches: {len(lingering_merged)} lingering (sweep via `ainish-context cleanup --sweep`)"
+            )
+    stale_merged_recs = invariants.find_stale_merged_records(repo_root, current_branch=branch)
+    if stale_merged_recs:
+        shown_sr = ", ".join(f"`{r['source']}`" for r in stale_merged_recs[:2])
+        more_sr = f" (+{len(stale_merged_recs) - 2})" if len(stale_merged_recs) > 2 else ""
+        parts.append(f"- stale merged records (close to `done` before Step N+1): {shown_sr}{more_sr}")
 
     # Compact .agents/ coordination folder census (zero LLM calls).
     folder_bits: List[str] = []
@@ -6163,8 +6406,25 @@ def folder_census(repo_root: Path, folder: str) -> Dict[str, Any]:
     out["originals"] = len(records)
     out["digest_files"] = sorted(digests)
     out["digests"] = len(digests)
-    out["protected"] = [p.name for p in records[:CONSOLIDATION_PROTECTED_NEWEST]]
-    candidates = records[CONSOLIDATION_PROTECTED_NEWEST:]
+    if folder == "suggestions":
+        # Resolved suggestions should roll up promptly instead of occupying hot slots.
+        live_recs: List[Path] = []
+        resolved_recs: List[Path] = []
+        for p in records:
+            try:
+                head_txt = "\n".join(p.read_text(encoding="utf-8", errors="replace").splitlines()[:20]).lower()
+            except OSError:
+                head_txt = ""
+            if re.search(r"(?m)^(?:- )?status:\s*(?:resolved|closed|superseded|retired)\b", head_txt):
+                resolved_recs.append(p)
+            else:
+                live_recs.append(p)
+        protected_paths = live_recs[:CONSOLIDATION_PROTECTED_NEWEST]
+        candidates = live_recs[CONSOLIDATION_PROTECTED_NEWEST:] + resolved_recs
+    else:
+        protected_paths = records[:CONSOLIDATION_PROTECTED_NEWEST]
+        candidates = records[CONSOLIDATION_PROTECTED_NEWEST:]
+    out["protected"] = [p.name for p in protected_paths]
     out["candidates"] = [p.name for p in candidates]
     grouped: Dict[str, List[str]] = {}
     for p in candidates:
@@ -7469,12 +7729,18 @@ def run_context_command(
     except Exception:
         dirty_count_cur = 0
     scaffold_cap = max(140, caps["scaffold"])
+    wt_hygiene_cur = invariants.inspect_worktree_hygiene(
+        repo_root,
+        current_worktree=Path(git_probe_cwd),
+        current_branch=branch_cur,
+    )
     gts = invariants.evaluate_gts_state(
         repo_root,
         branch=branch_cur,
         head_commit=commit,
         dirty_count=dirty_count_cur,
         target_paths=direct_paths,
+        worktree_hygiene=wt_hygiene_cur,
     )
     scaffold_text = scaffold.build_execution_scaffold(
         repo_root,
@@ -9438,12 +9704,14 @@ def main():
     eval_p.add_argument("--generate-patch", action="store_true", help="Generate AST-guided unified diff repair patch for git apply")
     eval_p.add_argument("--json", action="store_true")
 
-    cleanup_p = sub.add_parser("cleanup", help="Run database compaction, WAL version pruning, and worktree hygiene")
+    cleanup_p = sub.add_parser("cleanup", help="Run database compaction, WAL version pruning, and fail-closed worktree/branch hygiene")
     cleanup_p.add_argument("--compact", action="store_true", help="Compact LanceDB fragments")
     cleanup_p.add_argument("--prune-days", type=int, default=7, help="Prune WAL versions older than N days")
     cleanup_p.add_argument("--prune-worktrees", action="store_true", default=True, help="Prune stale git worktree metadata and detect merged branches")
-    cleanup_p.add_argument("--delete-merged", action="store_true", help="Automatically delete local branches already merged into main")
-    cleanup_p.add_argument("--dry-run", action="store_true", help="Preview branches slated for deletion without mutating refs")
+    cleanup_p.add_argument("--delete-merged", action="store_true", help="Delete local branches strictly merged into origin/main (-d only)")
+    cleanup_p.add_argument("--sweep", action="store_true", help="Unlock canonical files non-recursively, remove clean merged worktrees, delete strictly-merged branches (-d), and prune")
+    cleanup_p.add_argument("--dry-run", action="store_true", help="Preview worktrees and branches slated for cleanup without mutating state")
+    cleanup_p.add_argument("--json", action="store_true", help="Emit structured ainish-coder/cleanup/v1 JSON receipt")
 
     orient_p = sub.add_parser("orient", help="Subagent context injection primer")
     orient_p.add_argument("--inject", action="store_true", default=True, help="Format top architectural wiki sections into <ORIENT_PRIMER>")
@@ -9852,7 +10120,9 @@ def main():
             prune_days=args.prune_days,
             prune_worktrees=getattr(args, "prune_worktrees", True),
             delete_merged=getattr(args, "delete_merged", False),
+            sweep=getattr(args, "sweep", False),
             dry_run=getattr(args, "dry_run", False),
+            json_out=getattr(args, "json", False),
         )
 
     elif args.subcommand == "orient":
@@ -10718,7 +10988,7 @@ def _redact_check_file(repo_root: Path, path: Path) -> Tuple[Dict[str, Any], boo
     return report, bool(classes)
 
 
-_REDACT_SKIP_DIRS = {".git", "node_modules", "target", "__pycache__", ".venv", "venv"}
+_REDACT_SKIP_DIRS = {".git", ".worktrees", "node_modules", "target", "__pycache__", ".venv", "venv"}
 _REDACT_TEXT_EXTS = {".md", ".mdx", ".txt", ".rst", ".rs", ".py", ".ts", ".js", ".go", ".sh", ".json", ".yaml"}
 _REDACT_MAX_FILES = 5000
 

@@ -11,6 +11,7 @@ Templates for durable, reviewable planning artifacts. Templates are not always-o
   `.agents/plans/{date}-{HH}-{slug}.md`. Shape changes here propagate to every future plan.
 - `egm-design.md` is the Elephant design artifact consumed by Goldfish review and implementation readiness checks.
 - `masters.md` is the canonical definition of the nine advisory reasoning lenses.
+- `worktree-merge.md` defines the single-source step-by-step worktree lifecycle, managed external container (`~/.local/state/ainish-coder/worktrees/`), `ainish-context cleanup --sweep`, and non-recursive canonical unlock procedure.
 
 ## Verification
 
