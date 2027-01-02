@@ -501,27 +501,44 @@ def _check_v2_probes() -> Dict[str, Any]:
             root, "Fix sim_target active signing diagnosis", profile="compact", read_only=True
         )
         pending_txt = engine.render_injection_text(pending_inj)
-        # Sign using an ephemeral test-only 32-byte seed inside tempdir.
-        test_seed_file = root / ".test-seed.hex"
-        test_seed_file.write_text("11" * 32, encoding="utf-8")
-        signed = ctx_sim.sign_sim(root, priv_key_path=test_seed_file)
-        test_seed_file.unlink()
-        signed_inj = engine.run_context_command(
-            root, "Fix sim_target active signing and retired legacy diagnosis", profile="standard", read_only=True
-        )
-        signed_txt = engine.render_injection_text(signed_inj)
-        hist_inj = engine.run_context_command(
-            root, "Fix sim_target retired legacy diagnosis", profile="standard", include_history=True, read_only=True
-        )
-        hist_txt = engine.render_injection_text(hist_inj)
-        # 1-byte tamper in sim.json must fail closed with sim-sig-invalid and 0 hits.
-        orig_bytes = ctx_sim.sim_path(root).read_bytes()
-        ctx_sim.sim_path(root).write_bytes(orig_bytes.replace(b"Sign sim_target v2 store", b"Sign sim_target v2 storX"))
-        tamper_inj = engine.run_context_command(
-            root, "Fix sim_target active signing diagnosis", profile="standard", read_only=True
-        )
-        tamper_txt = engine.render_injection_text(tamper_inj)
-        ctx_sim.sim_path(root).write_bytes(orig_bytes)
+        has_mldsa = ctx_sim.sim_crypto._import_mldsa() is not None
+        if has_mldsa:
+            # Sign using an ephemeral test-only 32-byte seed inside tempdir.
+            test_seed_file = root / ".test-seed.hex"
+            test_seed_file.write_text("11" * 32, encoding="utf-8")
+            signed = ctx_sim.sign_sim(root, priv_key_path=test_seed_file)
+            test_seed_file.unlink()
+            signed_inj = engine.run_context_command(
+                root, "Fix sim_target active signing and retired legacy diagnosis", profile="standard", read_only=True
+            )
+            signed_txt = engine.render_injection_text(signed_inj)
+            hist_inj = engine.run_context_command(
+                root, "Fix sim_target retired legacy diagnosis", profile="standard", include_history=True, read_only=True
+            )
+            hist_txt = engine.render_injection_text(hist_inj)
+            # 1-byte tamper in sim.json must fail closed with sim-sig-invalid and 0 hits.
+            orig_bytes = ctx_sim.sim_path(root).read_bytes()
+            ctx_sim.sim_path(root).write_bytes(orig_bytes.replace(b"Sign sim_target v2 store", b"Sign sim_target v2 storX"))
+            tamper_inj = engine.run_context_command(
+                root, "Fix sim_target active signing diagnosis", profile="standard", read_only=True
+            )
+            tamper_txt = engine.render_injection_text(tamper_inj)
+            ctx_sim.sim_path(root).write_bytes(orig_bytes)
+            crypto_ok = (
+                bool(signed.get("ok"))
+                and "[sim] P1" in signed_txt
+                and "[sim] P2" not in signed_txt
+                and "[sim] P2" in hist_txt
+                and "sim-sig-invalid" in tamper_txt
+                and "[sim] P1" not in tamper_txt
+            )
+        else:
+            # Bare-stdlib host without cryptography>=47: must refuse signing cleanly (no silent downgrade).
+            test_seed_file = root / ".test-seed.hex"
+            test_seed_file.write_text("11" * 32, encoding="utf-8")
+            refused = ctx_sim.sign_sim(root, priv_key_path=test_seed_file)
+            test_seed_file.unlink()
+            crypto_ok = not bool(refused.get("ok"))
 
         # Audited waiver check on a harness edit without a new SIM attempt.
         subprocess.run(["git", "add", "-A"], cwd=str(root), check=True, capture_output=True, stdin=subprocess.DEVNULL)
@@ -562,12 +579,7 @@ def _check_v2_probes() -> Dict[str, Any]:
             and ctx_sim.sim_v1_backup_path(root).is_file()
             and "sim-pending" in pending_txt
             and "[sim] P1" not in pending_txt
-            and bool(signed.get("ok"))
-            and "[sim] P1" in signed_txt
-            and "[sim] P2" not in signed_txt
-            and "[sim] P2" in hist_txt
-            and "sim-sig-invalid" in tamper_txt
-            and "[sim] P1" not in tamper_txt
+            and crypto_ok
             and rep_waived["status"] == "pass"
             and rep_expired["status"] == "block"
         )
@@ -575,7 +587,91 @@ def _check_v2_probes() -> Dict[str, Any]:
         if ok6:
             passed += 1
 
-    return {"supported": True, "passed": passed, "total": 6, "details": details}
+    # Probe 7: Collective multi-lens Goldfish packet, EGM drift report, synthesis dissent validator,
+    # operator-only abstract SIM lesson promotion, and standalone consumer sim-gate.py.
+    import collective as ctx_collective
+    import importlib.util
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        subprocess.run(["git", "init", "-b", "main"], cwd=str(root), check=True, capture_output=True, stdin=subprocess.DEVNULL)
+        subprocess.run(["git", "config", "user.name", "Bench"], cwd=str(root), check=True, capture_output=True, stdin=subprocess.DEVNULL)
+        subprocess.run(["git", "config", "user.email", "bench@example.invalid"], cwd=str(root), check=True, capture_output=True, stdin=subprocess.DEVNULL)
+        (root / "AGENTS.md").write_text("# AGENTS\nContract.\n", encoding="utf-8")
+        (root / "llms.txt").write_text("# Root DOX\nLive file `src/demo.py`.\n", encoding="utf-8")
+        (root / "src").mkdir(parents=True, exist_ok=True)
+        (root / "src" / "demo.py").write_text("def compute_value(x):\n    return x + 1\n", encoding="utf-8")
+        plan_dir = root / ".agents" / "plans"
+        plan_dir.mkdir(parents=True, exist_ok=True)
+        (plan_dir / "2026-12-30-06-probe.md").write_text(
+            "---\nstatus: implementing\nbranch: main\n---\n# Plan\nTouches `src/demo.py` and `src/phantom_file.py`.\n",
+            encoding="utf-8",
+        )
+        subprocess.run(["git", "add", "-A"], cwd=str(root), check=True, capture_output=True, stdin=subprocess.DEVNULL)
+        subprocess.run(["git", "commit", "-m", "init"], cwd=str(root), check=True, capture_output=True, stdin=subprocess.DEVNULL)
+
+        # Multi-lens review packets carry distinct packet_sha256 and SLM/frontier dispatch metadata.
+        pkt_sec = ctx_verify.build_review_packet(root, mode="plan", lens="security_auditor", phase="review", profile="compact")
+        pkt_all = ctx_verify.build_review_packet(root, mode="plan", lens="all", phase="brainstorm", profile="standard")
+        drift_bad = ctx_collective.run_drift_report(root)
+        (plan_dir / "2026-12-30-06-probe.md").write_text(
+            "---\nstatus: implementing\nbranch: main\n---\n# Plan\nTouches `src/demo.py`.\n",
+            encoding="utf-8",
+        )
+        drift_ok = ctx_collective.run_drift_report(root)
+
+        # Synthesis validator requires provenance, severity buckets, and explicit Preserved Dissent.
+        syn_bad = ctx_collective.validate_synthesis(f"packet_sha256: {pkt_sec['packet_sha256']}\n## Blocker\n- none\n")
+        syn_ok = ctx_collective.validate_synthesis(
+            f"packet_sha256: {pkt_sec['packet_sha256']}\n## Blocker\n- none\n## Preserved Dissent\n- Master 4 noted scope risk.\nVERDICT: ready\n",
+            expected_packet_sha=pkt_sec["packet_sha256"],
+        )
+
+        # Abstract lesson promotion blocks setting_dependent and stages reused_directly cleanly.
+        ctx_sim.seed_sim(root)
+        ctx_sim.append_attempt(root, name="local quirk only", attempt={
+            "round": 1, "accepted": True, "what": "Patch local fixture", "rationale": "Local host path quirk only",
+            "files": ["src/demo.py"], "predicted": ["ok"], "fixed": ["ok"], "missed": [], "passed": 1, "total": 1,
+            "domain": "context-compiler", "benchmark": "unittest", "policy": "deterministic-v2",
+            "harness_generation": 0, "recorded_at": "2026-12-30T01:00:00Z", "transfer_class": "setting_dependent",
+        })
+        ctx_sim.append_attempt(root, name="reusable fail-closed invariant", attempt={
+            "round": 1, "accepted": True, "what": "Validate untrusted JSON before accepting state",
+            "rationale": "Fail-closed JSON validation prevents corrupt state from turning into silent defaults",
+            "files": ["src/demo.py"], "predicted": ["ok"], "fixed": ["ok"], "missed": [], "passed": 1, "total": 1,
+            "domain": "context-compiler", "benchmark": "unittest", "policy": "deterministic-v2",
+            "harness_generation": 0, "recorded_at": "2026-12-30T01:05:00Z", "transfer_class": "reused_directly",
+        })
+        prom_refused = ctx_collective.promote_sim_lesson(root, "P1", "local-quirk")
+        prom_ok = ctx_collective.promote_sim_lesson(root, "P2", "fail-closed-json")
+
+        # Standalone consumer sim-gate.py passes valid store and fails closed on corrupt sim.json.
+        sg_spec = importlib.util.spec_from_file_location("sim_gate_probe", str(REPO_ROOT / "scripts" / "opsec" / "sim-gate.py"))
+        sg_mod = importlib.util.module_from_spec(sg_spec)
+        assert sg_spec is not None and sg_spec.loader is not None
+        sg_spec.loader.exec_module(sg_mod)
+        sg_pass = sg_mod.run_gate(root)
+        ctx_sim.sim_path(root).write_text("{corrupt", encoding="utf-8")
+        sg_fail = sg_mod.run_gate(root)
+
+        ok7 = (
+            pkt_sec["packet_sha256"] != pkt_all["packet_sha256"]
+            and pkt_sec["lens"] == "security_auditor"
+            and len(pkt_all["dispatch"]["slm_capable"]) >= 3
+            and drift_bad["verdict"] == "drift_detected"
+            and drift_ok["verdict"] == "clean"
+            and not syn_bad["ok"]
+            and syn_ok["ok"]
+            and not prom_refused["ok"]
+            and prom_ok["ok"]
+            and sg_pass["ok"]
+            and not sg_fail["ok"]
+        )
+        details["collective_multi_lens_drift_and_sim_gate"] = ok7
+        if ok7:
+            passed += 1
+
+    return {"supported": True, "passed": passed, "total": 7, "details": details}
 
 
 def run_benchmark(repo_root: Path) -> Dict[str, Any]:

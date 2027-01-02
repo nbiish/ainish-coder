@@ -30,10 +30,11 @@ Read it through `ainish-coder --context "<task>"` — matched past edits surface
     python3 -c 'import json; print(json.dumps({"name": "root-cause hypothesis", "attempt": json.load(open("attempt.json"))}))' \
       | ainish-context sim-append --stdin
 
-Opt-in signed `ainish-rag/sim/v2` separates working-agent appends (never read signing keys; invalidate stale `.sig` into explicit `pending` state) from authorized operator signing:
+Opt-in signed `ainish-rag/sim/v2` separates working-agent appends (never read signing keys; invalidate stale `.sig` into explicit `pending` state) from authorized operator signing and abstract lesson promotion:
 
     ainish-context sim-migrate           # preserves sim.v1.backup.json; leaves v2 pending
     ainish-context sim-sign              # operator FIPS 204 ML-DSA-65 sign + pin anchor
+    ainish-context sim-promote-lesson P5 --slug <name> --dry-run  # operator abstract skill scaffold (reused_* only)
 
 Unsigned (`pending`), tampered (`invalid_sig`), or non-PQC-verifiable (`unverified`) v2 stores never silently downgrade to `sha256` and emit 0 `[sim]` hits until verified. Staged skills may cite optional `sim_problem: P<id>` frontmatter validated against `sim.json`. Non-behavioral harness refactors may supply a time-bounded, path-exhaustive waiver in `.agents/context-harness/waivers.json` (`ainish-rag/sim-waivers/v1`) inspected by `ainish-coder --context-verify`.
 

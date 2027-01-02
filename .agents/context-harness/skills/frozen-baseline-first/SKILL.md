@@ -6,6 +6,7 @@ trigger: [baseline, generation zero, reference, improve, tune, calibrate, first 
 source: "https://arxiv.org/html/2610.14224v1 Figure 7"
 evidence: "research/context-priming-master/sources/arxiv-2610.14224v1.md §4; 08-phase0-findings.md"
 confidence: high
+sim_problem: P5
 ---
 
 # Frozen baseline before any learning

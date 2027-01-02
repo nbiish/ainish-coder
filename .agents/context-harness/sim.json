@@ -1,8 +1,8 @@
 {
   "aliases": {},
   "carried_from": {},
-  "format": "ainish-rag/sim/v1",
-  "next_id": 7,
+  "format": "ainish-rag/sim/v2",
+  "next_id": 10,
   "problems": [
     {
       "attempts": [
@@ -26,6 +26,7 @@
           ],
           "harness_generation": 0,
           "missed": [],
+          "outcome_state": "evaluated",
           "passed": 3,
           "policy": "deterministic-v2",
           "predicted": [
@@ -59,6 +60,7 @@
           ],
           "harness_generation": 0,
           "missed": [],
+          "outcome_state": "evaluated",
           "passed": 5,
           "policy": "deterministic-v2",
           "predicted": [
@@ -94,6 +96,7 @@
           ],
           "harness_generation": 0,
           "missed": [],
+          "outcome_state": "evaluated",
           "passed": 4,
           "policy": "deterministic-v2",
           "predicted": [
@@ -129,6 +132,7 @@
           ],
           "harness_generation": 0,
           "missed": [],
+          "outcome_state": "evaluated",
           "passed": 5,
           "policy": "deterministic-v2",
           "predicted": [
@@ -147,7 +151,8 @@
       ],
       "id": "P1",
       "name": "--context could not see past harness edits, so a fresh agent repeated or second-guessed them",
-      "opened_round": 1
+      "opened_round": 1,
+      "status": "active"
     },
     {
       "attempts": [
@@ -171,6 +176,7 @@
           ],
           "harness_generation": 0,
           "missed": [],
+          "outcome_state": "evaluated",
           "passed": 4,
           "policy": "deterministic-v2",
           "predicted": [
@@ -188,7 +194,8 @@
       ],
       "id": "P2",
       "name": "Distributed skill aiRPC carried legacy RPC naming instead of RPA",
-      "opened_round": 4
+      "opened_round": 4,
+      "status": "active"
     },
     {
       "attempts": [
@@ -216,6 +223,7 @@
           ],
           "harness_generation": 0,
           "missed": [],
+          "outcome_state": "evaluated",
           "passed": 6,
           "policy": "deterministic-v2",
           "predicted": [
@@ -235,7 +243,8 @@
       ],
       "id": "P3",
       "name": "SimMatch compact hits regressed to Problem-Only Memory with a dead sim-status pointer, could starve sibling gotchas, and Goldfish review packets lacked SIM history",
-      "opened_round": 1
+      "opened_round": 1,
+      "status": "active"
     },
     {
       "attempts": [
@@ -262,6 +271,7 @@
           ],
           "harness_generation": 0,
           "missed": [],
+          "outcome_state": "evaluated",
           "passed": 5,
           "policy": "deterministic-v2",
           "predicted": [
@@ -280,7 +290,8 @@
       ],
       "id": "P4",
       "name": "Ambiguous AGENTS.md worktree/PR lifecycle caused hanging PRs across iterative chats, and dead non-deterministic Hermes/pi remnants remained in context tooling",
-      "opened_round": 1
+      "opened_round": 1,
+      "status": "active"
     },
     {
       "attempts": [
@@ -335,13 +346,147 @@
       ],
       "id": "P5",
       "name": "SIM lacked signed v2 integrity, atomic write locking, audited CloseHarnessEdit waivers, lifecycle/Wave 2 semantics, paired Pareto benchmarking, and aiRPA harness projection",
-      "opened_round": 1
+      "opened_round": 1,
+      "status": "active"
     },
     {
       "attempts": [
         {
           "accepted": true,
-          "benchmark": "scripts/test-pqc-dist.sh 501/501; unittest; security_gate.py; opsec-gate.mjs --pr",
+          "benchmark": "unittest discover; bench-context.py 7/7+--compare-baseline; sim-gate.py; test-pqc-dist.sh; sim-validate --require-signed; context-verify; context-drift; opsec-gate",
+          "domain": "context-compiler",
+          "files": [
+            "src/context/collective.py",
+            "src/context/verify.py",
+            "src/context/engine.py",
+            "src/context/sim.py",
+            "bin/ainish-context",
+            "bin/ainish-coder",
+            "scripts/opsec/sim-gate.py",
+            "src/deploy_opsec_ci.sh",
+            ".github/workflows/opsec-pr-gate.yml",
+            "scripts/bench-context.py",
+            ".agents/rag/bench-baseline.json",
+            "skills-to-distribute/skills/collective-review/SKILL.md",
+            "scripts/test-pqc-dist.sh",
+            "src/context/tests/test_collective.py",
+            "src/context/tests/test_sim.py"
+          ],
+          "fixed": [
+            "multi-lens-goldfish-drift-and-synthesis-tests-pass",
+            "consumer-sim-gate-validates-and-fails-closed",
+            "bench-7-of-7-probes-and-frozen-pareto-baseline-pass",
+            "dist-suite-hermetic-with-zero-targets-leak",
+            "repo-sim-v2-signed-and-verified-fips204",
+            "unittest-verify-opsec-ci-all-green"
+          ],
+          "harness_generation": 0,
+          "missed": [],
+          "module": "verify_completion",
+          "outcome_state": "evaluated",
+          "passed": 6,
+          "policy": "deterministic-v2",
+          "predicted": [
+            "multi-lens-goldfish-drift-and-synthesis-tests-pass",
+            "consumer-sim-gate-validates-and-fails-closed",
+            "bench-7-of-7-probes-and-frozen-pareto-baseline-pass",
+            "dist-suite-hermetic-with-zero-targets-leak",
+            "repo-sim-v2-signed-and-verified-fips204",
+            "unittest-verify-opsec-ci-all-green"
+          ],
+          "rationale": "Final 9-Master Council deliberation combining Google EGM (7 personas + Synthesizer + Drift), Harness2, SIM/CRSI Table 8 + D.2/F.5, arXiv:2604.14004 abstract transfer boundary, Harmony Harness Pareto gating, and Domas security auditing with live post-PR #98 audit findings; operator approved A1-A4.",
+          "recorded_at": "2026-12-30T06:45:00Z",
+          "round": 1,
+          "total": 6,
+          "transfer_class": "reused_with_adaptation",
+          "what": "Add src/context/collective.py (9 specialized read-only Goldfish lenses across review/brainstorm/drift phases, deterministic --context-drift, --context-synthesis-check enforcing Preserved Dissent, operator-only abstract sim-promote-lesson), remove dead save/load_elephant_session helpers, ship optional collective-review skill, distribute zero-dep consumer scripts/opsec/sim-gate.py via deploy_opsec_ci.sh, add Probe 7 + frozen .agents/rag/bench-baseline.json CI gate + provenance tie-breaking in sim.py, fix test-pqc-dist.sh HOME leak, harden run_gate ML-DSA-65 audit receipt checks, link staged skills with sim_problem:, consolidate aged .agents/ records, refresh .agents/wiki/, and migrate+sign repo sim/v2"
+        }
+      ],
+      "id": "P6",
+      "name": "Collective review lacked multi-lens EGM Goldfish packets, deterministic drift/synthesis checks, consumer sim-gate CI, frozen Pareto CI baseline, and signed repo sim/v2",
+      "opened_round": 1,
+      "status": "active"
+    },
+    {
+      "attempts": [
+        {
+          "accepted": true,
+          "benchmark": "scripts/bench-context.py --compare-baseline .agents/rag/bench-baseline.json",
+          "domain": "context-compiler",
+          "files": [
+            "src/context/index.py"
+          ],
+          "fixed": [
+            "fileless-consolidation-bug-recall-1.000",
+            "bench-7-of-7-probes-pass"
+          ],
+          "harness_generation": 0,
+          "missed": [],
+          "module": "retrieval_index",
+          "outcome_state": "evaluated",
+          "passed": 2,
+          "policy": "deterministic-v2",
+          "predicted": [
+            "fileless-consolidation-bug-recall-1.000",
+            "bench-7-of-7-probes-pass"
+          ],
+          "rationale": "Harmony Harness source-retention benchmark caught fileless-consolidation-bug recall dropping from 1.00 to 0.00 the moment src/context/engine.py reached 524,582 bytes (+294 bytes over 512 KiB); raising the code-file ceiling prevents silent index drops on large source modules.",
+          "recorded_at": "2026-12-30T06:46:00Z",
+          "round": 1,
+          "total": 2,
+          "transfer_class": "reused_directly",
+          "what": "Raise MAX_CODE_FILE_BYTES in src/context/index.py from 512 KiB to 1 MiB (matching MAX_DOC_FILE_BYTES)"
+        }
+      ],
+      "id": "P7",
+      "name": "index.py MAX_CODE_FILE_BYTES (512 KiB) silently skipped indexing engine.py once it crossed 524,288 bytes",
+      "opened_round": 1,
+      "status": "active"
+    },
+    {
+      "attempts": [
+        {
+          "accepted": true,
+          "benchmark": "scripts/test-pqc-dist.sh",
+          "domain": "fleet-rules-sync",
+          "files": [
+            "src/deploy_rules_sync.sh",
+            "scripts/test-pqc-dist.sh",
+            ".agents/suggestions/2026-12-25-23-windows-rules-sync-all-skip.md"
+          ],
+          "fixed": [
+            "rules-sync-all-visits-all-targets",
+            "cross-env-resolve-src",
+            "strict-mode-fail-closed",
+            "unreadable-diagnostic"
+          ],
+          "harness_generation": 0,
+          "missed": [],
+          "passed": 521,
+          "policy": "deterministic-v2",
+          "predicted": [
+            "rules-sync-all-visits-all-targets",
+            "cross-env-resolve-src",
+            "strict-mode-fail-closed",
+            "unreadable-diagnostic"
+          ],
+          "rationale": "On windows-128gb, rules_sync_all read targets.txt on fd 0 without detaching child stdin, causing a child refresher to drain stdin and abort the loop after target 2 with exit 0; manifests carrying /d/... paths also silently no-oped when refreshed from WSL",
+          "recorded_at": "2026-12-30T22:27:17Z",
+          "round": 1,
+          "total": 521,
+          "what": "Isolated registry while-read loops onto fd 3 with </dev/null, CRLF/no-EOF safety, POSIX resolve_src() for WSL/Git-Bash/drive paths, AINISH_SOURCE_REPO fallback, strict mode, UNREADABLE diagnostics, and rules_doctor source_opsec_ci_sha256 parity"
+        }
+      ],
+      "id": "P8",
+      "name": "Windows/WSL rules-sync --all silently skipped live targets after fd-0 stdin drain and cross-env source_repo path mismatch",
+      "opened_round": 1,
+      "status": "active"
+    },
+    {
+      "attempts": [
+        {
+          "accepted": true,
+          "benchmark": "scripts/test-pqc-dist.sh; unittest; bench-context.py; security_gate.py; opsec-gate.mjs --pr",
           "domain": "skills-distribution",
           "files": [
             "skills-to-distribute/skills/tailremote/SKILL.md",
@@ -353,7 +498,7 @@
           "fixed": [
             "tailremote-selectable-pack",
             "mirrored-skill-indexes-byte-identical",
-            "dist-501-pass",
+            "dist-pass",
             "opsec-gate-pass",
             "sim-contract-pass"
           ],
@@ -364,20 +509,21 @@
           "predicted": [
             "tailremote-selectable-pack",
             "mirrored-skill-indexes-byte-identical",
-            "dist-501-pass",
+            "dist-pass",
             "opsec-gate-pass",
             "sim-contract-pass"
           ],
-          "rationale": "Operator requested TailRemote packaged as a selectable distributable skill for cross-machine federation while keeping local .agents/skills at 5/6 packs. Upstream tailremote.com/SKILL.md conflicted with AGENTS.md English-only policy and lacked ainish-security fail-closed checksum/signature, Direct token redaction, and explicit operator-approval stop conditions.",
-          "recorded_at": "2026-12-30T18:42:56Z",
+          "rationale": "Operator requested TailRemote packaged as a selectable distributable skill for cross-machine federation while keeping local .agents/skills at 5/6 packs. Upstream tailremote.com/SKILL.md conflicted with AGENTS.md English-only policy and lacked ainish-security fail-closed checksum/signature, Direct token redaction, Windows-over-SSH Session 0 isolation recovery, and explicit operator-approval stop conditions.",
+          "recorded_at": "2027-01-02T03:57:56Z",
           "round": 1,
           "total": 5,
-          "what": "Add hardened selectable tailremote distributable skill pack (skills-to-distribute/skills/tailremote/SKILL.md), update mirrored skill indexes (skills-to-distribute/skills/llms.txt and .agents/skills/llms.txt), update src/help.sh catalog, and add regression assertions in scripts/test-pqc-dist.sh"
+          "what": "Add hardened selectable tailremote distributable skill pack (skills-to-distribute/skills/tailremote/SKILL.md) including Windows-over-SSH Session 0 launch guidance, update mirrored skill indexes (skills-to-distribute/skills/llms.txt and .agents/skills/llms.txt), update src/help.sh catalog, and add regression assertions in scripts/test-pqc-dist.sh"
         }
       ],
-      "id": "P6",
+      "id": "P9",
       "name": "Distributable skill payload lacked a security-hardened TailRemote remote desktop skill for federated cross-machine work",
-      "opened_round": 1
+      "opened_round": 1,
+      "status": "active"
     }
   ]
 }

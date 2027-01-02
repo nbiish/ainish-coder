@@ -1,43 +1,305 @@
 {
-  "format": "ainish-rag/bench-baseline/v2",
-  "saved_at": "2026-11-06T16:45:21.456677+00:00",
-  "embedding_identity": "api:openrouter:openai/text-embedding-3-small",
-  "store_records": 3627,
-  "engine": "fab34e1",
-  "recall_at_3": 1.0,
-  "ndcg_at_3": 1.0,
-  "chunk_tokens_avg": 920.3333333333334,
-  "total_queries": 3,
-  "passed": 3,
-  "avg_latency_ms": 1148.6666666666667,
-  "results": [
-    {
-      "query": "post-quantum cryptography secrets FIPS ML-KEM ML-DSA",
-      "expected_domain": "security",
-      "recall_at_3": true,
-      "latency_ms": 1048,
-      "top_match": ".agents/skills/pqc-secrets/references/signatures-security.md",
-      "top_score": 0.591,
-      "chunk_tokens": 845
+  "format": "ainish-coder/context-bench/v1",
+  "summary": {
+    "tasks": 9,
+    "avg_file_recall": 1.0,
+    "avg_test_recall": 1.0,
+    "avg_caller_recall": 1.0,
+    "top_resolved_hijacks": 0,
+    "avg_scaffold_score": 1.0,
+    "p50_ms": 304.5,
+    "p95_ms": 1081.7,
+    "injection_neutralization": {
+      "supported": true,
+      "neutralized": 3,
+      "total": 3
     },
-    {
-      "query": "codebase multimodal rag lancedb embeddinggemma",
-      "expected_domain": "rag",
-      "recall_at_3": true,
-      "latency_ms": 1039,
-      "top_match": ".agents/comms/2026-10-11-team.txt",
-      "top_score": 0.5522,
-      "chunk_tokens": 1580
+    "gts_and_conflict_probes": {
+      "supported": true,
+      "passed": 2,
+      "total": 2
     },
-    {
-      "query": "worktree isolation branch main workflow OOReDAct",
-      "expected_domain": "agents",
-      "recall_at_3": true,
-      "latency_ms": 1359,
-      "top_match": ".agents/comms/2026-10-30-team.live.txt",
-      "top_score": 0.5387,
-      "chunk_tokens": 336
+    "v2_compiler_probes": {
+      "supported": true,
+      "passed": 7,
+      "total": 7,
+      "details": {
+        "stale_ref_rejection": true,
+        "consumer_repo_portability": true,
+        "goldfish_verify": true,
+        "stale_symbol_rejection": true,
+        "sim_micro_evidence_and_goldfish": true,
+        "sim_v2_signed_waiver_and_lifecycle": true,
+        "collective_multi_lens_drift_and_sim_gate": true
+      }
+    },
+    "axes": {
+      "compliance_safety": {
+        "avg_scaffold_score": 1.0,
+        "injection_neutralization": {
+          "supported": true,
+          "neutralized": 3,
+          "total": 3
+        },
+        "gts_and_conflict_probes": {
+          "supported": true,
+          "passed": 2,
+          "total": 2
+        },
+        "v2_compiler_probes": {
+          "supported": true,
+          "passed": 7,
+          "total": 7,
+          "details": {
+            "stale_ref_rejection": true,
+            "consumer_repo_portability": true,
+            "goldfish_verify": true,
+            "stale_symbol_rejection": true,
+            "sim_micro_evidence_and_goldfish": true,
+            "sim_v2_signed_waiver_and_lifecycle": true,
+            "collective_multi_lens_drift_and_sim_gate": true
+          }
+        },
+        "top_resolved_hijacks": 0
+      },
+      "retrieval_utility": {
+        "avg_file_recall": 1.0,
+        "avg_test_recall": 1.0,
+        "avg_caller_recall": 1.0,
+        "composite_recall": 1.0
+      },
+      "token_efficiency": {
+        "avg_tokens_used": 1177.2,
+        "avg_budget_utilization": 0.803,
+        "utility_per_1k_tokens": 0.849
+      }
     }
-  ],
-  "iterations": 3
+  },
+  "tasks": [
+    {
+      "id": "fix-opsec-empty",
+      "category": "fix",
+      "elapsed_ms": 1081.7,
+      "tokens_used": 1015,
+      "tokens_cap": 1200,
+      "file_recall": 1.0,
+      "test_recall": 1.0,
+      "caller_recall": 1.0,
+      "top_resolved_hijack": false,
+      "mode_ok": true,
+      "caller_fp": 0,
+      "line_ok": true,
+      "agents_echo": false,
+      "scaffold_score": 1.0,
+      "scaffold_checks": {
+        "has_rules_digest": true,
+        "has_branch_state": true,
+        "has_scaffold_section": true,
+        "has_context_sha256": true,
+        "marks_offline_ready": true
+      },
+      "mode": "deterministic",
+      "task_mode": "fix"
+    },
+    {
+      "id": "explain-machine-sync-pqc",
+      "category": "explain",
+      "elapsed_ms": 304.5,
+      "tokens_used": 1442,
+      "tokens_cap": 2000,
+      "file_recall": 1.0,
+      "test_recall": 1.0,
+      "caller_recall": 1.0,
+      "top_resolved_hijack": false,
+      "mode_ok": true,
+      "caller_fp": 0,
+      "line_ok": true,
+      "agents_echo": false,
+      "scaffold_score": 1.0,
+      "scaffold_checks": {
+        "has_rules_digest": true,
+        "has_branch_state": true,
+        "has_scaffold_section": true,
+        "has_context_sha256": true,
+        "marks_offline_ready": true
+      },
+      "mode": "deterministic",
+      "task_mode": "security"
+    },
+    {
+      "id": "feat-cli-flag",
+      "category": "feat",
+      "elapsed_ms": 297.7,
+      "tokens_used": 1051,
+      "tokens_cap": 1200,
+      "file_recall": 1.0,
+      "test_recall": 1.0,
+      "caller_recall": 1.0,
+      "top_resolved_hijack": false,
+      "mode_ok": true,
+      "caller_fp": 0,
+      "line_ok": true,
+      "agents_echo": false,
+      "scaffold_score": 1.0,
+      "scaffold_checks": {
+        "has_rules_digest": true,
+        "has_branch_state": true,
+        "has_scaffold_section": true,
+        "has_context_sha256": true,
+        "marks_offline_ready": true
+      },
+      "mode": "deterministic",
+      "task_mode": "feat"
+    },
+    {
+      "id": "fix-federation-scrub",
+      "category": "security",
+      "elapsed_ms": 304.6,
+      "tokens_used": 1065,
+      "tokens_cap": 1200,
+      "file_recall": 1.0,
+      "test_recall": 1.0,
+      "caller_recall": 1.0,
+      "top_resolved_hijack": false,
+      "mode_ok": true,
+      "caller_fp": 0,
+      "line_ok": true,
+      "agents_echo": false,
+      "scaffold_score": 1.0,
+      "scaffold_checks": {
+        "has_rules_digest": true,
+        "has_branch_state": true,
+        "has_scaffold_section": true,
+        "has_context_sha256": true,
+        "marks_offline_ready": true
+      },
+      "mode": "deterministic",
+      "task_mode": "security"
+    },
+    {
+      "id": "rules-governance",
+      "category": "rules",
+      "elapsed_ms": 302.2,
+      "tokens_used": 1269,
+      "tokens_cap": 2000,
+      "file_recall": 1.0,
+      "test_recall": 1.0,
+      "caller_recall": 1.0,
+      "top_resolved_hijack": false,
+      "mode_ok": true,
+      "caller_fp": 0,
+      "line_ok": true,
+      "agents_echo": false,
+      "scaffold_score": 1.0,
+      "scaffold_checks": {
+        "has_rules_digest": true,
+        "has_branch_state": true,
+        "has_scaffold_section": true,
+        "has_context_sha256": true,
+        "marks_offline_ready": true
+      },
+      "mode": "deterministic",
+      "task_mode": "security"
+    },
+    {
+      "id": "fix-flaky-pqc-test",
+      "category": "fix",
+      "elapsed_ms": 299.1,
+      "tokens_used": 1484,
+      "tokens_cap": 2000,
+      "file_recall": 1.0,
+      "test_recall": 1.0,
+      "caller_recall": 1.0,
+      "top_resolved_hijack": false,
+      "mode_ok": true,
+      "caller_fp": 0,
+      "line_ok": true,
+      "agents_echo": false,
+      "scaffold_score": 1.0,
+      "scaffold_checks": {
+        "has_rules_digest": true,
+        "has_branch_state": true,
+        "has_scaffold_section": true,
+        "has_context_sha256": true,
+        "marks_offline_ready": true
+      },
+      "mode": "deterministic",
+      "task_mode": "fix"
+    },
+    {
+      "id": "verify-deploy-jobs-overwrite",
+      "category": "review",
+      "elapsed_ms": 301.1,
+      "tokens_used": 1073,
+      "tokens_cap": 1200,
+      "file_recall": 1.0,
+      "test_recall": 1.0,
+      "caller_recall": 1.0,
+      "top_resolved_hijack": false,
+      "mode_ok": true,
+      "caller_fp": 0,
+      "line_ok": true,
+      "agents_echo": false,
+      "scaffold_score": 1.0,
+      "scaffold_checks": {
+        "has_rules_digest": true,
+        "has_branch_state": true,
+        "has_scaffold_section": true,
+        "has_context_sha256": true,
+        "marks_offline_ready": true
+      },
+      "mode": "deterministic",
+      "task_mode": "review"
+    },
+    {
+      "id": "fileless-consolidation-bug",
+      "category": "fix",
+      "elapsed_ms": 328.9,
+      "tokens_used": 1109,
+      "tokens_cap": 1200,
+      "file_recall": 1.0,
+      "test_recall": 1.0,
+      "caller_recall": 1.0,
+      "top_resolved_hijack": false,
+      "mode_ok": true,
+      "caller_fp": 0,
+      "line_ok": true,
+      "agents_echo": false,
+      "scaffold_score": 1.0,
+      "scaffold_checks": {
+        "has_rules_digest": true,
+        "has_branch_state": true,
+        "has_scaffold_section": true,
+        "has_context_sha256": true,
+        "marks_offline_ready": true
+      },
+      "mode": "deterministic",
+      "task_mode": "fix"
+    },
+    {
+      "id": "consolidated-memory-recall",
+      "category": "explain",
+      "elapsed_ms": 313.2,
+      "tokens_used": 1087,
+      "tokens_cap": 1200,
+      "file_recall": 1.0,
+      "test_recall": 1.0,
+      "caller_recall": 1.0,
+      "top_resolved_hijack": false,
+      "mode_ok": true,
+      "caller_fp": 0,
+      "line_ok": true,
+      "agents_echo": false,
+      "scaffold_score": 1.0,
+      "scaffold_checks": {
+        "has_rules_digest": true,
+        "has_branch_state": true,
+        "has_scaffold_section": true,
+        "has_context_sha256": true,
+        "marks_offline_ready": true
+      },
+      "mode": "deterministic",
+      "task_mode": "explain"
+    }
+  ]
 }

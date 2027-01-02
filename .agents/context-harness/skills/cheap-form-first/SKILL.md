@@ -6,6 +6,7 @@ trigger: [harness, component, always-on, skill, script, subagent, plugin, prompt
 source: "https://arxiv.org/html/2610.14224v1 §2.2 + google-research/harness2 prompts.py"
 evidence: "research/context-priming-master/02-harness2-mechanics.md; sources/arxiv-2610.14224v1.md (the 8-component table)"
 confidence: high
+sim_problem: P4
 ---
 
 # Cheap form first, expensive form last

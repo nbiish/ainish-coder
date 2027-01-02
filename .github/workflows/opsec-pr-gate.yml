@@ -108,7 +108,11 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           if [ ! -f "src/context/engine.py" ]; then
-            echo "SIM contract: skipped (consumer repository without local src/context/engine.py)"
+            if [ -f ".github/scripts/opsec/sim-gate.py" ]; then
+              python3 ".github/scripts/opsec/sim-gate.py" --base "$BASE_SHA" .
+            else
+              echo "SIM contract: skipped (consumer repository without local src/context/engine.py or sim-gate.py)"
+            fi
             exit 0
           fi
           python3 src/context/engine.py sim-validate
@@ -136,6 +140,9 @@ jobs:
               sys.exit(1)
           print("SIM contract: OK (harness edits carry a recorded SIM attempt)")
           PY
+          if [ -f ".agents/rag/bench-baseline.json" ] && [ -f "scripts/bench-context.py" ]; then
+            python3 scripts/bench-context.py --compare-baseline .agents/rag/bench-baseline.json
+          fi
 
       - name: Publish redacted OpSec summary
         if: always()
