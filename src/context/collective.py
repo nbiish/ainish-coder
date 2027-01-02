@@ -27,6 +27,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import context_harness
 import index as ctx_index
+import invariants
 import scaffold
 import sim as context_sim
 
@@ -344,7 +345,8 @@ def run_drift_report(
                     "commits_behind": wiki_behind,
                 })
 
-    verdict = "clean" if not doc_reports else "drift_detected"
+    stale_merged_records = invariants.find_stale_merged_records(root)
+    verdict = "clean" if (not doc_reports and not stale_merged_records) else "drift_detected"
     return {
         "format": DRIFT_FORMAT,
         "verdict": verdict,
@@ -353,6 +355,7 @@ def run_drift_report(
         "total_missing_paths": total_missing_paths,
         "total_missing_symbols": total_missing_symbols,
         "stale_wiki_pages": stale_wiki_pages,
+        "stale_merged_records": stale_merged_records,
         "findings": doc_reports,
     }
 
@@ -361,8 +364,13 @@ def render_drift_text(report: Dict[str, Any]) -> str:
     lines = [
         f"context-drift [{report['verdict'].upper()}] | scanned={report['scanned_docs']} "
         f"| drifted={report['drifted_docs']} | missing_paths={report['total_missing_paths']} "
-        f"| missing_symbols={report['total_missing_symbols']} | stale_wiki={len(report['stale_wiki_pages'])}",
+        f"| missing_symbols={report['total_missing_symbols']} | stale_wiki={len(report['stale_wiki_pages'])} "
+        f"| stale_merged_records={len(report.get('stale_merged_records') or [])}",
     ]
+    for rec in (report.get("stale_merged_records") or [])[:8]:
+        lines.append(
+            f"  - STALE_MERGED_RECORD: {rec['source']} (status={rec['status']}, branch={rec['branch']}, merged={rec['merge_commit']})"
+        )
     for item in report.get("findings") or []:
         bits: List[str] = []
         if item.get("missing_paths"):

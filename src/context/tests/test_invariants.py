@@ -126,6 +126,68 @@ class TestInvariants(unittest.TestCase):
             self.assertEqual(verdict["verdict"], "allow")
             self.assertIn("pr_merge", verdict["gts"]["allowed"])
 
+    def test_recovery_targets_managed_state_dir_not_parent_sibling(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "demo-repo"
+            root.mkdir()
+            cmd = invariants.managed_worktree_recovery_cmd(root)
+            self.assertIn("git worktree add", cmd)
+            self.assertIn("ainish-coder", cmd)
+            self.assertIn("worktrees", cmd)
+            self.assertNotIn("../", cmd)
+
+    def test_worktree_hygiene_blocks_pr_merge_never_edit_and_detects_stale_merged_records(self) -> None:
+        import subprocess
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            repo = base / "repo"
+            repo.mkdir()
+
+            def _g(*args: str, cwd: Path = repo) -> None:
+                subprocess.run(["git", *args], cwd=str(cwd), check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+            _g("init", "-b", "main")
+            _g("config", "user.email", "t@t")
+            _g("config", "user.name", "t")
+            _g("config", "commit.gpgsign", "false")
+            _write(repo / "app.py", "x = 1\n")
+            _g("add", "-A")
+            _g("commit", "-m", "init")
+
+            # Merge feat/done into main, keep its clean worktree unswept, and leave its plan marked implementing.
+            _g("checkout", "-b", "feat/done")
+            _write(repo / "done.txt", "done\n")
+            _g("add", "-A")
+            _g("commit", "-m", "feat: done")
+            _g("checkout", "main")
+            _g("merge", "--no-ff", "feat/done", "-m", "Merge pull request #1 from nbiish/feat/done")
+            _g("worktree", "add", str(base / "wt-done"), "feat/done")
+
+            # Active lane worktree + plan.
+            wt_active = base / "wt-active"
+            _g("worktree", "add", "-b", "feat/active", str(wt_active), "main")
+            _write(wt_active / ".agents" / "plans" / "2027-01-02-05-done.md", "---\nstatus: implementing\nbranch: feat/done\n---\n# Old\n")
+            _write(wt_active / ".agents" / "plans" / "2027-01-02-06-active.md", "---\nstatus: implementing\nbranch: feat/active\n---\n# Active\n")
+            _write(wt_active / ".agents" / "rag" / "gate-status.json", '{"status": "GREEN", "commit": "abc"}')
+
+            hyg = invariants.inspect_worktree_hygiene(wt_active, current_worktree=wt_active, current_branch="feat/active", base_ref="main")
+            self.assertEqual(len(hyg["merged_worktrees"]), 1)
+            self.assertEqual(len(hyg["stale_merged_records"]), 1)
+            self.assertEqual(hyg["stale_merged_records"][0]["branch"], "feat/done")
+
+            gts = invariants.evaluate_gts_state(
+                wt_active,
+                branch="feat/active",
+                head_commit="abc",
+                dirty_count=0,
+                target_paths=["app.py"],
+                worktree_hygiene=hyg,
+            )
+            # Own single active worktree must NEVER self-block edit, while pr_merge blocks on WORKTREE_HYGIENE.
+            self.assertIn("edit", gts["allowed"])
+            blocked = {b["action"]: b["guard"] for b in gts["blocked"]}
+            self.assertEqual(blocked.get("pr_merge"), "WORKTREE_HYGIENE")
+
 
 if __name__ == "__main__":
     unittest.main()

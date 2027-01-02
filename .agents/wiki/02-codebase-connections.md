@@ -3,8 +3,8 @@ title: Codebase Connections & Symbols
 aliases: ["connections", "symbols", "calls"]
 tags: [ainish/wiki/connections, ainish/wiki/generated]
 up: "[[README]]"
-generated: 2026-12-30T06:41:38.535398+00:00
-source_commit: 6b3ed5eb1
+generated: 2027-01-02T06:21:23.401082+00:00
+source_commit: 8e0647b
 decision_source: structural
 ---
 # 02. Codebase Connections & Symbols — ainish-coder

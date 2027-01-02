@@ -375,6 +375,24 @@ class TestContextSimReadPath(unittest.TestCase):
         self.assertTrue(any("over 1.0" in e for e in ch.validate_profile(bad)))
         self.assertTrue(set(sim.ACCEPTANCE_MARKERS).issubset(set(ch.ACCEPTANCE_MARKERS)))
 
+    def test_nested_dot_worktrees_never_indexed_with_or_without_git(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            root.mkdir()
+            _write(root / "src" / "real.py", "def real_live_fn():\n    return 42\n")
+            _write(root / ".worktrees" / "wt-1" / "src" / "leaked.py", "def leaked_worktree_symbol():\n    return 99\n")
+            _write(
+                root / ".worktrees" / "wt-1" / ".agents" / "memories" / "2027-01-02-05-memory.md",
+                "- leaked_worktree_memory_token should never enter index\n",
+            )
+            # Non-git rglob fallback MUST exclude `.worktrees/`
+            files_nogit = ctx_index.list_repo_files(root)
+            self.assertFalse(any(".worktrees" in f for f in files_nogit), files_nogit)
+            with ctx_index.open_index(root, read_only=False, refresh=True) as idx:
+                hits = idx.search_chunks("leaked_worktree_symbol leaked_worktree_memory_token", limit=5, include_cold=True)
+                self.assertFalse(any(".worktrees" in str(h.get("path", "")) for h in hits), hits)
+                self.assertFalse(any("leaked_worktree" in str(h.get("content", "")) for h in hits), hits)
+
 
 if __name__ == "__main__":
     unittest.main()

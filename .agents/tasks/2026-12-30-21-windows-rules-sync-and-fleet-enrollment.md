@@ -2,9 +2,11 @@
 
 - date: 2026-12-30
 - hour: 21
-- status: in_progress
+- status: done
 - branch: fix/windows-rules-sync-stdin-and-paths
 - plan: .agents/plans/2026-12-30-21-windows-rules-sync-and-fleet-enrollment.md
+- merged_pr: https://github.com/nbiish/ainish-coder/pull/101
+- merge_commit: 7f0d75c58
 
 ## Objective
 

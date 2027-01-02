@@ -4,23 +4,18 @@ schema: consolidates.{naming}.md
 engine: deterministic-rollup
 folder: comms
 period: 2026-12+
-records_consolidated: 7
-consolidated_at: 2026-12-30T06:41:00.906576+00:00
+records_consolidated: 2
+consolidated_at: 2027-01-02T06:19:42.882733+00:00
 sources:
-  - consolidates.2026-11-04.md
-  - 2026-12-16-team.md
-  - 2026-12-17-team.md
-  - 2026-12-23-team.md
-  - 2026-12-25-team.md
-  - 2026-12-26-team.md
-  - 2026-12-27-team.md
+  - consolidates.2026-12-05.md
+  - 2026-12-28-team.md
 ---
 
 # Digest — `.agents/comms`, 2026-12+
 
-This digest replaces 7 record(s) from 2026-12+. Each one is recoverable from
+This digest replaces 2 record(s) from 2026-12+. Each one is recoverable from
 git history; the `sources:` list above names them exactly.
-Deterministic rollup of 7 record(s) from `.agents/comms` (period `2026-12+`).
+Deterministic rollup of 2 record(s) from `.agents/comms` (period `2026-12+`).
 Generated directly from source structure with zero LLM calls.
 
 ## Accomplished
@@ -60,6 +55,9 @@ Generated directly from source structure with zero LLM calls.
 - [2026-12-27T19:58Z] start | branch:docs/sim-crsi-comprehensive-review | wt:../ainish-coder-wt-sim-review-plan | status: in-progress | Consolidate the full SIM/CRSI research dossier, PR #84 as-built audit, PR #85 fixes, and prioritized SOTA-derived improvement roadmap into o (`2026-12-27-team.md`)
 - [2026-12-27T20:18Z] start | branch:feat/sim-enforcement-and-docs | wt:../ainish-coder-wt-sim-enforce | status: verifying | Implement roadmap suggestions P0-1/P1-5 (SIM contract enforcement), P1-4 (SIM.md drift + CLI examples), P1-6 (stale post-#84 claims) (`2026-12-27-team.md`)
 - [2026-12-29T03:40Z] start | branch:chore/airpa-rename | wt:../ainish-coder-wt-airpa | status: verifying | Operator-confirmed aiRPC -> aiRPA skill rename on its own branch/PR (`2026-12-27-team.md`)
+- [2026-12-28T05:25Z] start | branch:feat/rpa-sim-precision-and-plans | wt:../ainish-coder-wt-rpa-sim-precision | status: in-progress | Independent diverse-intelligence RPA/SIM architecture plan, non-overlapping precision implementation slice, and separate cross-agent synthes (`2026-12-28-team.md`)
+- [2026-12-28T05:40Z] verify | branch:feat/rpa-sim-precision-and-plans | wt:../ainish-coder-wt-rpa-sim-precision | status: verifying | Ship RPA/SIM master architecture plan, non-overlapping precision implementation slice, SIM P2 record, and separate Cross-Agent Synthesis & F (`2026-12-28-team.md`)
+- [2026-12-29T22:47Z] verify | branch:feat/rpa-sim-precision-and-plans | wt:../ainish-coder-wt-rpa-sim-precision | status: verifying | Merge origin/main (5ede3db89: PR #87 + PR #95) into PR #89 cleanly and fold PR #88's three operator decisions into Plan 2 (`2026-12-28-team.md`)
 
 ## Insights
 - Acceptance signals can be self-fulfilling: Phase 0 measured rho up to 1.000 between each proposed signal and its own knob, so the gate was rebuilt on an external referent and refuses when none exists (2026-11-17-team.md, `08-phase0-findings.md`, `09-as-built.md`).
@@ -89,12 +87,8 @@ Generated directly from source structure with zero LLM calls.
 - Follow-up threads outliving their deliverables: every major push (federation, context-priming, context-agent, retire-rag, identity-trailer, aiRPC) left `.agents/suggestions/2026-*-followups.md` files still open outside comms (2026-11-19-team.md, 2026-11-20-team.md, 2026-11-21-team.md).
 - Disk-full fallout appearing in more than one record: the failed omp daemon broker during distribute and the open disk decision item trace to the same incident window (2026-11-21-team.md).
 - [seen 2x] [<ISO-8601 timestamp>] <EVENT> | branch:<branch> | wt:<worktree-path> | status: <new|in-progress|blocked|verifying|merged|abandoned> | <one line> (`2026-12-26-team.md`)
+- [seen 2x] [<ISO-8601 timestamp>] <EVENT> | branch:<branch> | wt:<worktree-path> | status: <new|in-progress|blocked|verifying|merged|abandoned> | <one line> (`2026-12-26-team.md`)
 
 ## Source Index
-- `consolidates.2026-11-04.md`
-- `2026-12-16-team.md`
-- `2026-12-17-team.md`
-- `2026-12-23-team.md`
-- `2026-12-25-team.md`
-- `2026-12-26-team.md`
-- `2026-12-27-team.md`
+- `consolidates.2026-12-05.md`
+- `2026-12-28-team.md`

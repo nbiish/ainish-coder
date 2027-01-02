@@ -240,6 +240,13 @@ main() {
     # so one code path keeps every target repository in sync.
     deploy_rules_bundle() {
         local target_dir="$1"
+        if declare -f _ainish_is_linked_worktree >/dev/null 2>&1 && _ainish_is_linked_worktree "$target_dir"; then
+            local _canon_wt=""
+            _canon_wt="$(_ainish_canonical_root_for_worktree "$target_dir" 2>/dev/null || true)"
+            echo -e "${BRIGHT_RED}Error: Refusing to run --rules on a disposable linked git worktree: $target_dir${RESET}" >&2
+            [[ -n "$_canon_wt" ]] && echo -e "${YELLOW}Run on the canonical checkout instead: ainish-coder --rules ${_canon_wt}${RESET}" >&2
+            return 1
+        fi
         _TRACK_DETAIL="AGENTS.md+gitignore"
         echo -e "${BRIGHT_BLUE}Deploying Rules System to: $target_dir${RESET}"
 
@@ -302,7 +309,7 @@ main() {
         # .agents/skills/llms.txt indexes whatever packs the operator selected (it is a valid index
         # even when zero packs are on).
         local _tpl _src _dst
-        for _tpl in llms.txt templates/llms.txt templates/masters.md templates/egm-design.md templates/plan.md plans/llms.txt; do
+        for _tpl in llms.txt templates/llms.txt templates/masters.md templates/egm-design.md templates/plan.md templates/worktree-merge.md plans/llms.txt; do
             _src="${REPO_DIR}/.agents/${_tpl}"
             _dst="${target_dir}/.agents/${_tpl}"
             [[ -f "$_src" ]] || continue

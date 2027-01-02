@@ -30,7 +30,7 @@ This tree contains the durable agent operating system: retrieval context, skills
 4. Work directly from `.agents/`: create/update one task record (`tasks/`), follow the plan of record (`plans/`), log lifecycle lines (`comms/`), record scrubbed facts (`memories/`), and capture outliving findings (`suggestions/`).
 5. Use one writer per shared boundary; append coordination entries rather than rewriting them.
 6. Aged records beyond the 3 newest per folder roll up deterministically into 3-tier Hot/Warm/Cold evergreen digests via `ainish-coder --context-consolidate` (`[STALE-REF]` dead-anchor entries demoted to Cold Archive; review/prune `- [x]` items with `--context-digest`).
-7. Before editing, check `ainish-coder --context-check --action edit --paths ...`; before committing/PRs, run `ainish-coder --context-verify` (which enforces `CloseHarnessEdit` — requiring a new `ainish-context sim-append` or an audited time-bounded `.agents/context-harness/waivers.json` entry on harness edits — and optionally `ainish-coder --context-review-packet` for a session-stripped fresh-context review); then close COMMS, task, memory, and suggestions.
+7. Before editing, check `ainish-coder --context-check --action edit --paths ...`; before cutting a new lane or after a PR merges, sweep merged worktrees/branches via `ainish-context cleanup --sweep`; before committing/PRs, run `ainish-coder --context-verify` (which enforces `CloseHarnessEdit`, `worktree_hygiene`, and `STALE_MERGED_RECORD`, and optionally `ainish-coder --context-review-packet` for a session-stripped fresh-context review); then close COMMS, task, memory, and suggestions.
 
 ## Context packet
 

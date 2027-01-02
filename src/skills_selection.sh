@@ -294,13 +294,87 @@ skills_selection_should_prompt() {
 }
 
 # skills_selection_repo_key <repo_root> — normalized JSON key for a repo.
-# Same repo reached via symlink or relative path maps to one canonical key.
+# Same repo reached via symlink, relative path, or linked git worktree maps to one canonical key.
 skills_selection_repo_key() {
     local repo="${1:-}"
     if [[ -d "$repo" ]]; then
         repo="$(cd -P "$repo" 2>/dev/null && pwd)"
+        local gd gcd gd_r gcd_r
+        gd="$(git -C "$repo" rev-parse --git-dir 2>/dev/null || true)"
+        gcd="$(git -C "$repo" rev-parse --git-common-dir 2>/dev/null || true)"
+        if [[ -n "$gd" && -n "$gcd" ]]; then
+            gd_r="$(cd -P "$repo" 2>/dev/null && cd -P "$gd" 2>/dev/null && pwd)" || gd_r="$gd"
+            gcd_r="$(cd -P "$repo" 2>/dev/null && cd -P "$gcd" 2>/dev/null && pwd)" || gcd_r="$gcd"
+            if [[ "$gd_r" != "$gcd_r" && "$(basename "$gcd_r")" == ".git" ]]; then
+                repo="$(dirname "$gcd_r")"
+            fi
+        fi
     fi
     printf '%s' "$repo"
+}
+
+# _skills_selection_is_ephemeral_write <raw_repo> — returns 0 when writing a selection
+# for <raw_repo> would pollute the real user config with a linked worktree or temp path.
+_skills_selection_is_ephemeral_write() {
+    local d="${1:-}"
+    [[ -n "$d" ]] || return 0
+    if [[ -d "$d" ]]; then
+        local gd gcd gd_r gcd_r
+        gd="$(git -C "$d" rev-parse --git-dir 2>/dev/null || true)"
+        gcd="$(git -C "$d" rev-parse --git-common-dir 2>/dev/null || true)"
+        if [[ -n "$gd" && -n "$gcd" ]]; then
+            gd_r="$(cd -P "$d" 2>/dev/null && cd -P "$gd" 2>/dev/null && pwd)" || gd_r="$gd"
+            gcd_r="$(cd -P "$d" 2>/dev/null && cd -P "$gcd" 2>/dev/null && pwd)" || gcd_r="$gcd"
+            [[ "$gd_r" != "$gcd_r" ]] && return 0
+        fi
+    fi
+    # Explicit AINISH_SKILLS_SELECTION test sandbox allows temp writes inside that test suite.
+    [[ -n "${AINISH_SKILLS_SELECTION:-}" ]] && return 1
+    local norm="$d"
+    [[ -d "$d" ]] && norm="$(cd -P "$d" 2>/dev/null && pwd || printf '%s' "$d")"
+    local home_real=""
+    home_real="$(cd -P "${HOME:-/nonexistent}" 2>/dev/null && pwd || printf '%s' "${HOME:-}")"
+    local home_parent=""
+    [[ -n "$home_real" ]] && home_parent="$(dirname "$home_real")"
+    case "$norm" in
+        /tmp/*|/private/tmp/*|/var/folders/*|/private/var/folders/*)
+            case "$home_real" in
+                /tmp/*|/private/tmp/*|/var/folders/*|/private/var/folders/*)
+                    [[ "$norm" == "$home_real"/* || ( -n "$home_parent" && "$norm" == "$home_parent"/* ) ]] && return 1
+                    ;;
+            esac
+            return 0
+            ;;
+    esac
+    return 1
+}
+
+# skills_selection_prune — atomically drop non-existent or temp/worktree keys from skills-selection.json.
+skills_selection_prune() {
+    SELECTION_PATH="$(skills_selection_engine_path "$(skills_selection_config_path)")" \
+        MSYS2_ENV_CONV_EXCL="$(skills_selection_env_guard)" \
+        python3 -c "
+import json, os
+path = os.environ['SELECTION_PATH']
+if not os.path.isfile(path):
+    print(0); raise SystemExit(0)
+cfg = json.load(open(path))
+repos = cfg.get('repos', {})
+kept = {}
+pruned = 0
+for k, v in repos.items():
+    if os.path.isdir(k) and '/.worktrees/' not in k and '/ainish-coder/worktrees/' not in k:
+        kept[k] = v
+    else:
+        pruned += 1
+cfg['repos'] = kept
+tmp = path + '.tmp'
+with open(tmp, 'w') as f:
+    json.dump(cfg, f, indent=2, sort_keys=True)
+    f.write('\n')
+os.replace(tmp, path)
+print(pruned)
+"
 }
 
 # skills_selection_has_entry <repo_root> <skill_name> — true when the config
@@ -372,6 +446,10 @@ else:
 
 # skills_selection_set <repo_root> <skill_name> <on|off> — persist one toggle.
 skills_selection_set() {
+    if _skills_selection_is_ephemeral_write "$1"; then
+        echo -e "${YELLOW}Skipping skills-selection write for ephemeral/worktree path: $1${RESET}" >&2
+        return 1
+    fi
     local repo_key; repo_key="$(skills_selection_repo_key "$1")"
     local name="$2" state="$3"
     [[ "$state" == "on" || "$state" == "off" ]] || { print_error "state must be on|off"; return 1; }
@@ -399,6 +477,10 @@ os.replace(tmp, path)
 # skills_selection_set_default <repo_root> <on|off> — repo-wide default for
 # packs with no recorded preference (live-intake policy).
 skills_selection_set_default() {
+    if _skills_selection_is_ephemeral_write "$1"; then
+        echo -e "${YELLOW}Skipping skills-selection default write for ephemeral/worktree path: $1${RESET}" >&2
+        return 1
+    fi
     local repo_key; repo_key="$(skills_selection_repo_key "$1")"
     local state="$2"
     [[ "$state" == "on" || "$state" == "off" ]] || { print_error "state must be on|off"; return 1; }
@@ -426,6 +508,10 @@ os.replace(tmp, path)
 # Atomically writes the entire selection for a repo in a single JSON write.
 skills_selection_batch_save() {
     local repo_root="$1"
+    if _skills_selection_is_ephemeral_write "$repo_root"; then
+        echo -e "${YELLOW}Skipping skills-selection batch write for ephemeral/worktree path: $repo_root${RESET}" >&2
+        return 1
+    fi
     local repo_key; repo_key="$(skills_selection_repo_key "$repo_root")"
     local raw_repo; raw_repo="$(cd "$repo_root" 2>/dev/null && pwd)"
     shift

@@ -4,9 +4,12 @@ slug: {kebab-name}
 date: {YYYY-MM-DD}
 status: designing
 branch: {type}/{scope}-{slug}
-worktree: {absolute path}
+worktree: ~/.local/state/ainish-coder/worktrees/{repo}-{hash8}/{slug}
 task_record: .agents/tasks/{YYYY-MM-DD}-{HH}-{slug}.md
 operator: question-me
+# Optional — ONLY when the operator explicitly authorizes a concurrent lane alongside another open PR/worktree:
+# parallel: true
+# parallel_reason: {short operator-approved reason}
 ---
 
 # Plan: {short, specific title}

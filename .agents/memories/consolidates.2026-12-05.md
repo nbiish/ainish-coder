@@ -4,22 +4,20 @@ schema: consolidates.{naming}.md
 engine: deterministic-rollup
 folder: memories
 period: 2026-12+
-records_consolidated: 5
-consolidated_at: 2026-12-30T06:41:00.902245+00:00
+records_consolidated: 3
+consolidated_at: 2027-01-02T06:19:42.876750+00:00
 sources:
-  - consolidates.2026-11-03.md
-  - 2026-12-16-20-memory.md
-  - 2026-12-17-21-memory.md
-  - 2026-12-23-02-memory.md
-  - 2026-12-25-02-memory.md
+  - consolidates.2026-12-04.md
+  - 2026-12-26-21-memory.md
+  - 2026-12-28-05-memory.md
 ---
 
 # Digest — `.agents/memories`, 2026-12+
 
-This digest replaces 5 record(s) from 2026-12+. Each one is recoverable from
+This digest replaces 3 record(s) from 2026-12+. Each one is recoverable from
 git history; the `sources:` list above names them exactly.
-Deterministic rollup of 5 record(s) from `.agents/memories` (period `2026-12+`).
-Generated directly from source structure with zero LLM calls; demoted 3 stale-anchor item(s) to Cold Archive.
+Deterministic rollup of 3 record(s) from `.agents/memories` (period `2026-12+`).
+Generated directly from source structure with zero LLM calls.
 
 ## Accomplished
 - Memory cutover to dated {date}-memory.txt / {date}-suggestions.txt under format law AGENTS.md <REPO_MEMORY>; repo-memory-graph doctrine, GitNexus and the memorix/reference_memory/engram MCP plane removed outright; portable SHA-256 chain (sha256sum→shasum→openssl→python3→python→powershell→cksum), portable git hooks (while-read, not xargs -r), Darwin chmod/uchg ordering fixed (2026-09-23-memory.txt).
@@ -118,6 +116,19 @@ Generated directly from source structure with zero LLM calls; demoted 3 stale-an
 - License-sync PR #73 merged (`ea4c3fb`); `LICENSE` sha256 `2fc937b8d58c3c266122ceec39174a95df2b3564ab417c07733c08ade2d825b3` matches canonical. GitHub dependency graph enabled via `PUT /vulnerability-alerts`. Cursor `rtk` hook left disabled so Shell stays usable. `opsec-pr-gate.yml` now runs checksum-pinned actionlint 1.7.12 + zizmor-action v0.9.2 (`min-severity: medium`); supply-chain workflow auto-detects Cargo.lock/go.mod and fail-closes through `check_cargo_audit.py`. (`2026-12-25-02-memory.md`)
 - Dependabot cargo PRs #75–#79 merged to `main` at `5808df738` (`aes-gcm 0.11.1`, `ml-kem 0.3.3`, `fips203 0.5.0`, `ml-dsa 0.1.3`, `zeroize 1.9.2`); `src/pqc-secrets` `cargo test --locked` stayed 25/25, including `fips203_encaps_ml_kem_seed_decaps_interop`. PR #80 cannot merge as-is: zizmor `ref-version-mismatch` plus checkout comment `# v4.2.2` on SHA `3d3c42e5` which is tag `v7.0.1`; `maintainerCanModify` is false. (`2026-12-25-02-memory.md`)
 - PR #82 replaced #80 and merged as `056e87f87`. Fleet `--rules-status` after distribute: Mac 18 CURRENT, Windows 4 CURRENT, WSL 6 CURRENT. Missing registry paths were left enrolled. `--machine-sync --both` fast-forwards a clean peer `main`; a dirty Windows `AGENTS.sig` blocked the first post-#82 ff until the signature files were left untouched and `git merge --ff-only origin/main` ran on the peer. (`2026-12-25-02-memory.md`)
+- Docling 2.159.2 in `/tmp/ainish-docling-venv` converted arXiv:2611.18856v2 PDF (SHA-256 `92840bceb41248c74f1d868ecefa9c49df520f3abb5cc39b78d252898c79f682`) to reloadable DoclingDocument JSON; host conda `docling` remains broken on pydantic-core 2.41.5 vs pydantic requiring 2.46.4 and was not mutated. (`2026-12-26-21-memory.md`)
+- SIM schema `ainish-rag/sim/v1` lives at `.agents/context-harness/sim.json`; `opened_round`/`round` of 0 is valid and must not be treated as missing (`0 or -1` is a falsy-zero bug). (`2026-12-26-21-memory.md`)
+- `--context` surfaces matched SIM as budgeted `[sim]` lines in `invariants_and_gotchas` and a `sim:` status in orientation (read-only); `ainish-context sim-status|sim-validate|sim-append` are the maintenance verbs; `context-seed`/`--rules` seed an empty valid `sim.json` in every consumer repo. `learn-harness` stays retired. (`2026-12-26-21-memory.md`)
+- SIM matching is deterministic token overlap (name x3, latest `what` x2, latest `files` x1; stopword-filtered; stable sort); ties keep store order. A present-but-invalid `sim.json` degrades the envelope (`sim-invalid`) — never a silent empty success. (`2026-12-26-21-memory.md`)
+- The operator's acronym is **RPA** (robot process automation), not RPC: the deterministic context-priming blocks (ContextPrime, SimMatch, SimAppend, RulesSeed, CloseHarnessEdit). The shipped `aiRPC` skill name is a verbiage mistake — renamed to `aiRPA` on branch `chore/airpa-rename` after #84 (wire `/rpc` endpoints kept for protocol v1 compatibility). (`2026-12-26-21-memory.md`)
+- AGENTS.md non-negotiable #8 now requires: after a harness edit (prime profile, staged skills, `--context` compiler, distributed contracts), record it with `ainish-context sim-append`, off the compiler. (`2026-12-26-21-memory.md`)
+- `src/deploy_opsec_ci.sh` copies `.github/workflows/opsec-pr-gate.yml` verbatim into every enrolled consumer repository on `--rules` / `--rules-sync --all`; any workflow step invoking `src/context/engine.py` MUST guard with `if [ -f "src/context/engine.py" ]` because consumer repos do not vendor `src/context/`. (`2026-12-28-05-memory.md`)
+- `src/context/engine.py` (`AGENTS.sig` check) compares the JSON envelope's `sha256` field without cryptographic ML-DSA-65 verification on the fast path; `sim/v2` signing must run real FIPS 204 ML-DSA-65 verification against a pinned public key or degrade explicitly (`AGENTS.md` #11). (`2026-12-28-05-memory.md`)
+- `ainish-context sim-show [P<id>] [--json]` is the read-only drill-down verb for SIM problems/attempts (resolving `aliases`, retaining unresolved `missed` predictions, scrubbing untrusted prose); compact `[sim]` hits emit E.4.1 micro-evidence (`ok|rej`, `passed/total`, `missed`, `gen/domain`, clipped `why:`, `ainish-context sim-show P<id>`) inside a non-starving sub-budget. (`2026-12-28-05-memory.md`)
+- `src/context/verify.py:build_review_packet()` injects bounded, scrubbed `[sim]` matches for `changed_files` into `<GOLDFISH_REVIEW_PACKET> ## active_invariants` (`GoldfishSimSelector`); `src/context/index.py` indexes `.agents/context-harness/{SIM.md,EXPERIENCE.md}` in the Cold Tier for `--history` only. (`2026-12-28-05-memory.md`)
+- `src/context/verify.py` `_SECRET_LINE_RES` requires `_`/`-` after `ghp`/`gho`/`github_pat`/`xox[baprs]` so `ghost-layer-injector` in COMMS protocol templates does not false-positive as `api_token_literal`. (`2026-12-28-05-memory.md`)
+- `.agents/context-harness/prime-profile.json` and `src/context/context_harness.py` still carry retired v1 `elephant`/`goldfish` `section_caps` keys ignored by `src/context/engine.py`; scheduled for Wave 1 migration in `.agents/plans/2026-12-28-05-cross-agent-sim-rpa-synthesis.md`. (`2026-12-28-05-memory.md`)
+- Running `bash scripts/test-pqc-dist.sh` refreshes `.agents/canonical/AGENTS.sig` in the checkout where it runs; inspect `git status` and restore unrelated `.agents/canonical/AGENTS.sig` drift before committing. (`2026-12-28-05-memory.md`)
 
 ## Recurring
 - Environment divergence as the default suspicion: Darwin/BSD shell-level failures (xargs -r, chmod/uchg ordering), WSL-is-not-Git-Bash, WSL↔Windows interop silent wrongness (SIGTTIN stops, wsl.exe encoding, .exe path conversion), and MSYS2 invocation traps (2026-09-23-memory.txt; 2026-11-01/04/05/06, 2026-11-25-12 records).
@@ -136,8 +147,6 @@ Generated directly from source structure with zero LLM calls; demoted 3 stale-an
 - `src/context/evergreen.py` + `src/context/index.py`: 3-layer zero-false-positive symbol-level `[STALE-REF]` liveness (`extract_code_symbol_refs` + `symbols` table -> `chunks_fts(kind IN ('code','test'))` 2-stage probe) auto-demotes deleted internal symbols with 0 false positives across 381 live digest bullets; `generate_sbom()` now uses `resolve_canonical_repo_root().name` so worktree names never leak into SBOMs. (`2026-12-25-02-memory.md`)
 
 ## Source Index
-- `consolidates.2026-11-03.md`
-- `2026-12-16-20-memory.md`
-- `2026-12-17-21-memory.md`
-- `2026-12-23-02-memory.md`
-- `2026-12-25-02-memory.md`
+- `consolidates.2026-12-04.md`
+- `2026-12-26-21-memory.md`
+- `2026-12-28-05-memory.md`

@@ -19,13 +19,74 @@ This module implements both deterministic controls in pure stdlib Python (zero L
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import re
+import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 _DONE_STATUSES = frozenset({"done", "completed", "merged", "closed", "abandoned", "superseded", "retired"})
+CANONICAL_LOCKED_FILES = ("AGENTS.md", "AGENTS.md.sha256", "AGENTS.sig", "AGENTS.threshold.sig")
+
+
+def _run_git_ro(repo_root: Path, *args: str, timeout: float = 4.0) -> Tuple[int, str]:
+    try:
+        res = subprocess.run(
+            ["git", *args],
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            timeout=timeout,
+        )
+        return res.returncode, res.stdout.strip()
+    except Exception:
+        return 1, ""
+
+
+def resolve_canonical_repo_root(repo_root: Path) -> Path:
+    """Resolve the shared main repository root even when called inside a linked worktree."""
+    root = Path(repo_root).resolve()
+    rc, common = _run_git_ro(root, "rev-parse", "--git-common-dir")
+    if rc == 0 and common:
+        cpath = Path(common)
+        if not cpath.is_absolute():
+            cpath = (root / cpath).resolve()
+        else:
+            cpath = cpath.resolve()
+        if cpath.name == ".git":
+            return cpath.parent
+    return root
+
+
+def managed_worktree_base(repo_root: Path) -> Path:
+    """Canonical external worktree container (Option A — zero parent-dir sprawl, zero nested discovery)."""
+    canonical = resolve_canonical_repo_root(repo_root)
+    h8 = hashlib.sha256(str(canonical).encode("utf-8")).hexdigest()[:8]
+    if os.name == "nt":
+        state_root = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+    else:
+        state_root = Path(os.environ.get("XDG_STATE_HOME") or (Path.home() / ".local" / "state"))
+    return state_root / "ainish-coder" / "worktrees" / f"{canonical.name}-{h8}"
+
+
+def managed_worktree_recovery_cmd(repo_root: Path, slug: str = "<slug>") -> str:
+    """Portable shell recovery command targeting the managed external state directory (never `../` or nested)."""
+    canonical = resolve_canonical_repo_root(repo_root)
+    h8 = hashlib.sha256(str(canonical).encode("utf-8")).hexdigest()[:8]
+    repo_bucket = f"{canonical.name}-{h8}"
+    if os.name == "nt":
+        return (
+            f'git fetch origin main && git worktree add -b feat/{slug} '
+            f'"%LOCALAPPDATA%\\ainish-coder\\worktrees\\{repo_bucket}\\{slug}" origin/main'
+        )
+    return (
+        f'git fetch origin main && git worktree add -b feat/{slug} '
+        f'"${{XDG_STATE_HOME:-$HOME/.local/state}}/ainish-coder/worktrees/{repo_bucket}/{slug}" origin/main'
+    )
 
 
 def _strip_protocol(text: str) -> str:
@@ -72,6 +133,21 @@ def _path_overlaps(target: str, claimed: str) -> bool:
     return False
 
 
+def _extract_frontmatter_parallel(text: str) -> Tuple[bool, str]:
+    """Return `(parallel_enabled, reason)` from plan frontmatter."""
+    enabled = False
+    reason = ""
+    for raw in text.splitlines()[:45]:
+        s = raw.strip()
+        low = s.lower()
+        if low.startswith(("parallel:", "- parallel:")):
+            val = s.split(":", 1)[1].strip().strip("`'\"").lower()
+            enabled = val in ("true", "yes", "1")
+        elif low.startswith(("parallel_reason:", "- parallel_reason:")):
+            reason = s.split(":", 1)[1].strip().strip("`'\"")
+    return enabled, reason
+
+
 def _has_active_plan_for_branch(repo_root: Path, branch: str) -> Tuple[bool, Optional[str]]:
     plans_dir = repo_root / ".agents" / "plans"
     if not plans_dir.is_dir() or not branch or branch in ("main", "master", "(detached)"):
@@ -87,6 +163,230 @@ def _has_active_plan_for_branch(repo_root: Path, branch: str) -> Tuple[bool, Opt
         if p_branch == branch and status in ("ready", "implementing", "designing", "done"):
             return True, p.name
     return False, None
+
+
+def _plan_has_parallel_opt_in(repo_root: Path, branch: str) -> Tuple[bool, str]:
+    plans_dir = repo_root / ".agents" / "plans"
+    if not plans_dir.is_dir() or not branch or branch in ("main", "master", "(detached)"):
+        return False, ""
+    for p in sorted(plans_dir.glob("*.md"), reverse=True):
+        if p.name == "llms.txt" or p.name.startswith(("consolidates.", "DIGEST-")):
+            continue
+        try:
+            text = p.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        status, p_branch, _ = _extract_frontmatter_status_branch(text)
+        if p_branch == branch and status not in _DONE_STATUSES:
+            return _extract_frontmatter_parallel(text)
+    return False, ""
+
+
+def _resolve_base_sha(repo_root: Path, base_ref: str = "origin/main") -> Tuple[str, str]:
+    for cand in (base_ref, "origin/main", "main", "origin/master", "master"):
+        if not cand:
+            continue
+        rc, sha = _run_git_ro(repo_root, "rev-parse", "--verify", cand)
+        if rc == 0 and sha:
+            return cand, sha
+    return "", ""
+
+
+def find_stale_merged_records(
+    repo_root: Path,
+    *,
+    current_branch: str = "",
+    base_ref: str = "origin/main",
+) -> List[Dict[str, str]]:
+    """Find `.agents/{tasks,plans}/*.md` still marked open/implementing after their branch merged into main.
+
+    Deliberately excludes `current_branch` so pre-merge work never triggers premature `status: done` lies.
+    """
+    root = Path(repo_root).resolve()
+    base_name, base_sha = _resolve_base_sha(root, base_ref)
+    if not base_sha:
+        return []
+
+    stale: List[Dict[str, str]] = []
+    for folder in ("plans", "tasks"):
+        d = root / ".agents" / folder
+        if not d.is_dir():
+            continue
+        for p in sorted(d.glob("*.md"), reverse=True):
+            if p.name == "llms.txt" or p.name.startswith(("consolidates.", "DIGEST-")):
+                continue
+            try:
+                text = p.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            status, p_branch, _ = _extract_frontmatter_status_branch(text)
+            if not status or status in _DONE_STATUSES:
+                continue
+            if not p_branch or p_branch in ("main", "master", "(detached)", current_branch):
+                continue
+
+            merged_sha = ""
+            rc_ref, branch_sha = _run_git_ro(root, "rev-parse", "--verify", f"refs/heads/{p_branch}")
+            if rc_ref == 0 and branch_sha:
+                if branch_sha != base_sha:
+                    rc_anc, _ = _run_git_ro(root, "merge-base", "--is-ancestor", branch_sha, base_sha)
+                    if rc_anc == 0:
+                        merged_sha = branch_sha[:9]
+            else:
+                # Branch already deleted locally; check merge commit subject on base_name.
+                rc_log, hit = _run_git_ro(
+                    root,
+                    "log",
+                    "-n",
+                    "1",
+                    "--format=%h",
+                    f"--grep=/{p_branch}",
+                    "--fixed-strings",
+                    base_name,
+                )
+                if rc_log == 0 and hit:
+                    merged_sha = hit.splitlines()[0].strip()
+
+            if merged_sha:
+                stale.append({
+                    "source": f".agents/{folder}/{p.name}",
+                    "branch": p_branch,
+                    "status": status,
+                    "merge_commit": merged_sha,
+                })
+    return stale
+
+
+def inspect_worktree_hygiene(
+    repo_root: Path,
+    *,
+    current_worktree: Optional[Path] = None,
+    current_branch: str = "",
+    base_ref: str = "origin/main",
+) -> Dict[str, Any]:
+    """Deterministically inspect sibling worktrees, merged branches, containment, and stale merged records."""
+    root = Path(repo_root).resolve()
+    cur_res = Path(current_worktree).resolve() if current_worktree else root
+    canonical = resolve_canonical_repo_root(root)
+    managed_base = managed_worktree_base(canonical).resolve()
+
+    out: Dict[str, Any] = {
+        "is_git": False,
+        "canonical_root": str(canonical),
+        "managed_base": str(managed_base),
+        "current_contained": True,
+        "current_location_note": "",
+        "merged_worktrees": [],
+        "prunable_worktrees": [],
+        "other_active_worktrees": [],
+        "merged_branches": [],
+        "stale_merged_records": [],
+        "has_parallel_opt_in": False,
+        "parallel_reason": "",
+    }
+
+    rc_wt, porcelain = _run_git_ro(root, "worktree", "list", "--porcelain")
+    if rc_wt != 0 or not porcelain:
+        return out
+    out["is_git"] = True
+
+    base_name, base_sha = _resolve_base_sha(root, base_ref)
+    merged_set: set = set()
+    if base_name:
+        rc_m, raw_m = _run_git_ro(root, "branch", "--merged", base_name)
+        if rc_m == 0:
+            for ln in raw_m.splitlines():
+                b = ln.lstrip("*+ ").strip()
+                if b:
+                    merged_set.add(b)
+
+    # Check whether the current linked worktree sits in the managed external state dir.
+    if cur_res != canonical:
+        try:
+            cur_res.relative_to(managed_base)
+            out["current_contained"] = True
+        except ValueError:
+            out["current_contained"] = False
+            if ".worktrees" in cur_res.parts:
+                out["current_location_note"] = (
+                    f"nested worktree `{cur_res}` inside repo risks third-party `**/.agents/skills` auto-discovery; "
+                    f"use `{managed_base}/<slug>`"
+                )
+            else:
+                out["current_location_note"] = (
+                    f"worktree `{cur_res}` sits outside managed container `{managed_base}`"
+                )
+
+    wt_path = ""
+    wt_branch = ""
+    wt_sha = ""
+    wt_bare = False
+    wt_prunable = False
+    checked_out_branches: set = set()
+
+    def _flush() -> None:
+        if not wt_path or wt_bare:
+            return
+        if wt_branch:
+            checked_out_branches.add(wt_branch)
+        try:
+            p_res = Path(wt_path).resolve()
+        except OSError:
+            p_res = Path(wt_path)
+        if p_res == canonical or p_res == cur_res:
+            return
+        if wt_branch in ("main", "master"):
+            return
+        label = wt_branch or p_res.name
+        if wt_prunable or not p_res.exists():
+            out["prunable_worktrees"].append({"path": str(p_res), "branch": label})
+            return
+        rc_st, st_out = _run_git_ro(p_res, "status", "--porcelain")
+        clean = (rc_st == 0 and not st_out)
+        is_merged = bool(
+            wt_branch
+            and wt_branch in merged_set
+            and base_sha
+            and wt_sha
+            and wt_sha != base_sha
+            and clean
+        )
+        if is_merged:
+            out["merged_worktrees"].append({"path": str(p_res), "branch": wt_branch, "sha": wt_sha[:9]})
+        else:
+            out["other_active_worktrees"].append({
+                "path": str(p_res),
+                "branch": label,
+                "dirty": not clean,
+            })
+
+    for ln in porcelain.splitlines() + [""]:
+        s = ln.strip()
+        if not s:
+            _flush()
+            wt_path, wt_branch, wt_sha, wt_bare, wt_prunable = "", "", "", False, False
+        elif s.startswith("worktree "):
+            wt_path = s[len("worktree "):].strip()
+        elif s.startswith("HEAD "):
+            wt_sha = s[len("HEAD "):].strip()
+        elif s.startswith("branch refs/heads/"):
+            wt_branch = s[len("branch refs/heads/"):].strip()
+        elif s == "bare":
+            wt_bare = True
+        elif s.startswith("prunable"):
+            wt_prunable = True
+
+    out["merged_branches"] = sorted(
+        b for b in merged_set
+        if b not in ("main", "master", current_branch) and b not in checked_out_branches
+    )
+    out["stale_merged_records"] = find_stale_merged_records(
+        root, current_branch=current_branch, base_ref=base_ref
+    )
+    par_ok, par_reason = _plan_has_parallel_opt_in(root, current_branch)
+    out["has_parallel_opt_in"] = par_ok
+    out["parallel_reason"] = par_reason
+    return out
 
 
 def _gate_matches_head(repo_root: Path, head_commit: str) -> Tuple[bool, str]:
@@ -225,6 +525,7 @@ def evaluate_gts_state(
     dirty_count: int,
     target_paths: Sequence[str] = (),
     conflicts: Optional[List[Dict[str, str]]] = None,
+    worktree_hygiene: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Evaluate formal workflow guards and return ALLOWED / BLOCKED transitions with recovery paths."""
     active_conflicts = (
@@ -236,11 +537,30 @@ def evaluate_gts_state(
     has_plan, plan_name = _has_active_plan_for_branch(repo_root, branch)
     gate_ok, gate_detail = _gate_matches_head(repo_root, head_commit)
 
+    hyg = worktree_hygiene or {}
+    merged_wts = hyg.get("merged_worktrees") or []
+    prunable_wts = hyg.get("prunable_worktrees") or []
+    other_active_wts = hyg.get("other_active_worktrees") or []
+    stale_merged_recs = hyg.get("stale_merged_records") or []
+    has_parallel_opt_in = bool(hyg.get("has_parallel_opt_in"))
+
+    hygiene_problems: List[str] = []
+    if merged_wts:
+        hygiene_problems.append(f"{len(merged_wts)} merged worktree(s) unswept")
+    if prunable_wts:
+        hygiene_problems.append(f"{len(prunable_wts)} prunable worktree(s)")
+    if other_active_wts and not has_parallel_opt_in:
+        hygiene_problems.append(
+            f"{len(other_active_wts)} other active worktree(s) without `parallel: true` opt-in"
+        )
+    hygiene_ok = len(hygiene_problems) == 0
+    stale_records_ok = len(stale_merged_recs) == 0
+
     guards: Dict[str, Dict[str, Any]] = {
         "NON_PROTECTED_BRANCH": {
             "ok": not on_protected,
             "detail": f"on `{branch}`" if on_protected else f"branch `{branch}` isolated",
-            "recovery": "git fetch origin main && git worktree add -b feat/<slug> ../<wt> origin/main",
+            "recovery": managed_worktree_recovery_cmd(repo_root),
         },
         "PLAN_EXISTS": {
             "ok": (not on_protected) and has_plan,
@@ -256,6 +576,28 @@ def evaluate_gts_state(
             ),
             "recovery": active_conflicts[0]["recovery"] if active_conflicts else "",
         },
+        "WORKTREE_HYGIENE": {
+            "ok": hygiene_ok,
+            "detail": "single-lane worktree hygiene clean" if hygiene_ok else "; ".join(hygiene_problems),
+            "recovery": (
+                "ainish-context cleanup --sweep"
+                if (merged_wts or prunable_wts)
+                else "finish/merge active worktree before opening a parallel lane, or add `parallel: true` + `parallel_reason:` to plan frontmatter"
+            ),
+        },
+        "NO_STALE_MERGED_RECORDS": {
+            "ok": stale_records_ok,
+            "detail": (
+                "no unclosed merged-branch records"
+                if stale_records_ok
+                else f"{len(stale_merged_recs)} merged-branch record(s) still open: {stale_merged_recs[0]['source']} (`{stale_merged_recs[0]['branch']}`)"
+            ),
+            "recovery": (
+                f"mark `{stale_merged_recs[0]['source']}` `status: done` (merged `{stale_merged_recs[0]['merge_commit']}`) before starting Step N+1"
+                if stale_merged_recs
+                else ""
+            ),
+        },
         "GATE_FRESH": {
             "ok": gate_ok,
             "detail": f"gate={gate_detail}",
@@ -268,7 +610,7 @@ def evaluate_gts_state(
         ("plan", ()),
         ("edit", ("NON_PROTECTED_BRANCH", "PLAN_EXISTS", "NO_COMMITMENT_CONFLICT")),
         ("commit", ("NON_PROTECTED_BRANCH", "PLAN_EXISTS")),
-        ("pr_merge", ("NON_PROTECTED_BRANCH", "PLAN_EXISTS", "GATE_FRESH")),
+        ("pr_merge", ("NON_PROTECTED_BRANCH", "PLAN_EXISTS", "WORKTREE_HYGIENE", "NO_STALE_MERGED_RECORDS", "GATE_FRESH")),
     ]
 
     allowed: List[str] = []

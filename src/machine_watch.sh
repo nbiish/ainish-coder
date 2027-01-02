@@ -237,7 +237,9 @@ _mw_linked_repos() {
 # would poison the next one. A subprocess starts clean every time.
 _mw_sync_repo() { # repo
     local repo="$1" cli="$2"
-    local -a args=(--machine-sync "$repo" --both --branches --auto-commit --linked-only --quiet)
+    # Never pass --branches from the background watcher: unconditional branch materialisation
+    # resurrects deleted local branches from stale peers within seconds (Masters Council V4).
+    local -a args=(--machine-sync "$repo" --both --auto-commit --linked-only --quiet)
     [[ -n "${AINISH_MACHINES_FILE:-}" ]] && args+=(--machines-file "$AINISH_MACHINES_FILE")
     [[ -n "${AINISH_LINKS_FILE:-}" ]] && args+=(--links-file "$AINISH_LINKS_FILE")
     # A repo that owns the tooling (this one) is authored by agents and humans directly. Letting the
@@ -255,10 +257,10 @@ _mw_sync_repo() { # repo
     AINISH_MACHINE_SYNC_ACTIVE=1 "$cli" "${args[@]}" 2>&1
 }
 
-# _mw_pull_repo <repo> <cli> — lightweight peer pull + symmetric branch materialisation (no commit).
+# _mw_pull_repo <repo> <cli> — lightweight peer pull + clean FF of checked-out branch (no --branches resurrection).
 _mw_pull_repo() { # repo cli
     local repo="$1" cli="$2"
-    local -a args=(--machine-sync "$repo" --pull --branches --linked-only --quiet)
+    local -a args=(--machine-sync "$repo" --pull --linked-only --quiet)
     [[ -n "${AINISH_MACHINES_FILE:-}" ]] && args+=(--machines-file "$AINISH_MACHINES_FILE")
     [[ -n "${AINISH_LINKS_FILE:-}" ]] && args+=(--links-file "$AINISH_LINKS_FILE")
     AINISH_MACHINE_SYNC_ACTIVE=1 "$cli" "${args[@]}" 2>&1
@@ -480,6 +482,7 @@ _mw_cycle() { # verbose
         local out rc=0
         out="$(_mw_sync_repo "$repo" "$cli")" || rc=$?
         if (( rc == 0 )); then
+            [[ -n "$out" ]] && printf '%s\n' "$out" >&2
             _mw_write_fp "$repo" "$(_mw_fingerprint "$repo")"
             _mw_mark_pulled "$repo"
             _mw_clear_failures "$repo"
@@ -1088,8 +1091,21 @@ machine_watch() {
         # which keeps a signal handled promptly.
         if [[ "$watch_mode" == "event" ]]; then
             local -a _wrepos=()
-            local _r
-            while IFS= read -r _r; do [[ -n "$_r" ]] && _wrepos+=("$_r"); done < <(_mw_linked_repos)
+            local _r _wt_line _wt_dir
+            while IFS= read -r _r; do
+                [[ -n "$_r" ]] || continue
+                _wrepos+=("$_r")
+                # Register active linked worktrees (e.g., ~/.local/state/ainish-coder/worktrees/...)
+                # so fswatch wakes immediately on saves in isolated external worktrees (Masters Council V1).
+                while IFS= read -r _wt_line; do
+                    case "$_wt_line" in
+                        "worktree "*)
+                            _wt_dir="${_wt_line#worktree }"
+                            [[ -d "$_wt_dir" && "$_wt_dir" != "$_r" ]] && _wrepos+=("$_wt_dir")
+                            ;;
+                    esac
+                done < <(git -C "$_r" worktree list --porcelain 2>/dev/null || true)
+            done < <(_mw_linked_repos)
             _mw_wait_for_change event "$interval" ${_wrepos[@]+"${_wrepos[@]}"}
         else
             local i=0

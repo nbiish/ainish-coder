@@ -106,7 +106,7 @@ check "peer's precious file survives byte-identical" "$PRECIOUS_BEFORE" \
     "$(cksum "$PEER/precious.txt" 2>/dev/null | awk '{print $1"-"$2}')"
 check "peer's precious content is unchanged" "PEER LOCAL WORK - MUST SURVIVE" \
     "$(head -1 "$PEER/precious.txt" 2>/dev/null)"
-if printf '%s' "$OUT4" | grep -qi 'failed'; then
+if printf '%s' "$OUT4" | grep -qiE 'local changes|untouched|failed'; then
     ok "the blocked peer is reported, not silently skipped"
 else
     bad "a blocked peer was not reported"; printf '%s\n' "$OUT4" | sed 's/^/    | /'

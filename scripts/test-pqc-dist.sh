@@ -774,16 +774,16 @@ fi
 # receives is worse than no pointer: the agent is told to read something that is absent. The .agents
 # map and the skills index come from different trees now (the index describes DISTRIBUTED packs), so
 # both copy paths are pinned and both are checked below.
-DEPLOY_TMPL_LINE='for _tpl in llms.txt templates/llms.txt templates/masters.md templates/egm-design.md templates/plan.md plans/llms.txt; do'
+DEPLOY_TMPL_LINE='for _tpl in llms.txt templates/llms.txt templates/masters.md templates/egm-design.md templates/plan.md templates/worktree-merge.md plans/llms.txt; do'
 contains "deploy copies the .agents map" "$(cat "${REPO}/bin/ainish-coder")" "${DEPLOY_TMPL_LINE}"
 contains "deploy copies the skills index from the payload" "$(cat "${REPO}/bin/ainish-coder")" '_src="${REPO_DIR}/${AINISH_SKILLS_SOURCE_REL}/llms.txt"'
 linked_shipped=0
-for linked in llms.txt templates/masters.md templates/plan.md plans/llms.txt skills/llms.txt; do
+for linked in llms.txt templates/masters.md templates/plan.md templates/worktree-merge.md plans/llms.txt skills/llms.txt; do
     if grep -qF "${linked}" "${REPO}/bin/ainish-coder"; then
         linked_shipped=$((linked_shipped + 1))
     fi
 done
-check "deploy names every contract-linked .agents file" "$linked_shipped" "5"
+check "deploy names every contract-linked .agents file" "$linked_shipped" "6"
 # The manifest DECLARES every surface this deploy ships. Note: `managed_paths` is a
 # declaration only — no status/verify/doctor code reads it (verified: one reference,
 # the writer). Those tools key off the per-content digests instead. The assertion below
@@ -2275,6 +2275,84 @@ if [[ "$(id -u)" -ne 0 ]]; then
     contains "rules-sync --all reports unreadable target explicitly" "${win_unread_sync}" '"state": "unreadable"'
     contains "rules-status reports unreadable target explicitly" "${win_unread_status}" '"status": "UNREADABLE"'
 fi
+
+echo "== Masters Council V1-V7: single-lane contract, worktree refusal, backup cap & rolling license-sync =="
+contains "AGENTS.md enforces single-lane Step N -> N+1 iteration" \
+    "$(cat "${REPO}/AGENTS.md")" 'Step N -> merge/close -> sweep -> Step N+1'
+contains "AGENTS.md names managed external worktree container" \
+    "$(cat "${REPO}/AGENTS.md")" '~/.local/state/ainish-coder/worktrees/'
+check "AGENTS.md closed the 'per iterative topic or chat' loophole" \
+    "$(grep -c 'per iterative topic or chat' "${REPO}/AGENTS.md" || true)" "0"
+contains "gitignore carries defense-in-depth /.worktrees/" \
+    "$(cat "${REPO}/.gitignore")" '/.worktrees/'
+check "worktree-merge.md avoids recursive chflags -R" \
+    "$(grep -c 'chflags -R nouchg' "${REPO}/.agents/templates/worktree-merge.md" || true)" "0"
+
+# Refusal of linked git worktree enrollment in --rules and zero targets.txt / skills-selection.json leak
+WT_MAIN="${WORK}/wt-guard-main"
+WT_LINKED="${WORK}/wt-guard-linked"
+WT_CFG="${WORK}/wt-guard-cfg"
+mkdir -p "${WT_MAIN}" "${WT_CFG}"
+git -C "${WT_MAIN}" init -q -b main
+git -C "${WT_MAIN}" config user.email t@t && git -C "${WT_MAIN}" config user.name t && git -C "${WT_MAIN}" config commit.gpgsign false
+echo hi > "${WT_MAIN}/a.txt" && git -C "${WT_MAIN}" add -A && git -C "${WT_MAIN}" commit -qm init
+git -C "${WT_MAIN}" worktree add -q -b feat/wt-guard "${WT_LINKED}" main
+wt_rules_rc="$(env HOME="${HOME_DIR}" AINISH_CONFIG_DIR="${WT_CFG}" AINISH_NON_INTERACTIVE=true "${REPO}/bin/ainish-coder" --rules "${WT_LINKED}" --headless -y >/dev/null 2>&1; echo $?)"
+check "--rules refuses linked git worktree fail-closed (exit 1)" "${wt_rules_rc}" "1"
+check "linked worktree did not leak into targets.txt" \
+    "$(grep -cF "${WT_LINKED}" "${WT_CFG}/targets.txt" 2>/dev/null || echo 0)" "0"
+check "linked worktree did not leak into skills-selection.json" \
+    "$(grep -cF "${WT_LINKED}" "${WT_CFG}/skills-selection.json" 2>/dev/null || echo 0)" "0"
+# Prune registry must also evict pre-existing linked-worktree rows
+printf '%s\n%s\n' "${WT_MAIN}" "${WT_LINKED}" > "${WT_CFG}/targets.txt"
+env HOME="${HOME_DIR}" AINISH_CONFIG_DIR="${WT_CFG}" bash -c "
+    source '${REPO}/src/colors.sh'
+    source '${REPO}/src/paths.sh'
+    source '${REPO}/src/deploy_rules_sync.sh'
+    _ainish_rules_prune_registry >/dev/null
+"
+check "_ainish_rules_prune_registry keeps canonical checkout" \
+    "$(grep -cF "${WT_MAIN}" "${WT_CFG}/targets.txt" 2>/dev/null || true)" "1"
+check "_ainish_rules_prune_registry evicts linked worktree" \
+    "$(grep -cF "${WT_LINKED}" "${WT_CFG}/targets.txt" 2>/dev/null || true)" "0"
+
+# _backup_agents_copy deduplicates identical snapshots and enforces ring cap per slug
+BAK_CFG="${WORK}/bak-cap-cfg"
+BAK_A="${WORK}/bak-repo-a/AGENTS.md"
+BAK_B="${WORK}/bak-repo-b/AGENTS.md"
+mkdir -p "${BAK_CFG}" "$(dirname "${BAK_A}")" "$(dirname "${BAK_B}")"
+env HOME="${HOME_DIR}" AINISH_CONFIG_DIR="${BAK_CFG}" AINISH_AGENTS_BACKUP_KEEP=3 bash -c "
+    source '${REPO}/src/colors.sh'
+    source '${REPO}/src/paths.sh'
+    source '${REPO}/src/deploy_agents.sh'
+    for i in 1 2 3 4 5; do
+        printf 'version %d\n' \"\$i\" > '${BAK_A}'
+        _backup_agents_copy '${BAK_A}' >/dev/null
+        sleep 1
+    done
+    # Duplicate write of version 5 must NOT create an extra snapshot
+    _backup_agents_copy '${BAK_A}' >/dev/null
+    printf 'other repo 1\n' > '${BAK_B}'
+    _backup_agents_copy '${BAK_B}' >/dev/null
+"
+slug_a="$(printf '%s' "${BAK_A}" | cksum | awk '{print $1}')"
+slug_b="$(printf '%s' "${BAK_B}" | cksum | awk '{print $1}')"
+check "_backup_agents_copy caps slug A at AINISH_AGENTS_BACKUP_KEEP=3" \
+    "$(ls -1 "${BAK_CFG}/backups/agents-copies/"*"-${slug_a}-AGENTS.md" 2>/dev/null | wc -l | tr -d ' ')" "3"
+check "_backup_agents_copy leaves slug B untouched" \
+    "$(ls -1 "${BAK_CFG}/backups/agents-copies/"*"-${slug_b}-AGENTS.md" 2>/dev/null | wc -l | tr -d ' ')" "1"
+
+# license-sync.yml rolling branch, concurrency, timeout, and zero shell interpolation of outputs
+check "license-sync.yml removes per-run timestamped branches" \
+    "$(grep -c 'date -u +%Y%m%d' "${REPO}/.github/workflows/license-sync.yml" || true)" "0"
+contains "license-sync.yml uses single rolling license-sync/canonical branch" \
+    "$(cat "${REPO}/.github/workflows/license-sync.yml")" 'branch="license-sync/canonical"'
+contains "license-sync.yml declares concurrency group" \
+    "$(cat "${REPO}/.github/workflows/license-sync.yml")" 'cancel-in-progress: false'
+contains "license-sync.yml uses --force-with-lease" \
+    "$(cat "${REPO}/.github/workflows/license-sync.yml")" '--force-with-lease'
+check "license-sync.yml eliminates steps.drift.outputs.changed shell interpolation" \
+    "$(grep -c 'steps\.drift\.outputs\.changed' "${REPO}/.github/workflows/license-sync.yml" || true)" "0"
 
 if (( FAIL > 0 )); then
     echo "FAILED: ${FAIL} assertion(s), ${PASS} passed"
