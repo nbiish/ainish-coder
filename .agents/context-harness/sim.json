@@ -2,7 +2,7 @@
   "aliases": {},
   "carried_from": {},
   "format": "ainish-rag/sim/v2",
-  "next_id": 11,
+  "next_id": 12,
   "problems": [
     {
       "attempts": [
@@ -588,6 +588,54 @@
       ],
       "id": "P10",
       "name": "Sibling worktree sprawl, zombie branch resurrection via watcher --branches, unguarded worktree/temp enrollment, unbounded AGENTS.md backups, and timestamped license-sync branches caused persistent multi-lane buildup",
+      "opened_round": 1,
+      "status": "active"
+    },
+    {
+      "attempts": [
+        {
+          "accepted": true,
+          "benchmark": "node --test scripts/opsec/opsec-ci.test.mjs; node scripts/opsec/opsec-gate.mjs --paths LICENSE,... --no-baseline; python3 -m unittest src/context/tests/test_federation_pqc.py; bash scripts/test-pqc-dist.sh",
+          "domain": "fleet-governance",
+          "files": [
+            "scripts/opsec/opsec-engine.mjs",
+            "scripts/opsec/opsec-clean.mjs",
+            "scripts/opsec/opsec-ci.test.mjs",
+            "config/opsec-rules.json",
+            "src/agents_protection.sh",
+            "src/federation_pqc.py",
+            "src/context/tests/test_federation_pqc.py",
+            "scripts/test-pqc-dist.sh",
+            "llms.txt"
+          ],
+          "fixed": [
+            "legal-privacy-opsec-exemption",
+            "legal-files-still-secret-scanned",
+            "snapshot-hash-col1-idempotent",
+            "federation-template-placeholder-dropped"
+          ],
+          "harness_generation": 0,
+          "missed": [],
+          "module": "rules_distribution",
+          "outcome_state": "evaluated",
+          "passed": 4,
+          "policy": "deterministic-v2",
+          "predicted": [
+            "legal-privacy-opsec-exemption",
+            "legal-files-still-secret-scanned",
+            "snapshot-hash-col1-idempotent",
+            "federation-template-placeholder-dropped"
+          ],
+          "rationale": "Enrolled OpSec gates failed closed on intentional Rights Holder emails inside canonical legal instruments (Privacy-Policy.md and LICENSE). Exempting those root filenames from privacy-opsec keeps CI flows active without rewriting legal text. Gitleaks path allowlists were rejected because they would hide smuggled credentials. snapshot_canonical_contract compared sha256sum filename-bearing hashes incorrectly, and federation receive crashed on a truncated protocol example.",
+          "recorded_at": "2027-01-02T09:12:25Z",
+          "round": 1,
+          "total": 4,
+          "transfer_class": "reused_with_adaptation",
+          "what": "Exempt canonical legal filenames from privacy-opsec scanning/cleaning while keeping secrets and gitleaks fail-closed; parse AGENTS.md.sha256 column 1 in snapshot_canonical_contract; drop uninstantiated federation protocol template headers and sanitize non-canonical CLAIM-MISMATCH tokens."
+        }
+      ],
+      "id": "P11",
+      "name": "Distributed OpSec privacy checks blocked canonical legal instruments that intentionally carry Rights Holder contact details",
       "opened_round": 1,
       "status": "active"
     }

@@ -168,10 +168,12 @@ snapshot_canonical_contract() {
     local dest_hash="${snapshot_dir}/AGENTS.md.sha256"
 
     local hash_val
-    hash_val="$(_calc_sha256 "$source_file")"
+    hash_val="$(_calc_sha256 "$source_file" | tr 'A-F' 'a-f' | tr -d '[:space:]')"
     local current_hash=""
     if [[ -f "$dest_hash" ]]; then
-        current_hash="$(tr -d '[:space:]' < "$dest_hash")"
+        # Standard sha256sum format is "<digest>  AGENTS.md"; extract column 1 only so the
+        # trailing filename never causes a false mismatch and unnecessary re-signing.
+        current_hash="$(awk 'NR==1 {print $1}' "$dest_hash" 2>/dev/null | tr 'A-F' 'a-f')"
     fi
 
     # Idempotent: an unchanged contract must not re-sign or append governance

@@ -204,3 +204,53 @@ test('enterprise OWASP 2025 / CICD-SEC / Trojan Source rules fail closed on bad 
   assert.equal(sarif.runs[0].results.length, secretHits.length);
   assert.equal(JSON.stringify(sarif).includes(fakeCloud), false, 'SARIF must never leak raw secrets');
 });
+
+test('canonical legal/license instruments are exempted from privacy-opsec and opsec-clean while critical secrets still fail closed', () => {
+  const { rules } = loadRulebook(RULES_PATH);
+  const legalContact = 'Rights Holder legal notice: holder@tribal-office.gov and counsel@university.edu\n';
+
+  for (const legalFile of [
+    'LICENSE',
+    'LICENSE-OPEN-FAIR-SHARE.md',
+    'CONTRIBUTING.md',
+    'CONTRIBUTING-OPEN.md',
+    'Privacy-Policy.md',
+    'Terms-of-Service.md',
+    'Tribal-Consulting-Agreement.md',
+    'critical.md',
+    'working-LICENSE'
+  ]) {
+    assert.deepEqual(
+      scanText(legalContact, { filePath: legalFile, rules }),
+      [],
+      `privacy-opsec must not block canonical legal file ${legalFile}`
+    );
+    const diff = `diff --git a/${legalFile} b/${legalFile}\n--- a/${legalFile}\n+++ b/${legalFile}\n@@ -1,1 +1,2 @@\n ok\n+${legalContact}`;
+    assert.deepEqual(
+      scanUnifiedDiff(diff, { rules }),
+      [],
+      `PR diff scan must not block intentional legal contact info in ${legalFile}`
+    );
+    const cleaned = cleanText(legalContact, { filePath: legalFile, rules });
+    assert.equal(cleaned.changes.length, 0, `opsec-clean must never rewrite canonical legal file ${legalFile}`);
+  }
+
+  // Nested copies are not canonical instruments and MUST still fail closed.
+  const nested = scanText(legalContact, { filePath: 'docs/LICENSE', rules });
+  assert.ok(nested.some((f) => f.ruleId === 'opsec-personal-email'));
+
+  // Non-legal files MUST still fail closed on the exact same email.
+  const nonLegal = scanText(legalContact, { filePath: 'README.md', rules });
+  assert.ok(nonLegal.some((f) => f.ruleId === 'opsec-personal-email'));
+
+  // Critical credentials smuggled into LICENSE MUST still fail closed.
+  const smuggledToken = 'ghp_' + 'AbCdEf1234567890XyZw12345678';
+  const smuggledHits = scanText(`secret=${smuggledToken}\n`, { filePath: 'LICENSE', rules });
+  assert.ok(
+    smuggledHits.some((f) => f.ruleId === 'secret-provider-api-key'),
+    'critical secrets in LICENSE must still fail closed'
+  );
+  const smuggledClean = cleanText(`secret=${smuggledToken}\n`, { filePath: 'LICENSE', rules });
+  assert.equal(smuggledClean.changes.length, 0, 'opsec-clean must never rewrite canonical LICENSE');
+  assert.equal(smuggledClean.cleaned.includes(smuggledToken), true);
+});

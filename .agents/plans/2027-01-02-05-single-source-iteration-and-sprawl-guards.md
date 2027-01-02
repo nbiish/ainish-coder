@@ -2,8 +2,10 @@
 plan_format: ainish/plan/v1
 slug: single-source-iteration-and-sprawl-guards
 date: 2027-01-02
-status: implementing
+status: done
 branch: chore/single-source-iteration-and-sprawl-guards
+merged_pr: https://github.com/nbiish/ainish-coder/pull/102
+merge_commit: 28e2d9502
 worktree: ~/.local/state/ainish-coder/worktrees/ainish-coder-3375a3ff/single-source-iteration
 task_record: .agents/tasks/2027-01-02-05-single-source-iteration-and-sprawl-guards.md
 operator: nbiish

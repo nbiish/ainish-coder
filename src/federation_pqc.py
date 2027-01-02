@@ -322,7 +322,8 @@ def sender_stamp(sender: str, fingerprint: str, entry: str, claimed_machine: str
         raise ValueError("cannot derive a stamp from fingerprint %r" % fingerprint)
     stamp = "- pqc: sender=%s sig=%s of=%s" % (sender, sig, _entry_digest(entry))
     if claimed_machine and claimed_machine != sender:
-        stamp += " CLAIM-MISMATCH: header says %s" % claimed_machine
+        safe_claimed = claimed_machine if MACHINE_RE.match(claimed_machine) else "untrusted"
+        stamp += " CLAIM-MISMATCH: header says %s" % safe_claimed
     if not _RECEIVER_STAMP_RE.match(stamp):
         raise ValueError("stamp is not canonical: %r" % stamp)
     return stamp
@@ -349,8 +350,11 @@ def scrub_entry_block(block: str, strip_stamps: bool = False) -> Optional[str]:
     lines = [ln.rstrip() for ln in block.replace("\r\n", "\n").splitlines() if ln.strip()]
     if not lines or not lines[0].startswith("### ["):
         return None
+    if lines[0].startswith("### [<"):
+        # Uninstantiated protocol template example (`### [<ISO-8601-UTC>] <machine>`): drop cleanly.
+        return None
     header = _scrub_entry_header(lines[0])
-    if not ENTRY_TS_RE.match(header):
+    if not _entry_has_valid_ts(header):
         return None
     out = [header]
     allowed_prefixes = ("- scope:", "- cod:", "- integrate:", "- pqc:")

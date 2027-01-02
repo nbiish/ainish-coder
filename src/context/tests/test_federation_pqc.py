@@ -588,6 +588,26 @@ class FederationPQCTest(unittest.TestCase):
         _, entries = fed.split_federation_doc(ledger.read_text(encoding="utf-8"))
         self.assertFalse(any("sender=" in e for e in entries), entries)
 
+    def test_truncated_legacy_protocol_template_placeholder_is_dropped_not_stamped(self):
+        """Reproduces the 2026-11-25.md bug: missing </PROTOCOL> leaked `<machine>` into entries and crashed sender_stamp."""
+        broken = (
+            "# FEDERATION CoD — 2026-11-25\n\n"
+            "**Entry shape (emitted deterministically below `</PROTOCOL>`):**\n\n"
+            "~~~\n\n"
+            "### [2026-11-25T22:37:50Z] mac-18gb | branch:main | pr:none | tip:a984b3d | state:wip\n"
+            "- cod: real entry -> clean -> sync\n\n"
+            "### [<ISO-8601-UTC>] <machine> | branch:<branch> | pr:<#N|none> | tip:<sha7> | state:<wip|ready>\n"
+            "- scope: <short scrubbed relative paths>\n"
+            "- cod: <done> -> <current> -> <next>\n"
+        )
+        _, entries = fed.split_federation_doc(broken)
+        self.assertEqual(len(entries), 1, f"template example must be dropped, got: {entries}")
+        self.assertIn("2026-11-25T22:37:50Z", entries[0])
+        self.assertNotIn("<machine>", entries[0])
+        # Even if sender_stamp ever receives a non-canonical claimed_machine, it must emit a valid canonical stamp.
+        st = fed.sender_stamp("windows-128gb", "sha3:" + "ab" * 8, entries[0], claimed_machine="<machine>")
+        self.assertIn("CLAIM-MISMATCH: header says untrusted", st)
+
 
 if __name__ == "__main__":
     unittest.main()
