@@ -11,6 +11,7 @@ Skills are progressive-loaded procedures. Discovery metadata stays short; detail
 - Use `typesafe-jev` for calibrated routing, reranking, faithfulness, and retrieval decisions.
 - Use `pqc-secrets` for secret storage and signing operations; security policy is already compiled into `ainish-security`. It is mandatory and deployed by `--rules`.
 - Use `wtf-is-going-on-mcp` when work spans machines: it records who is doing what, carries encrypted messages between peer agents, and dispatches addressable work to a paired machine's own tooling and keys (`task_*`). It records; Herdr runs the sessions.
+- Use `tailremote` when setting up or troubleshooting zero-relay P2P remote desktop access, virtual displays, or Wake-on-LAN across federated machines (macOS, Windows, Linux Wayland).
 - Use domain skills only when their trigger matches; do not load every skill for every task.
 
 ## Shared invariants
@@ -31,5 +32,6 @@ Every skill must define a bounded procedure, explicit stop conditions, verificat
 - [`typesafe-jev/`](./typesafe-jev/) — typed decision contract.
 - [`specialized-agents/`](./specialized-agents/) — check the `hermes` CLI for the most relevant
   specialized agent profile before starting a task or automation, and invoke it non-interactively.
+- [`tailremote/`](./tailremote/) — checksum- and signature-verified install, Direct LAN / Tailscale configuration, Wake-on-LAN, virtual displays, and P2P troubleshooting for TailRemote remote desktop hosts across federated machines.
 - [`wtf-is-going-on-mcp/`](./wtf-is-going-on-mcp/) — cross-machine agent record, messaging, and task dispatch.
 - [`../templates/egm-design.md`](../templates/egm-design.md) — optional written design artifact; no longer a required gate.

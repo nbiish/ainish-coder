@@ -2,7 +2,7 @@
   "aliases": {},
   "carried_from": {},
   "format": "ainish-rag/sim/v2",
-  "next_id": 9,
+  "next_id": 10,
   "problems": [
     {
       "attempts": [
@@ -479,6 +479,49 @@
       ],
       "id": "P8",
       "name": "Windows/WSL rules-sync --all silently skipped live targets after fd-0 stdin drain and cross-env source_repo path mismatch",
+      "opened_round": 1,
+      "status": "active"
+    },
+    {
+      "attempts": [
+        {
+          "accepted": true,
+          "benchmark": "scripts/test-pqc-dist.sh; unittest; bench-context.py; security_gate.py; opsec-gate.mjs --pr",
+          "domain": "skills-distribution",
+          "files": [
+            "skills-to-distribute/skills/tailremote/SKILL.md",
+            "skills-to-distribute/skills/llms.txt",
+            ".agents/skills/llms.txt",
+            "src/help.sh",
+            "scripts/test-pqc-dist.sh"
+          ],
+          "fixed": [
+            "tailremote-selectable-pack",
+            "mirrored-skill-indexes-byte-identical",
+            "dist-pass",
+            "opsec-gate-pass",
+            "sim-contract-pass"
+          ],
+          "harness_generation": 0,
+          "missed": [],
+          "passed": 5,
+          "policy": "deterministic-v2",
+          "predicted": [
+            "tailremote-selectable-pack",
+            "mirrored-skill-indexes-byte-identical",
+            "dist-pass",
+            "opsec-gate-pass",
+            "sim-contract-pass"
+          ],
+          "rationale": "Operator requested TailRemote packaged as a selectable distributable skill for cross-machine federation while keeping local .agents/skills at 5/6 packs. Upstream tailremote.com/SKILL.md conflicted with AGENTS.md English-only policy and lacked ainish-security fail-closed checksum/signature, Direct token redaction, Windows-over-SSH Session 0 isolation recovery, and explicit operator-approval stop conditions.",
+          "recorded_at": "2027-01-02T03:57:56Z",
+          "round": 1,
+          "total": 5,
+          "what": "Add hardened selectable tailremote distributable skill pack (skills-to-distribute/skills/tailremote/SKILL.md) including Windows-over-SSH Session 0 launch guidance, update mirrored skill indexes (skills-to-distribute/skills/llms.txt and .agents/skills/llms.txt), update src/help.sh catalog, and add regression assertions in scripts/test-pqc-dist.sh"
+        }
+      ],
+      "id": "P9",
+      "name": "Distributable skill payload lacked a security-hardened TailRemote remote desktop skill for federated cross-machine work",
       "opened_round": 1,
       "status": "active"
     }

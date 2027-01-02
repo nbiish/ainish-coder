@@ -1,8 +1,8 @@
 # Self-Improvement Memory
 
 - format: `ainish-rag/sim/v2`
-- next_id: 9
-- problems: 8
+- next_id: 10
+- problems: 9
 
 This file is generated from `sim.json`. Do not edit it by hand.
 Memory belongs to the harness optimizer, not the task-solving policy.
@@ -196,3 +196,21 @@ Memory belongs to the harness optimizer, not the task-solving policy.
 - missed: (none)
 - passed/total: 521/521
 - provenance: domain=fleet-rules-sync; benchmark=scripts/test-pqc-dist.sh; policy=deterministic-v2; harness_generation=0; recorded_at=2026-12-30T22:27:17Z
+
+## P9: Distributable skill payload lacked a security-hardened TailRemote remote desktop skill for federated cross-machine work
+
+- opened_round: 1
+- status: active
+- attempts: 1
+
+### Attempt 1 (round 1)
+
+- accepted: true
+- what: Add hardened selectable tailremote distributable skill pack (skills-to-distribute/skills/tailremote/SKILL.md) including Windows-over-SSH Session 0 launch guidance, update mirrored skill indexes (skills-to-distribute/skills/llms.txt and .agents/skills/llms.txt), update src/help.sh catalog, and add regression assertions in scripts/test-pqc-dist.sh
+- rationale: Operator requested TailRemote packaged as a selectable distributable skill for cross-machine federation while keeping local .agents/skills at 5/6 packs. Upstream tailremote.com/SKILL.md conflicted with AGENTS.md English-only policy and lacked ainish-security fail-closed checksum/signature, Direct token redaction, Windows-over-SSH Session 0 isolation recovery, and explicit operator-approval stop conditions.
+- files: skills-to-distribute/skills/tailremote/SKILL.md, skills-to-distribute/skills/llms.txt, .agents/skills/llms.txt, src/help.sh, scripts/test-pqc-dist.sh
+- predicted: tailremote-selectable-pack, mirrored-skill-indexes-byte-identical, dist-pass, opsec-gate-pass, sim-contract-pass
+- fixed: tailremote-selectable-pack, mirrored-skill-indexes-byte-identical, dist-pass, opsec-gate-pass, sim-contract-pass
+- missed: (none)
+- passed/total: 5/5
+- provenance: domain=skills-distribution; benchmark=scripts/test-pqc-dist.sh; unittest; bench-context.py; security_gate.py; opsec-gate.mjs --pr; policy=deterministic-v2; harness_generation=0; recorded_at=2027-01-02T03:57:56Z

@@ -395,7 +395,7 @@ UTILITY COMMANDS:
                               intake: new/renamed/deleted packs in the
                               distributable payload are picked up each run (new
                               packs follow the repo's default policy).
-                              Deploys 19 skill packs (ainish-security and pqc-secrets
+                              Deploys distributable skill packs (ainish-security and pqc-secrets
                               are mandatory — shipped on every --rules run, never
                               selectable; the rest are opt-in):
                               - advisory-council/          (Multi-expert advisory council)
@@ -413,6 +413,7 @@ UTILITY COMMANDS:
                               - pqc-secrets/               (PQC secrets + integrity: ML-KEM-768 at rest, ML-DSA-65 signing) [mandatory]
                               - question-me/               (Socratic design interview -> plan of record)
                               - remotion-video/            (Programmatic video creation)
+                              - tailremote/                (Zero-relay P2P remote desktop host for federated machines)
                               - tts-cli/                   (On-device cli-tts one-prompt end-of-turn summary)
                               - typesafe-jev/              (Calibrated decision models)
                               - video-knowledge-extractor/ (YouTube video knowledge extraction)
