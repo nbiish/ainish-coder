@@ -1,8 +1,8 @@
 # Self-Improvement Memory
 
 - format: `ainish-rag/sim/v2`
-- next_id: 11
-- problems: 10
+- next_id: 12
+- problems: 11
 
 This file is generated from `sim.json`. Do not edit it by hand.
 Memory belongs to the harness optimizer, not the task-solving policy.
@@ -233,3 +233,22 @@ Memory belongs to the harness optimizer, not the task-solving policy.
 - passed/total: 8/8
 - metadata: transfer_class=reused_with_adaptation; module=rules_distribution
 - provenance: domain=fleet-governance; benchmark=unittest 187/187; test-pqc-dist 544/544; test-machine-sync 114/114; test-machine-watch 47/47; bench-context --compare-baseline; policy=deterministic-v2; harness_generation=0; recorded_at=2027-01-02T06:18:00Z
+
+## P11: Distributed OpSec privacy checks blocked canonical legal instruments that intentionally carry Rights Holder contact details
+
+- opened_round: 1
+- status: active
+- attempts: 1
+
+### Attempt 1 (round 1)
+
+- accepted: true
+- what: Exempt canonical legal filenames from privacy-opsec scanning/cleaning while keeping secrets and gitleaks fail-closed; parse AGENTS.md.sha256 column 1 in snapshot_canonical_contract; drop uninstantiated federation protocol template headers and sanitize non-canonical CLAIM-MISMATCH tokens.
+- rationale: Enrolled OpSec gates failed closed on intentional Rights Holder emails inside canonical legal instruments (Privacy-Policy.md and LICENSE). Exempting those root filenames from privacy-opsec keeps CI flows active without rewriting legal text. Gitleaks path allowlists were rejected because they would hide smuggled credentials. snapshot_canonical_contract compared sha256sum filename-bearing hashes incorrectly, and federation receive crashed on a truncated protocol example.
+- files: scripts/opsec/opsec-engine.mjs, scripts/opsec/opsec-clean.mjs, scripts/opsec/opsec-ci.test.mjs, config/opsec-rules.json, src/agents_protection.sh, src/federation_pqc.py, src/context/tests/test_federation_pqc.py, scripts/test-pqc-dist.sh, llms.txt
+- predicted: legal-privacy-opsec-exemption, legal-files-still-secret-scanned, snapshot-hash-col1-idempotent, federation-template-placeholder-dropped
+- fixed: legal-privacy-opsec-exemption, legal-files-still-secret-scanned, snapshot-hash-col1-idempotent, federation-template-placeholder-dropped
+- missed: (none)
+- passed/total: 4/4
+- metadata: transfer_class=reused_with_adaptation; module=rules_distribution; outcome_state=evaluated
+- provenance: domain=fleet-governance; benchmark=node --test scripts/opsec/opsec-ci.test.mjs; node scripts/opsec/opsec-gate.mjs --paths LICENSE,... --no-baseline; python3 -m unittest src/context/tests/test_federation_pqc.py; bash scripts/test-pqc-dist.sh; policy=deterministic-v2; harness_generation=0; recorded_at=2027-01-02T09:12:25Z

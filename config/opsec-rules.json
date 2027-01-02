@@ -159,7 +159,7 @@
       "id": "opsec-personal-email",
       "category": "privacy-opsec",
       "severity": "high",
-      "description": "Personal or institutional email address (use GitHub noreply or RFC 2606 example.com)",
+      "description": "Personal or institutional email address (use GitHub noreply or RFC 2606 example.com; canonical legal instruments exempted)",
       "pattern": "\\b[A-Za-z0-9._%+-]{2,64}@[A-Za-z0-9.-]+\\.(?:edu|gov|mil|gmail\\.com|yahoo\\.com|outlook\\.com|icloud\\.com|proton\\.me|protonmail\\.com|me\\.com|hotmail\\.com|fastmail\\.com)\\b",
       "flags": "gi",
       "appliesTo": [
@@ -167,7 +167,20 @@
         "pr-metadata"
       ],
       "excludePaths": [
-        "tests/**"
+        "tests/**",
+        "LICENSE",
+        "LICENSE.md",
+        "LICENSE.txt",
+        "LICENSE-OPEN-FAIR-SHARE.md",
+        "CONTRIBUTING.md",
+        "CONTRIBUTING-OPEN.md",
+        "Privacy-Policy.md",
+        "Terms-of-Service.md",
+        "Tribal-Consulting-Agreement.md",
+        "critical.md",
+        "working-LICENSE",
+        "Beaver-Island-Band-Founding-Charter.md",
+        "LETTER OF INTENT TO PETITION FOR FEDERAL ACKNOWLEDGMENT.md"
       ],
       "allowPatterns": [
         "@(?:example\\.|users\\.noreply\\.github\\.com|localhost|test\\.)",

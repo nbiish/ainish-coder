@@ -2,8 +2,10 @@
 
 - date: 2027-01-02
 - hour: 05
-- status: in_progress
+- status: done
 - branch: chore/single-source-iteration-and-sprawl-guards
+- merged_pr: https://github.com/nbiish/ainish-coder/pull/102
+- merge_commit: 28e2d9502
 - plan: .agents/plans/2027-01-02-05-single-source-iteration-and-sprawl-guards.md
 - scope: AGENTS.md, llms.txt, .gitignore, bin/ainish-coder, bin/security_gate.py, .github/workflows/license-sync.yml, .agents/llms.txt, .agents/templates/worktree-merge.md, .agents/templates/plan.md, .agents/templates/llms.txt, .agents/context-harness/EXPERIENCE.md, .agents/context-harness/sim.json, .agents/context-harness/SIM.md, .agents/canonical/, src/context/index.py, src/context/scaffold.py, src/context/invariants.py, src/context/verify.py, src/context/collective.py, src/context/engine.py, src/machine_sync.sh, src/machine_watch.sh, src/machine_link.sh, src/deploy_rules_sync.sh, src/skills_selection.sh, src/deploy_agents.sh, src/context/tests/test_index.py, src/context/tests/test_invariants.py, src/context/tests/test_verify.py, scripts/test-machine-sync.sh, scripts/test-machine-watch.sh, scripts/test-pqc-dist.sh
 - compat: Managed worktree state container (`~/.local/state/ainish-coder/worktrees/` on POSIX, `%LOCALAPPDATA%\ainish-coder\worktrees\` on Windows) and `cleanup --sweep` are strictly additive; existing `cleanup --delete-merged` and `--machine-sync --branches` remain supported for 90 days; rollback via `git revert <merge-sha>` restores prior behavior.

@@ -2354,6 +2354,33 @@ contains "license-sync.yml uses --force-with-lease" \
 check "license-sync.yml eliminates steps.drift.outputs.changed shell interpolation" \
     "$(grep -c 'steps\.drift\.outputs\.changed' "${REPO}/.github/workflows/license-sync.yml" || true)" "0"
 
+echo "== Canonical legal-file OpSec exemption & idempotent AGENTS.sig snapshot =="
+contains "opsec-engine exports CANONICAL_LEGAL_FILES" \
+    "$(cat "${REPO}/scripts/opsec/opsec-engine.mjs")" 'export const CANONICAL_LEGAL_FILES'
+check "gitleaks.dist.toml keeps secret scanning on canonical LICENSE" \
+    "$(grep -c 'LICENSE' "${REPO}/config/gitleaks.dist.toml" || true)" "0"
+opsec_legal_rc="$(cd "${REPO}" && node scripts/opsec/opsec-gate.mjs --paths LICENSE,critical.md,LICENSE-OPEN-FAIR-SHARE.md,CONTRIBUTING-OPEN.md,CONTRIBUTING.md,Privacy-Policy.md,Terms-of-Service.md,Tribal-Consulting-Agreement.md --no-baseline >/dev/null 2>&1; echo $?)"
+check "opsec-gate passes all canonical legal instruments with --no-baseline" "${opsec_legal_rc}" "0"
+opsec_test_rc="$(cd "${REPO}" && node --test scripts/opsec/opsec-ci.test.mjs >/dev/null 2>&1; echo $?)"
+check "opsec-ci.test.mjs self-tests pass including legal-file exemption" "${opsec_test_rc}" "0"
+
+# Idempotency regression for snapshot_canonical_contract when AGENTS.md.sha256 has "<digest>  AGENTS.md" format
+SNAP_TMP="${WORK}/snap-idempotent"
+mkdir -p "${SNAP_TMP}/.agents/canonical"
+cp "${REPO}/AGENTS.md" "${SNAP_TMP}/AGENTS.md"
+cp "${REPO}/AGENTS.md" "${SNAP_TMP}/.agents/canonical/AGENTS.md"
+snap_sha="$(shasum -a 256 "${SNAP_TMP}/AGENTS.md" | awk '{print $1}')"
+printf '%s  AGENTS.md\n' "${snap_sha}" > "${SNAP_TMP}/.agents/canonical/AGENTS.md.sha256"
+printf 'SENTINEL-SIG-UNCHANGED\n' > "${SNAP_TMP}/.agents/canonical/AGENTS.sig"
+env REPO_DIR="${SNAP_TMP}" bash -c "
+    source '${REPO}/src/colors.sh'
+    source '${REPO}/src/paths.sh'
+    source '${REPO}/src/agents_protection.sh'
+    snapshot_canonical_contract '${SNAP_TMP}/AGENTS.md' '${SNAP_TMP}/.agents/canonical'
+"
+check "snapshot_canonical_contract does not re-sign unchanged AGENTS.md when sha256 includes filename" \
+    "$(cat "${SNAP_TMP}/.agents/canonical/AGENTS.sig" 2>/dev/null)" "SENTINEL-SIG-UNCHANGED"
+
 if (( FAIL > 0 )); then
     echo "FAILED: ${FAIL} assertion(s), ${PASS} passed"
     exit 1

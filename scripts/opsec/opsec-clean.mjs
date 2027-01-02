@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
-import { cleanText, loadRulebook, normalizeRelPath } from './opsec-engine.mjs';
+import { cleanText, isCanonicalLegalFile, loadRulebook, normalizeRelPath } from './opsec-engine.mjs';
 
 const ROOT = process.cwd();
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -81,7 +81,7 @@ function main() {
   let totalReplacements = 0;
 
   for (const rel of files) {
-    if (SELF_RULE_FILES.has(rel) || BINARY_EXT.test(rel) || BINARY_PATHS.has(rel)) continue;
+    if (SELF_RULE_FILES.has(rel) || isCanonicalLegalFile(rel) || BINARY_EXT.test(rel) || BINARY_PATHS.has(rel)) continue;
     const abs = path.join(ROOT, rel);
     if (!fs.existsSync(abs)) continue;
     const stat = fs.statSync(abs);

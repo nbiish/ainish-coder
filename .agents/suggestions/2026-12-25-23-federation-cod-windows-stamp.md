@@ -12,3 +12,5 @@ federation CoD: failed opening 2026-11-25.md from windows-128gb: stamp is not ca
 ```
 
 Git sync and rules distribution still completed. The CoD ledger on this Mac did not ingest that Windows day file. Repair the Windows stamp or the receive-side parser; do not hand-edit `.agents/federation/`.
+
+Worktree receive-side parser now drops the uninstantiated protocol example and sanitizes non-canonical claim tokens. Live `main` still fails closed. Close this finding after the parser fix is on the installed checkout and a watcher cycle reads back clean.

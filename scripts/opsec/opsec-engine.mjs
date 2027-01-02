@@ -22,6 +22,33 @@ const VALID_CATEGORIES = new Set(['secrets', 'privacy-opsec', 'code-security', '
 const VALID_SEVERITIES = new Set(['critical', 'high', 'medium', 'low']);
 const MAX_LINE_SCAN_CHARS = 16_384;
 
+/**
+ * Canonical legal and licensing instruments whose text intentionally carries Rights Holder
+ * contact details and legal notices (`AGENTS.md` #14, `critical.md` §7).
+ * Exempted from `privacy-opsec` scanning/cleaning/crawling while critical `secrets`,
+ * `code-security`, and `ci-hardening` rules remain fail-closed everywhere.
+ */
+export const CANONICAL_LEGAL_FILES = new Set([
+  'LICENSE',
+  'LICENSE.md',
+  'LICENSE.txt',
+  'LICENSE-OPEN-FAIR-SHARE.md',
+  'CONTRIBUTING.md',
+  'CONTRIBUTING-OPEN.md',
+  'Privacy-Policy.md',
+  'Terms-of-Service.md',
+  'Tribal-Consulting-Agreement.md',
+  'critical.md',
+  'working-LICENSE',
+  'Beaver-Island-Band-Founding-Charter.md',
+  'LETTER OF INTENT TO PETITION FOR FEDERAL ACKNOWLEDGMENT.md'
+]);
+
+export function isCanonicalLegalFile(filePath) {
+  const rel = normalizeRelPath(filePath);
+  return CANONICAL_LEGAL_FILES.has(rel);
+}
+
 // ── Glob matching (zero-dependency, deterministic) ──────────────────────────
 
 function globToRegExp(glob) {
@@ -214,6 +241,7 @@ export function loadBaseline(baselinePath) {
 
 function ruleAppliesToFile(rule, filePath) {
   const rel = normalizeRelPath(filePath);
+  if (rule.category === 'privacy-opsec' && isCanonicalLegalFile(rel)) return false;
   if (!matchesAnyGlob(rel, rule.appliesTo)) return false;
   if (matchesAnyGlob(rel, rule.excludePaths)) return false;
   return true;
@@ -399,6 +427,11 @@ export function scanPrMetadata({ title = '', body = '', commits = [], comments =
  */
 export function cleanText(text, { filePath, rules, categories = ['privacy-opsec', 'secrets'] } = {}) {
   const rel = normalizeRelPath(filePath || 'unknown');
+  // Legal instruments are canonical byte-for-byte (`AGENTS.md` #14). Never rewrite them,
+  // even for secrets: the gate still fails closed, and a human restores the canonical text.
+  if (isCanonicalLegalFile(rel)) {
+    return { cleaned: text, changes: [] };
+  }
   const categorySet = new Set(categories);
   const applicable = rules.filter(
     (r) => categorySet.has(r.category) && typeof r.replacement === 'string' && ruleAppliesToFile(r, rel)
@@ -569,6 +602,7 @@ export function discoverCandidatePatterns(prRecords, existingRules, { today = ne
 
       for (const surface of surfaces) {
         if (!surface.text) continue;
+        if (probe.category === 'privacy-opsec' && surface.filePath && isCanonicalLegalFile(surface.filePath)) continue;
         if (surface.filePath && matchesAnyGlob(surface.filePath, probe.excludePaths || [])) continue;
 
         const lines = surface.text.split(/\r?\n/);
