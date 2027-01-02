@@ -2723,7 +2723,7 @@ def _unlock_canonical_files_nonrecursive(worktree_path: Path) -> List[str]:
         elif os.name != "nt" and shutil.which("chattr"):
             subprocess.run(["chattr", "-i", str(freal)], capture_output=True, stdin=subprocess.DEVNULL)
         try:
-            os.chmod(freal, 0o644)
+            os.chmod(freal, 0o600)
         except OSError:
             pass
         unlocked.append(str(freal))
